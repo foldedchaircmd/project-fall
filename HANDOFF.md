@@ -80,3 +80,20 @@ The next focus is the geographical map system and a cohesive UI redesign:
 Region presets: Entire World, Asia, Southeast Asia, Europe, British Isles, Russia, Middle East.
 Map sizes: Small (320×180), Medium (480×270), Big (640×360), Large (960×540). Region and size are independent.
 See MAP_AND_UI_DESIGN.md for the exact requirements and design principles.
+
+
+## Real-world geography — verified foundation
+- Natural Earth 1:50m land polygons are pinned to immutable source repository commit `f1890d9f152c896d250a77557a5751a93d494776`; see `src/geo/PROVENANCE.json` for source and processed hashes.
+- Seven theatres are implemented: Entire World, Asia, Southeast Asia, Europe, British Isles, Russia, Middle East.
+- Four independent grid sizes are implemented: 320×180, 480×270, 640×360, 960×540.
+- Procedural fictional geography remains available.
+- CI successfully tested World Medium, Europe Medium, World Large and British Isles Big. The data is physical land/water only, not historical borders or biome detail.
+- Known connectivity limits: World starts on the largest connected landmass; the Americas require naval travel; the British Isles match is anchored on Great Britain and Ireland is not land-connected.
+
+## Next phase — UI design and production
+The player has confirmed broad-front expansion works well and wants the next development focused on:
+1. A full WWII operational command-room main menu/map selector based on real live map previews.
+2. A matching in-game HUD and secondary UI redesign.
+3. Terrain rendering polish to reduce gritty per-tile noise and overly dark ownership edges.
+
+The map selector must use real map previews from the chosen theatre/size, not placeholders. Region and size remain independent. See MAP_AND_UI_DESIGN.md and NEXT_SESSION.md.
