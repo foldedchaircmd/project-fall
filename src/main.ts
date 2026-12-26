@@ -57,6 +57,11 @@ function startMatch(options: StartOptions): void {
     },
   });
 
+  if (new URLSearchParams(window.location.search).has("e2e")) {
+    // Read-only handle for the browser test (npm run test:browser); only exposed with ?e2e.
+    (window as unknown as Record<string, unknown>).__frontline = { world, camera, canvas };
+  }
+
   const controls = setupInput(canvas, camera, world.grid, {
     onTileClick: (_x, _y, ownerId, tileIndex) => {
       renderer.setSelectedTile(tileIndex);

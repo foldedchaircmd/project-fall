@@ -26,14 +26,17 @@ Checks:
 npm run typecheck
 npm test
 npm run build
+npm run test:browser   # real Chromium gameplay test, fixed seed 20261227
 npm run preview
 ```
 
+`npm run test:browser` needs a Playwright Chromium install (`npx playwright install chromium`) and starts and stops its own dev server. Set `FRONTLINE_TEST_SEED` to use another seed, or `PW_HEADED=1` to watch it run. The game exposes a read-only `window.__frontline` handle only when the page URL contains `?e2e`.
+
 ## Current verification
 
-The baseline was imported on the `frontline/initial-playable-engine-20261227` branch. The first clean Linux install passed with Node v22.24.0 / npm 10.9.9. Typecheck passed, official Vitest passed (19/19), and the production build passed. A headless Chromium + Playwright session exercised the menu, location picker, match launch, adjacent expansion, own-territory rejection, AI expansion, keyboard camera movement, drag-pan, and wheel zoom.
+The baseline was imported on the `frontline/initial-playable-engine-20261227` branch. The first clean Linux install passed with Node v22.24.0 / npm 10.9.9. Typecheck passed, official Vitest passed (19/19), and the production build passed. `npm run test:browser` passed twice with the same seed, covering the menu, location picker, match launch, own-territory rejection, adjacent expansion, AI expansion, keyboard camera movement, drag-pan, wheel zoom, favicon response and a clean console.
 
-A committed, repeatable browser smoke test is the next development task. Full-match end-screen behaviour, long-match AI strategy, balance, touch support, and hardware-GPU rendering still need verification.
+Full-match end-screen behaviour, rival attacks in the browser test, long-match AI strategy, balance, touch support, and hardware-GPU rendering still need verification.
 
 ## Project docs
 
