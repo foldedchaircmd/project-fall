@@ -11,7 +11,7 @@ The map is the game. Long term, the world should become visibly alive: settlemen
 - Player-selected valid mainland starting position.
 - Six-player skirmish with five AI opponents.
 - Troop growth/caps, attack allocation, expansion, capture, defence, eliminations, and end-state logic.
-- Clicking any reachable neutral land marches there along a land route; enemy attacks require a shared land border.
+- Clicking neutral land selects a direction/sector; a broad offensive pushes multiple tiles across the player's existing land frontier toward that sector. Enemy attacks require a shared land border.
 - AI expands into reachable neutral land and can attack adjacent opponents.
 - Terrain and ownership render on separate canvas layers.
 - WASD/arrows, drag-to-pan, and wheel zoom.
@@ -61,7 +61,7 @@ The user's reference images are mood/quality guidance only: detailed geographica
 
 
 ## Updated player priorities
-- Click-to-destination expansion across reachable neutral land, with visible route progress and troop costs. No ocean teleport or traversal through enemy land.
+- Broad, contiguous, multi-tile frontier expansion directed by the selected neutral land sector. Avoid one-tile route trails and stacked parallel orders.
 - Real-world map theatres: Entire World, Asia, Southeast Asia, Europe, British Isles, Russia, Middle East; independent Small/Medium/Big/Large board resolutions.
 - A deliberate WWII-era operational map-room interface. Map is primary; avoid generic dashboard, glassmorphism, random gradients and noisy decorative UI.
 - Refined pixel-art rendering with coherent terrain clusters and clean ownership borders, not per-tile gritty noise.
