@@ -112,3 +112,16 @@ Player-test the corrected broad-front offensive and confirm a single click produ
 - WWII layered army/air map sheet and booklet: hypsometric tints, legend, scale bar, stamped typography.
 - Principles: geography is the focus; strong type hierarchy; olive, charcoal, parchment, brass, signal red; consistent spacing; clear selection and deployment states; minimal panels; real cartography, no fake military labels.
 
+
+
+## Corrective verification — broad-front expansion
+- Corrective code commit: `f6c18e7744f224c77fa1fd45102ebc87dc2dd7c3`; typecheck cleanup commit: `3594fd1a9985258c91c07967199ead3d9df49283`.
+- The route experiment and one-tile path renderer were removed. Clicking neutral land now provides a directional sector preference to the existing troop-funded frontier wave.
+- The expansion collector now adds all unique target cells adjacent to owned cells (not just one adjacent cell per owned cell), then applies the existing target-sector ordering and per-tick wave budget.
+- Only one human neutral frontier order is active; a subsequent neutral-sector click refunds/replaces the prior neutral order instead of stacking parallel trails.
+- On a clean clone of the current branch: `npm ci` passed (41 packages, 0 vulnerabilities), `npm run typecheck` passed, `npm test` passed (20/20), and `npm run build` passed.
+- Playwright Chromium was installed in the validation sandbox with its OS dependencies; `npm run test:browser` passed twice with fixed seed 20261227.
+- Browser evidence on each run: main menu, start picker, match launch, owned-land rejection, distant neutral-sector click, broad frontier growth from 49 to 61 owned tiles, clicked destination remained neutral (no teleport), all player's owned tiles remained connected, AI expanded, WASD/arrows, drag-pan and wheel zoom all worked, no console errors/warnings.
+- Browser test used headless Chromium/software rendering, not a user hardware-GPU test.
+- The route mechanic is not part of the current source. Do not reintroduce one-tile route marching as the normal neutral expansion mode.
+
