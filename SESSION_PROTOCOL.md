@@ -48,3 +48,10 @@ End every session with only:
 - one exact next task.
 
 Do not claim the game is finished. Continue one short, verifiable development slice per session.
+
+
+## Player-driven design rules
+- Convert the player's screenshots and specific complaints into concrete, testable design requirements before implementation.
+- Map geography, map resolution, and terrain rendering are separate concepts. Do not conflate region extent with board size.
+- The player explicitly wants a designed WWII operational interface, not generic dashboard/UI generator styling.
+- A click-to-destination offensive must show a real route and consume troops while advancing. Never teleport ownership to the clicked destination.
