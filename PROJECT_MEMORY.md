@@ -125,3 +125,15 @@ Player-test the corrected broad-front offensive and confirm a single click produ
 - Browser test used headless Chromium/software rendering, not a user hardware-GPU test.
 - The route mechanic is not part of the current source. Do not reintroduce one-tile route marching as the normal neutral expansion mode.
 
+
+
+## Player approval — focus moves to map and UI
+- Player tested the corrected broad-front expansion and explicitly said it works well.
+- Core territorial expansion is now accepted for the next development stage; do not keep changing expansion unless real playtesting reveals a defect.
+- The player's next priority is the map system, main menu/map selector, and the rest of the in-game UI.
+- Target geographical regions: Entire World, Asia, Southeast Asia, Europe, British Isles, Russia, Middle East.
+- Target independent board sizes: Small 320×180, Medium 480×270, Big 640×360, Large 960×540. Region means geographic extent; size means grid resolution, not a different extent.
+- UI direction: carefully art-directed WWII-era command/map-room presentation. The map should dominate; use disciplined typography, spacing, alignment, subdued olive/charcoal/navy, parchment, muted brass, and signal red. No generic SaaS cards, glassmorphism, arbitrary gradients, fake military labels, or noisy decoration.
+- Existing terrain currently looks too gritty/checker-like and ownership outlines too dark/chunky. Refine coherent pixel-art terrain clusters and clear, restrained ownership borders.
+- Implementation order: (1) real-world physical geography data + typed region/size model; (2) main menu with real map selector/previews wired to that model; (3) in-game HUD and secondary UI restyle; (4) terrain renderer polish and full browser verification across regions/sizes.
+- Data source research (27 Dec 2026): Natural Earth official 1:10m physical land is version 5.1.1; official page lists a 3.12 MB download. Natural Earth 1:50m physical land is version 4.0.0; official page lists a 446.47 KB download. All Natural Earth raster/vector data on its site is public domain. Confirm exact downloaded archive metadata/hash during implementation and record it in the repo.
