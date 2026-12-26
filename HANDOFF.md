@@ -58,3 +58,11 @@ For the imported baseline commit `49d551765a56b2f89213459143e35989bffea506`, Cla
 
 ## Visual inspiration
 The user's reference images are mood/quality guidance only: detailed geographical maps, readable terrain/forest variation, small buildings and sprites, markets/trade, and visible transport/logistics. Do not copy other games' assets or UI. Keep map readability first; do not turn the game into a generic dashboard.
+
+
+## Updated player priorities
+- Click-to-destination expansion across reachable neutral land, with visible route progress and troop costs. No ocean teleport or traversal through enemy land.
+- Real-world map theatres: Entire World, Asia, Southeast Asia, Europe, British Isles, Russia, Middle East; independent Small/Medium/Big/Large board resolutions.
+- A deliberate WWII-era operational map-room interface. Map is primary; avoid generic dashboard, glassmorphism, random gradients and noisy decorative UI.
+- Refined pixel-art rendering with coherent terrain clusters and clean ownership borders, not per-tile gritty noise.
+- See MAP_AND_UI_DESIGN.md for detailed design and Natural Earth data guidance.
