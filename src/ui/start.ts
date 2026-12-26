@@ -1,17 +1,19 @@
 /** Match setup and an actual map-based starting-location picker. */
 
-import { countLandInRadius, createGrid, generateTerrain, largestLandmassMask, Terrain } from "../sim/grid";
+import { countLandInRadius, createGrid, Terrain } from "../sim/grid";
 import type { Grid } from "../sim/grid";
+import { REGIONS, SIZES, buildMap } from "../geo/regions";
+import type { MapId, SizeId } from "../geo/regions";
 
 export interface StartOptions {
   playerName: string;
   opponents: number;
   seed: number;
   startTile: number;
+  region: MapId;
+  width: number;
+  height: number;
 }
-
-const MAP_WIDTH = 480;
-const MAP_HEIGHT = 270;
 
 function paintPreview(canvas: HTMLCanvasElement, grid: Grid, playable: Uint8Array, selectedTile: number | null): void {
   const context = canvas.getContext("2d");
@@ -78,6 +80,17 @@ export function showStartScreen(onStart: (opts: StartOptions) => void): void {
         <label>Nation name
           <input id="in-name" type="text" maxlength="16" value="Commander" />
         </label>
+        <label>Theatre
+          <select id="in-region">
+            ${Object.entries(REGIONS).map(([id, r]) => `<option value="${id}"${id === "europe" ? " selected" : ""}>${r.name}</option>`).join("")}
+            <option value="procedural">Procedural (fictional)</option>
+          </select>
+        </label>
+        <label>Map size
+          <select id="in-size">
+            ${Object.entries(SIZES).map(([id, [w, h]]) => `<option value="${id}"${id === "medium" ? " selected" : ""}>${id[0].toUpperCase() + id.slice(1)} · ${w}×${h}</option>`).join("")}
+          </select>
+        </label>
         <label>Opponents
           <select id="in-opponents">
             <option value="3">3 · Skirmish</option>
@@ -123,10 +136,11 @@ export function showStartScreen(onStart: (opts: StartOptions) => void): void {
     const opponents = Number(overlay.querySelector<HTMLSelectElement>("#in-opponents")!.value);
     const seedInput = Number(overlay.querySelector<HTMLInputElement>("#in-seed")!.value);
     const seed = Number.isFinite(seedInput) ? Math.max(1, Math.min(999999999, Math.floor(seedInput))) : 1;
-    options = { playerName, opponents, seed };
-    map = createGrid(MAP_WIDTH, MAP_HEIGHT);
-    generateTerrain(map, { seed });
-    playable = largestLandmassMask(map);
+    const region = overlay.querySelector<HTMLSelectElement>("#in-region")!.value as MapId;
+    const [width, height] = SIZES[overlay.querySelector<HTMLSelectElement>("#in-size")!.value as SizeId];
+    options = { playerName, opponents, seed, region, width, height };
+    map = createGrid(width, height);
+    playable = buildMap(map, region, seed);
     chosenTile = null;
     confirmButton.disabled = true;
     status.textContent = "Click any bright land tile on the main continent to choose your starting point.";

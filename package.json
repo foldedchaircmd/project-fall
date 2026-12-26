@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:browser": "node scripts/browser-test.mjs",
+    "test:maps": "node scripts/maps-test.mjs",
     "preview": "vite preview"
   },
   "devDependencies": {

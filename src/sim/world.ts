@@ -1,7 +1,9 @@
 /** Match/world simulation: composes grid, players, expansion, AI into a ticking world. */
 
-import { Terrain, createGrid, generateTerrain, makeRng, idx, inBounds, largestLandmassMask, countLandInRadius } from "./grid";
+import { Terrain, createGrid, makeRng, idx, inBounds, countLandInRadius } from "./grid";
 import type { Grid } from "./grid";
+import { buildMap } from "../geo/regions";
+import type { MapId } from "../geo/regions";
 import { DEFAULT_CONFIG, createPlayer, tickEconomy } from "./player";
 import type { Player, WorldConfig } from "./player";
 import { launchAttack, recountTiles, tickAttack } from "./expansion";
@@ -41,6 +43,8 @@ export interface MatchOptions {
   height?: number;
   /** Player-selected tile on the main landmass. */
   startTile?: number;
+  /** Real-world theatre; defaults to the procedural map. */
+  region?: MapId;
 }
 
 export interface World {
@@ -60,10 +64,9 @@ export function createWorld(options: MatchOptions): World {
   const width = options.width ?? 480;
   const height = options.height ?? 270;
   const grid = createGrid(width, height);
-  generateTerrain(grid, { seed: options.seed });
+  const playable = buildMap(grid, options.region ?? "procedural", options.seed);
 
   const rng = makeRng((options.seed ^ 0x5f3759df) >>> 0);
-  const playable = largestLandmassMask(grid);
   const spawns = pickSpawns(grid, Math.min(1 + Math.max(1, options.opponents), PLAYER_COLORS.length), rng, playable, options.startTile);
   if (spawns.length < 2) throw new Error("Generated map does not contain enough connected land for a match.");
 

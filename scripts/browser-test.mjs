@@ -34,6 +34,7 @@ try {
   // Menu -> fixed seed -> starting location -> deploy
   await page.fill("#in-seed", SEED);
   await page.selectOption("#in-opponents", { index: 1 });
+  await page.selectOption("#in-region", "procedural");
   await page.click("#btn-location");
   const box = await page.locator("#start-map").boundingBox();
   await page.mouse.click(box.x + box.width * START.fx, box.y + box.height * START.fy);

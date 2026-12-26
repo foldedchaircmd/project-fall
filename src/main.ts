@@ -19,6 +19,9 @@ function startMatch(options: StartOptions): void {
     playerName: options.playerName,
     opponents: options.opponents,
     startTile: options.startTile,
+    region: options.region,
+    width: options.width,
+    height: options.height,
   });
 
   const canvas = document.createElement("canvas");
