@@ -1,77 +1,92 @@
-# Next Claude Session — Real-World Map Foundation
+# Next Claude Session — WWII Operational Main Menu and Map Selector
 
 Model: Claude Sonnet 5.5
 
 ## Hard session budget
-- Work target: 12–15 minutes.
-- Absolute stop: 17 minutes.
+- Target: 12–15 minutes.
+- Absolute maximum: 17 minutes.
 - Token target: 6,000–7,000 generated tokens.
 - Hard ceiling: 8,000 generated tokens.
-- One objective only. No long audit, broad architecture plan, or unrelated feature work.
+- One coherent objective only. No broad audit, no architecture essay, no unrelated feature work.
 
 ## Read first
 Read `HANDOFF.md`, `PROJECT_MEMORY.md`, `SESSION_PROTOCOL.md`, and `MAP_AND_UI_DESIGN.md`.
 
 Repository: https://github.com/foldedchaircmd/project-fall
 Branch: `frontline/initial-playable-engine-20261227`
-Current branch tip: `ceeec8d34ba1e635e78eb9f97c025a040a24c0e2`
+Current branch tip: `15ec05cef073535b741f68e0db06cac529e0dc23`
 Draft PR: https://github.com/foldedchaircmd/project-fall/pull/1
 
-## Player feedback
-The player confirmed the corrected broad-front expansion works well. Stop revisiting that mechanic. The next work is the actual world map and a complete, designed main menu/map selector, followed by the in-game HUD/other UI.
+## Verified map foundation
+The real-world map foundation is now committed and CI-verified:
+- Natural Earth 1:50m land polygons, pinned to source repository commit `f1890d9f152c896d250a77557a5751a93d494776`.
+- Compact asset `src/geo/land.json` and source/licence/checksum metadata `src/geo/PROVENANCE.json`.
+- Regions: Entire World, Asia, Southeast Asia, Europe, British Isles, Russia, Middle East.
+- Independent sizes: Small 320×180, Medium 480×270, Big 640×360, Large 960×540.
+- Actual selected region and resolution are passed into the match generator.
+- Procedural fictional geography remains as a selectable fallback.
+- GitHub Actions run 51990259477 passed: clean install, typecheck, Vitest 23/23, build, existing browser test, and four actual map launches (World Medium, Europe Medium, World Large, British Isles Big) at about 10 ticks/s.
+- Broad-front expansion is unchanged and player-approved.
 
-The current map is fictional. The player wants real geographic regions:
-- Entire World
-- Asia
-- Southeast Asia
-- Europe
-- British Isles
-- Russia
-- Middle East
+Read PROJECT_MEMORY.md and MAP_AND_UI_DESIGN.md for source provenance, projection and known connectivity limitations.
 
-Each region must independently support:
-- Small: 320×180
-- Medium: 480×270
-- Big: 640×360
-- Large: 960×540
+## Single objective
+Replace the temporary setup card with a genuinely designed **WWII-era operational command-room main menu and map selector**, wired to the actual Natural Earth map generator.
 
-Region selects geographic coverage. Size selects simulation grid resolution/detail. They must be independent.
+This session is UI-focused. Do not build new geography or gameplay systems.
 
-## Single objective for this session
-Implement the first production-quality **real-world physical map data foundation** and typed region/resolution model. The main menu design is the following session, once real map previews are available.
+### Functional requirements
+1. Main screen shows a large actual map preview generated from current selected region and size. Do not use a placeholder, static stock image or generic generated map.
+2. Theatre selector supports:
+   - Entire World
+   - Asia
+   - Southeast Asia
+   - Europe
+   - British Isles
+   - Russia
+   - Middle East
+   - Procedural (fictional fallback)
+3. Map-size selector supports Small, Medium, Big, Large, independently of theatre.
+4. Changing either selection rebuilds the preview using `buildMap` with the matching resolution. Preview and match must use exactly the same region, size and seed.
+5. Keep nation name, opponent count and seed controls in a compact deployment/mission panel, visually secondary to the map.
+6. Show accurate map metadata (theatre, grid size, land percentage, approximate geographic bounds) from actual data, not invented population or fictional intel.
+7. Clear actions: select theatre, configure size/settings, choose starting location, deploy. Existing start-location selection and match launch must still work.
+8. Selected/hover/keyboard-focus/disabled states and back navigation should be polished and consistent.
+9. Add a focused browser test that changes region and size, confirms the preview changes, then deploys into the selected theatre and confirms the game uses the selected grid dimensions.
+10. Keep current map generation, spawn rules and broad-front expansion logic unchanged.
 
-### Data source
-Use official Natural Earth physical land/coastline vector data:
-- Official downloads: https://www.naturalearthdata.com/downloads/
-- 1:10m physical vectors: https://www.naturalearthdata.com/downloads/10m-physical-vectors/
-- 1:50m physical vectors: https://www.naturalearthdata.com/downloads/50m-physical-vectors/
-- Terms: https://www.naturalearthdata.com/about/terms-of-use/
+### Visual direction
+Make it feel like an authentic, well-designed WWII operational planning interface:
+- restrained charcoal/navy/olive field surfaces;
+- warm parchment/ivory primary text and cartographic annotations;
+- muted brass for selected theatre, scale and focus states;
+- restrained signal red only for command/alert/deploy accents;
+- disciplined typography hierarchy: distinctive but readable title, clear body face, compact technical labels;
+- consistent grid, alignment, spacing, margins, dividers, controls and panel widths;
+- map dominates the screen; controls are grouped into a narrow and purposeful operations rail;
+- cartographic detail should do the visual work. No fake classified stamps, fake unit codes or decorative nonsense.
 
-Catalogue checked 27 Dec 2026: Natural Earth lists 1:10m Land v5.1.1 (3.12 MB) and 1:50m Land v4.0.0 (446.47 KB). Natural Earth states hosted vector and raster data is public domain. Verify actual archive metadata and SHA-256 before recording provenance. Prefer 1:10m as the shared region source; use 1:50m for world scale only if a smaller source demonstrably helps performance.
+Avoid generic SaaS dashboards, glassmorphism, arbitrary gradients, neon/glow, oversized rounded floating cards, random accent strokes, emoji, placeholder thumbnails, fake statistics and panels obscuring most of the map.
 
-### Deliverables
-1. Add a compact, reproducible, offline map asset sourced from Natural Earth. No runtime external map APIs.
-2. Preserve provenance: publisher, exact layer, scale, version, source URL, retrieval date, archive checksum, public-domain status and processing/simplification.
-3. Add typed metadata for all seven regions with bounds and suitable projection. Handle antimeridian/world wrapping deliberately.
-4. Add independent size presets with exact dimensions above. Region must not change size; size must not change region.
-5. Implement deterministic offline projection/rasterization into land masks. Keep outputs compact.
-6. Connect geographic land masks to the existing grid while preserving current terrain/ownership separation, AI and broad-front gameplay.
-7. Keep the current procedural generator as fallback until real maps are visually verified.
-8. Prove at least Entire World and Europe at two different sizes, including coastlines, land/water, connected start positions and AI spawn availability.
-9. Add focused tests for region/size definitions, independent selection, projections, bounds, deterministic masks, connectivity and valid starts.
+### Constraints
+- Do not change the accepted broad-front expansion or AI.
+- Do not add a new map source, more regions, new biome layers or naval mechanics.
+- Do not redesign the in-game HUD in this session; that is the following task.
+- Preserve the procedural fallback and existing URL/E2E hooks.
+- Do not remove data or the provenance manifest.
 
-### Required verification
-Run `npm ci`, `npm run typecheck`, `npm test`, `npm run build` and `npm run test:browser`.
+### Verification
+Run:
+- `npm ci`
+- `npm run typecheck`
+- `npm test`
+- `npm run build`
+- `npm run test:browser`
+- `npm run test:maps`
 
-Open the game in a browser and inspect the actual geography at overview and close zoom. Test at least two regions and two sizes. Build success alone is not visual verification.
-
-### Out of scope
-- Do not redesign the main menu in this session; that is the following session and it must use the real map previews.
-- No country ownership/borders masquerading as gameplay ownership.
-- No settlements, economy, trade, logistics, diplomacy or multiplayer.
-- Do not rework accepted broad-front expansion unless map integration reveals a specific regression.
+Use Chromium at desktop and narrower viewport sizes. Exercise every region and size selection, confirm previews update correctly, then launch at least Europe/Medium and World/Small. Verify the selected region and exact resolution in the actual match. Take screenshots for comparison, but do not treat screenshots alone as functionality verification.
 
 ### Finish
-Commit and push to this branch. Update `PROJECT_MEMORY.md` and `NEXT_SESSION.md` with exact source version/hash, assets, regions/sizes, checks, browser evidence, limitations, commit SHA and the next task. Keep PR #1 draft; do not merge.
+Commit and push to this feature branch. Update `PROJECT_MEMORY.md` and `NEXT_SESSION.md` with the exact UI behaviour, actual browser checks, commit SHA, limitations and the following one-task objective. Keep PR #1 draft; do not merge.
 
-End with changed files, official checks, regions/sizes actually inspected, blockers, commit, PR link and one next task.
+End with changed files, exact checks, actual UI/browser actions, blockers, commit SHA, PR link and one next task.
