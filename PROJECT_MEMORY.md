@@ -163,3 +163,9 @@ Player-test the corrected broad-front offensive and confirm a single click produ
 3. Refine the map renderer's noisy per-tile texture into coherent terrain clusters and cleaner ownership edges.
 4. Full QA across all seven regions × four sizes, including spawn placement, connected land, edge cases and performance.
 Do not change the accepted broad-front expansion mechanic without a concrete regression.
+
+
+## Preview after geography import
+- Vercel deployment for current branch/documentation state: `https://project-fall-preview-jztqg925r-somepann-5962.vercel.app`, created from commit `82741c926f2d9f1f9b029b50e997b24f277881ee`.
+- Direct browser smoke check on that deployment: HTTP 200, title "Project Frontline", no page/console errors. Selected Europe + Medium, chose a valid start tile, deployed a six-player match, and confirmed the actual match grid was 480×270.
+- The preview's Vercel SSO protection was bypassed for this testing alias only; use this deployment URL for player testing. Do not change the Vercel project-wide SSO setting.
