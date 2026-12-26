@@ -212,14 +212,12 @@ export function findReachableTargetTile(world: World, targetId: number): number 
   return null;
 }
 
-/** A neutral tile is selectable only when it directly touches the player's land. */
+/** Neutral land selects a sector; enemy targets still require a shared border. */
 export function canSelectAttackTarget(world: World, targetTile: number): boolean {
   const { grid } = world;
   if (!Number.isInteger(targetTile) || targetTile < 0 || targetTile >= grid.owner.length) return false;
   const targetId = grid.owner[targetTile];
   if (targetId === 0 || grid.terrain[targetTile] === Terrain.Ocean) return false;
-  const x = targetTile % grid.width;
-  const y = (targetTile / grid.width) | 0;
   if (targetId === -1) return true; // Any land tile can direct the broad frontier push.
   // Clicking any tile in an enemy nation selects that nation, but the nation
   // must share a land border with the player. Water never creates adjacency.
