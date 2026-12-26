@@ -21,7 +21,7 @@
 - Pre-match map picker lets the player choose a valid mainland start.
 - Six-player default skirmish: one human and five AI opponents.
 - Territory ownership, connected land adjacency, troop generation/caps, committed forces, expansion, attacks, capture, defence, elimination and win/loss state.
-- Neutral expansion requires a directly adjacent tile; enemy attacks require a shared land border.
+- Neutral expansion is click-to-destination (see session 4); enemy attacks require a shared land border.
 - AI expands into reachable neutral land and can attack adjacent opponents.
 - Terrain and ownership render on separate canvas layers.
 - Camera: WASD/arrows, mouse drag pan, wheel zoom around cursor.
@@ -77,8 +77,7 @@ An external, uncommitted script drove headless Chrome + Playwright against the p
 - Third session (above) committed the reproducible browser test.
 
 ## Immediate next task
-Extend the browser test to attack a bordering rival nation. See `NEXT_SESSION.md`.
-
+Playtest march feel with the player, then start real-world geography (priority 2 below). Still open: browser test attacking a bordering rival.
 
 ## Player feedback — first self-play session
 - Player successfully opened the deployed game and played a match. The overall first playable loop is promising.
@@ -88,11 +87,27 @@ Extend the browser test to attack a bordering rival nation. See `NEXT_SESSION.md
 - Desired map sizes: Small, Medium, Big, Large. Region and size must be independent: region selects geographical extent; size selects playable grid resolution/detail.
 - Desired maps should use real-world geography rather than only the current procedurally invented landmass. Candidate data source: Natural Earth public-domain vector land/coastline datasets. Official links and staging guidance are in MAP_AND_UI_DESIGN.md.
 - Key gameplay complaint: player currently must click an exact neutral tile directly beside owned land. Desired behaviour is click-to-destination: click any reachable neutral land tile and have troops advance toward it along a valid land route. No teleporting across water or through enemy land. The route should be visible and progress tile-by-tile; troop cost/range must remain honest.
-- These are accepted future tasks, not implemented yet. Do not list them as implemented.
+- Click-to-destination is implemented (session 4). The other items in this section are not.
 
 ## Updated priority after first player test
-1. Click-to-destination expansion with deterministic land route and visible progress.
+1. ~~Click-to-destination expansion~~ done (session 4).
 2. Real-world geography data and theatre/region presets with independent board sizes.
 3. Proper map-selector and WWII command-room main menu.
 4. Terrain renderer polish to remove noisy tile speckle and improve ownership edges.
 5. Full-match, end-screen, long-match AI and balance testing.
+
+## Session 4 — click-to-destination expansion (2026-12-27)
+- `src/sim/route.ts`: `findRoute` is a multi-source, cheapest-troop-cost search (mountain weight 2) over neutral land, with fixed neighbour order.
+- `playerExpandTo` (world.ts) launches an `Attack` with `route`/`progress`; `tickAttack` claims one tile per tick (10/s), 8 troops or 16 on mountains. Stops as `arrived`, `unaffordable` or `blocked` (no rerouting) and refunds leftovers. A new destination replaces the old order.
+- Renderer draws a dashed remaining route and a red destination marker. Ocean clicks are now passed through by `input.ts` so they can be explained.
+- AI and `playerAttack`/frontier waves are unchanged. an adjacent neutral click now claims just that tile, so the human no longer has a UI control for a wide wave.
+- The route is one tile wide.
+- Checks: typecheck pass, Vitest 26/26 (7 new in `tests/route.test.ts`), build pass, `test:browser` PASS twice (seed 20261227, headless): ocean rejection, 24-tile march claimed in order, destination reached.
+- Browser not exercised: enemy-blocked message, running out of troops, mountains, replacing an order. The underlying logic of all four is unit-tested.
+
+## Menu redesign references (supplied by the player, not in the repo)
+- Photo of an RAF operations-room plotting table: gridded map, plot markers, plotters around it.
+- Screenshot of the game "Defending the Reich": full-screen atlas map, route legs with numbered waypoints, narrow planning sidebar.
+- WWII layered army/air map sheet and booklet: hypsometric tints, legend, scale bar, stamped typography.
+- Principles: geography is the focus; strong type hierarchy; olive, charcoal, parchment, brass, signal red; consistent spacing; clear selection and deployment states; minimal panels; real cartography, no fake military labels.
+

@@ -1,7 +1,7 @@
 /** Mouse and keyboard input: pan, zoom, deliberate target selection. */
 
 import type { Camera } from "../render/renderer";
-import { type Grid, Terrain, idx, inBounds } from "../sim/grid";
+import { type Grid, idx, inBounds } from "../sim/grid";
 
 export interface InputActions {
   /** Called on a click (not a drag): tile coords, owner id, and linear tile index. */
@@ -66,7 +66,6 @@ export function setupInput(
     const tileY = Math.floor(camera.y + screenY / camera.scale);
     if (!inBounds(grid, tileX, tileY)) return;
     const tile = idx(grid, tileX, tileY);
-    if (grid.terrain[tile] === Terrain.Ocean) return;
     actions.onTileClick(tileX, tileY, grid.owner[tile], tile);
   };
 
@@ -145,3 +144,4 @@ export function clampCameraToView(camera: Camera, grid: Grid, viewW: number, vie
   camera.x = Math.max(0, Math.min(Math.max(0, grid.width - visibleWidth), camera.x));
   camera.y = Math.max(0, Math.min(Math.max(0, grid.height - visibleHeight), camera.y));
 }
+

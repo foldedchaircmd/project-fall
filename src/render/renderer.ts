@@ -184,9 +184,42 @@ export class Renderer {
       ctx.lineWidth = Math.max(1, Math.min(3, camera.scale * 0.12));
       ctx.strokeRect(sx + 0.5, sy + 0.5, Math.max(1, camera.scale - 1), Math.max(1, camera.scale - 1));
     }
+    this.drawRoute(x, y, camera.scale);
+  }
+
+  /** Remaining march of the human player: dashed line to a ringed destination. */
+  private drawRoute(originX: number, originY: number, scale: number): void {
+    const { ctx, world } = this;
+    const march = world.attacks.find((a) => a.attackerId === 0 && a.route);
+    if (!march?.route) return;
+    const point = (tile: number): [number, number] => [
+      originX + ((tile % world.grid.width) + 0.5) * scale,
+      originY + (Math.floor(tile / world.grid.width) + 0.5) * scale,
+    ];
+    ctx.save();
+    ctx.strokeStyle = "#f1e3b5";
+    ctx.lineWidth = Math.max(1.5, scale * 0.22);
+    ctx.setLineDash([Math.max(3, scale * 0.8), Math.max(2, scale * 0.5)]);
+    ctx.beginPath();
+    for (const tile of march.route.slice(Math.max(0, (march.progress ?? 0) - 1))) ctx.lineTo(...point(tile));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const [dx, dy] = point(march.route[march.route.length - 1]);
+    const radius = Math.max(6, scale * 1.4);
+    ctx.strokeStyle = "#d8432f";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(dx, dy, radius, 0, Math.PI * 2);
+    ctx.moveTo(dx - radius * 1.5, dy);
+    ctx.lineTo(dx + radius * 1.5, dy);
+    ctx.moveTo(dx, dy - radius * 1.5);
+    ctx.lineTo(dx, dy + radius * 1.5);
+    ctx.stroke();
+    ctx.restore();
   }
 
   screenToTile(camera: Camera, sx: number, sy: number): { x: number; y: number } {
     return { x: camera.x + sx / camera.scale, y: camera.y + sy / camera.scale };
   }
 }
+

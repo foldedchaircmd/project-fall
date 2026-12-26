@@ -59,7 +59,7 @@ export class Hud {
         <div class="leaderboard-title">Nations</div>
         <div id="leaderboard"></div>
       </div>
-      <div class="panel message-panel" id="game-message" aria-live="polite">Choose adjacent neutral land to expand.</div>
+      <div class="panel message-panel" id="game-message" aria-live="polite">Click any neutral land to march there.</div>
       <div class="panel tips-panel">
         <div class="tip">Move: WASD / Arrow keys · Drag: pan · Wheel: zoom</div>
         <div class="tip">Neutral: 8/tile · Mountains: 16 · Enemy: 15–45/tile</div>
@@ -166,3 +166,4 @@ export class Hud {
     document.getElementById("hud")?.remove();
   }
 }
+

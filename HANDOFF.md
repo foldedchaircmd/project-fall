@@ -11,7 +11,7 @@ The map is the game. Long term, the world should become visibly alive: settlemen
 - Player-selected valid mainland starting position.
 - Six-player skirmish with five AI opponents.
 - Troop growth/caps, attack allocation, expansion, capture, defence, eliminations, and end-state logic.
-- Neutral land must directly border the player's land; enemy attacks require a shared land border.
+- Clicking any reachable neutral land marches there along a land route; enemy attacks require a shared land border.
 - AI expands into reachable neutral land and can attack adjacent opponents.
 - Terrain and ownership render on separate canvas layers.
 - WASD/arrows, drag-to-pan, and wheel zoom.

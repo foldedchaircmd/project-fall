@@ -84,13 +84,49 @@ try {
   await page.waitForFunction(() => document.querySelector("#game-message").textContent.includes("already yours"));
   log(`owned land rejected ("${(await message()).trim()}")`);
 
-  // Adjacent expansion: land % must rise
+  // Far destination: the march must claim the route in order, not teleport
   const rivalBefore = await rivalLand();
-  const neutral = await findTile("neutral"); assert.ok(neutral >= 0, "an adjacent neutral tile is visible");
-  p = await toScreen(neutral); await page.mouse.click(p.x, p.y);
-  await page.waitForFunction(() => document.querySelector("#game-message").textContent.includes("Expansion launched"));
-  await page.waitForFunction((s) => parseFloat(document.querySelector("#stat-land").textContent) > s, startPct, { timeout: 15000 });
-  log(`land ${startPct}% -> ${await landPct()}% after expansion`);
+  const pick = (kind) => page.evaluate(([kind, ocean]) => {
+    const { world, camera, canvas } = window.__frontline;
+    const { width: w, owner, terrain } = world.grid;
+    const mine = [...owner.keys()].filter((i) => owner[i] === 0);
+    for (let i = 0; i < owner.length; i++) {
+      const sx = ((i % w) + 0.5 - camera.x) * camera.scale, sy = (((i / w) | 0) + 0.5 - camera.y) * camera.scale;
+      if (sx < 260 || sy < 120 || sx > canvas.width - 260 || sy > canvas.height - 120) continue; // clear of the HUD
+      const d = Math.min(...mine.map((m) => Math.abs((m % w) - (i % w)) + Math.abs(((m / w) | 0) - ((i / w) | 0))));
+      if (kind === "ocean" && terrain[i] === ocean && d > 6) return i;
+      if (kind === "far" && terrain[i] !== ocean && owner[i] === -1 && d >= 20 && d <= 24) return i;
+    }
+    return -1;
+  }, [kind, OCEAN]);
+
+  const sea = await pick("ocean"); assert.ok(sea >= 0, "an ocean tile is visible");
+  p = await toScreen(sea); await page.mouse.click(p.x, p.y);
+  await page.waitForFunction(() => document.querySelector("#game-message").textContent.includes("open water"));
+  log("ocean destination rejected");
+
+  const far = await pick("far"); assert.ok(far >= 0, "a far neutral tile is visible");
+  p = await toScreen(far); await page.mouse.click(p.x, p.y);
+  await page.waitForFunction(() => window.__frontline.world.attacks.some((a) => a.attackerId === 0 && a.route));
+  const march = () => page.evaluate((t) => {
+    const { world } = window.__frontline;
+    const a = world.attacks.find((x) => x.attackerId === 0 && x.route);
+    return { dest: world.grid.owner[t], progress: a?.progress, route: a?.route };
+  }, far);
+  const first = await march();
+  assert.ok(first.route.length >= 20, "route is many tiles long");
+  assert.equal(first.dest, -1, "destination is not claimed on launch");
+  await page.waitForTimeout(800);
+  const mid = await march();
+  const owners = await page.evaluate((r) => r.map((t) => window.__frontline.world.grid.owner[t]), first.route);
+  const claimed = owners.findIndex((o) => o !== 0);
+  assert.ok(claimed > 0 && claimed < first.route.length && mid.dest === -1, "route is partly claimed");
+  assert.ok(owners.slice(claimed).every((o) => o !== 0), "tiles are claimed in route order");
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  await page.waitForFunction(() => document.querySelector("#game-message").textContent.includes("Destination reached"), null, { timeout: 20000 });
+  assert.equal((await march()).dest, 0);
+  assert.ok((await landPct()) >= startPct);
+  log(`destination reached over a ${first.route.length}-tile route (${claimed} claimed at mid-march)`);
   await page.waitForFunction((n) => {
     let c = 0; for (const o of window.__frontline.world.grid.owner) if (o > 0) c++; return c > n;
   }, rivalBefore, { timeout: 30000 });
@@ -136,3 +172,4 @@ try {
   await browser.close(); await server.close();
 }
 process.exit(failed ? 1 : 0);
+
