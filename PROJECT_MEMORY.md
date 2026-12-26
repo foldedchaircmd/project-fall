@@ -21,7 +21,7 @@
 - Pre-match map picker lets the player choose a valid mainland start.
 - Six-player default skirmish: one human and five AI opponents.
 - Territory ownership, connected land adjacency, troop generation/caps, committed forces, expansion, attacks, capture, defence, elimination and win/loss state.
-- Neutral expansion is click-to-destination (see session 4); enemy attacks require a shared land border.
+- Neutral clicks select a direction/sector for a broad frontier offensive; the wave claims multiple unique tiles along the owned border. A new neutral order redirects the current push instead of stacking trails. Enemy attacks still require a shared land border.
 - AI expands into reachable neutral land and can attack adjacent opponents.
 - Terrain and ownership render on separate canvas layers.
 - Camera: WASD/arrows, mouse drag pan, wheel zoom around cursor.
@@ -77,34 +77,35 @@ An external, uncommitted script drove headless Chrome + Playwright against the p
 - Third session (above) committed the reproducible browser test.
 
 ## Immediate next task
-Playtest march feel with the player, then start real-world geography (priority 2 below). Still open: browser test attacking a bordering rival.
+Player-test the corrected broad-front offensive and confirm a single click produces a contiguous, multi-tile push rather than one-tile tendrils. Then resume real-world geography and map-selector work. Still open: browser test attacking a bordering rival.
 
 ## Player feedback — first self-play session
-- Player successfully opened the deployed game and played a match. The overall first playable loop is promising.
-- Screenshot showed the map at close zoom: player territory is a visibly chunky polygon; neutral terrain has an excessively gritty/checker-like per-tile texture; national boundary outlines are too thick/dark. Direction: keep pixel art, but make the terrain texture coherent and polished, with clustered forms and restrained shading.
-- Player wants a much better, deliberately designed WWII-era operational command-room main menu, with map/theatre selector and actual geographic previews. Avoid generic "vibe-coded" cards, glassmorphism, random gradients, decorative nonsense, or incoherent spacing/type.
+- Player tested the live game and likes the core direction.
+- Screenshot showed an overly gritty/checker-like terrain texture, chunky territory, and dark ownership edges. Keep pixel art but use coherent terrain clusters, restrained shading, and cleaner ownership boundaries.
+- The player wants a designed WWII-era operational command-room interface and a real geographical map selector, not generic dashboard styling.
 - Desired region presets: Entire World, Asia, Southeast Asia, Europe, British Isles, Russia, Middle East.
-- Desired map sizes: Small, Medium, Big, Large. Region and size must be independent: region selects geographical extent; size selects playable grid resolution/detail.
-- Desired maps should use real-world geography rather than only the current procedurally invented landmass. Candidate data source: Natural Earth public-domain vector land/coastline datasets. Official links and staging guidance are in MAP_AND_UI_DESIGN.md.
-- Key gameplay complaint: player currently must click an exact neutral tile directly beside owned land. Desired behaviour is click-to-destination: click any reachable neutral land tile and have troops advance toward it along a valid land route. No teleporting across water or through enemy land. The route should be visible and progress tile-by-tile; troop cost/range must remain honest.
-- Click-to-destination is implemented (session 4). The other items in this section are not.
+- Desired sizes: Small, Medium, Big, Large. Region and size are independent: region selects geographical extent; size selects grid resolution/detail.
+- Desired real-world physical geography should use a sourced dataset such as Natural Earth; preserve dataset source/version/provenance.
+- The click-to-destination experiment (commit 1ca24ff) was rejected by the player after a screenshot showed thin, branching, one-tile-wide trails rather than an organic territorial front. Do not reintroduce a literal tile-by-tile route as the normal expansion mechanic.
+- Accepted alternative: a neutral land click selects a directional sector. The player's existing territorial offensive spreads across multiple unique tiles on its current border, with a preference toward that sector. Repeated clicks redirect the active neutral push instead of creating parallel trails.
 
 ## Updated priority after first player test
-1. ~~Click-to-destination expansion~~ done (session 4).
+1. Verify and polish broad-front territorial expansion; do not reintroduce one-tile route marching.
 2. Real-world geography data and theatre/region presets with independent board sizes.
 3. Proper map-selector and WWII command-room main menu.
 4. Terrain renderer polish to remove noisy tile speckle and improve ownership edges.
 5. Full-match, end-screen, long-match AI and balance testing.
 
-## Session 4 — click-to-destination expansion (2026-12-27)
-- `src/sim/route.ts`: `findRoute` is a multi-source, cheapest-troop-cost search (mountain weight 2) over neutral land, with fixed neighbour order.
-- `playerExpandTo` (world.ts) launches an `Attack` with `route`/`progress`; `tickAttack` claims one tile per tick (10/s), 8 troops or 16 on mountains. Stops as `arrived`, `unaffordable` or `blocked` (no rerouting) and refunds leftovers. A new destination replaces the old order.
-- Renderer draws a dashed remaining route and a red destination marker. Ocean clicks are now passed through by `input.ts` so they can be explained.
-- AI and `playerAttack`/frontier waves are unchanged. an adjacent neutral click now claims just that tile, so the human no longer has a UI control for a wide wave.
-- The route is one tile wide.
-- Checks: typecheck pass, Vitest 26/26 (7 new in `tests/route.test.ts`), build pass, `test:browser` PASS twice (seed 20261227, headless): ocean rejection, 24-tile march claimed in order, destination reached.
-- Browser not exercised: enemy-blocked message, running out of troops, mountains, replacing an order. The underlying logic of all four is unit-tested.
-
+## Session 4 — route experiment rejected; broad-front correction (2026-12-27)
+- Commit 1ca24ff introduced a single-tile-per-tick route to a remote neutral destination. The player's screenshot showed a sparse, branching one-tile trail; the player explicitly rejected this as a cheap approach.
+- Corrective commit: `f6c18e7744f224c77fa1fd45102ebc87dc2dd7c3`.
+- Removed `src/sim/route.ts`, `tests/route.test.ts`, route state on Attack, route drawing, and playerExpandTo.
+- Neutral land clicks now select a directional sector and use the normal broad frontier attack. The neutral selector accepts remote land; the actual offensive remains attached to the existing land border and never teleports.
+- Frontier collection now includes every unique neutral/enemy target tile adjacent to owned land, rather than stopping after the first adjacent tile for each owned tile. Stable target-sector priority remains.
+- Only one human neutral expansion order remains active; a new neutral click refunds/replaces the previous one so multiple independent pushes do not leave parallel trails.
+- AI expansion/attacks and enemy shared-border requirements are preserved.
+- Added tests for distant sector targeting, multi-tile frontier claims, and redirect/refund. Added a browser regression scenario that checks a remote click creates a broad push without a route and that all owned territory remains connected.
+- Checks for corrective commit have not yet been run in this session; see the next-session instructions / current browser preview status.
 ## Menu redesign references (supplied by the player, not in the repo)
 - Photo of an RAF operations-room plotting table: gridded map, plot markers, plotters around it.
 - Screenshot of the game "Defending the Reich": full-screen atlas map, route legs with numbered waypoints, narrow planning sidebar.
