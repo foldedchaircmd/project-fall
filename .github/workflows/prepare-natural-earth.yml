@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: \${{ github.ref_name }}
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
@@ -27,8 +27,8 @@ jobs:
           cache: npm
       - name: Download pinned Natural Earth land geometry
         run: |
-          curl --fail --location --retry 3 --silent --show-error \\
-            "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/f1890d9f152c896d250a77557a5751a93d494776/geojson/ne_50m_land.geojson" \\
+          curl --fail --location --retry 3 --silent --show-error \
+            "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/f1890d9f152c896d250a77557a5751a93d494776/geojson/ne_50m_land.geojson" \
             --output /tmp/ne_50m_land.geojson
       - name: Build compact land asset and provenance
         run: node scripts/build-land-data.mjs /tmp/ne_50m_land.geojson
@@ -43,13 +43,13 @@ jobs:
           npm run test:maps
       - name: Commit generated land asset
         env:
-          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-          BRANCH: \${{ github.ref_name }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ github.ref_name }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add src/geo/land.json src/geo/PROVENANCE.json
           if ! git diff --cached --quiet; then
             git commit -m "Add generated Natural Earth land asset and provenance"
-            git push "https://x-access-token:\${GITHUB_TOKEN}@github.com/\${GITHUB_REPOSITORY}.git" "HEAD:\${BRANCH}"
+            git push "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${BRANCH}"
           fi
