@@ -78,3 +78,21 @@ An external, uncommitted script drove headless Chrome + Playwright against the p
 
 ## Immediate next task
 Extend the browser test to attack a bordering rival nation. See `NEXT_SESSION.md`.
+
+
+## Player feedback — first self-play session
+- Player successfully opened the deployed game and played a match. The overall first playable loop is promising.
+- Screenshot showed the map at close zoom: player territory is a visibly chunky polygon; neutral terrain has an excessively gritty/checker-like per-tile texture; national boundary outlines are too thick/dark. Direction: keep pixel art, but make the terrain texture coherent and polished, with clustered forms and restrained shading.
+- Player wants a much better, deliberately designed WWII-era operational command-room main menu, with map/theatre selector and actual geographic previews. Avoid generic "vibe-coded" cards, glassmorphism, random gradients, decorative nonsense, or incoherent spacing/type.
+- Desired region presets: Entire World, Asia, Southeast Asia, Europe, British Isles, Russia, Middle East.
+- Desired map sizes: Small, Medium, Big, Large. Region and size must be independent: region selects geographical extent; size selects playable grid resolution/detail.
+- Desired maps should use real-world geography rather than only the current procedurally invented landmass. Candidate data source: Natural Earth public-domain vector land/coastline datasets. Official links and staging guidance are in MAP_AND_UI_DESIGN.md.
+- Key gameplay complaint: player currently must click an exact neutral tile directly beside owned land. Desired behaviour is click-to-destination: click any reachable neutral land tile and have troops advance toward it along a valid land route. No teleporting across water or through enemy land. The route should be visible and progress tile-by-tile; troop cost/range must remain honest.
+- These are accepted future tasks, not implemented yet. Do not list them as implemented.
+
+## Updated priority after first player test
+1. Click-to-destination expansion with deterministic land route and visible progress.
+2. Real-world geography data and theatre/region presets with independent board sizes.
+3. Proper map-selector and WWII command-room main menu.
+4. Terrain renderer polish to remove noisy tile speckle and improve ownership edges.
+5. Full-match, end-screen, long-match AI and balance testing.
