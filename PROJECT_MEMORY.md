@@ -58,3 +58,15 @@
 - Environment noted: Node v22.24.0, npm 10.9.9 (Linux). The `gh` CLI token was invalid; repo access worked via the GitHub tool.
 - Only this file changed. Gameplay and source are untouched.
 - Next task: attach `project-frontline-updated.zip`, then run NEXT_SESSION.md unchanged (extract at repo root without node_modules, clean install, typecheck/test/build, browser test, commit, push).
+
+## Session 2026-12-27 (second attempt) — baseline imported and verified
+- Imported `project-frontline-updated.zip` at the repo root: `.gitignore`, `index.html`, `package.json`, `package-lock.json`, `tsconfig.json`, `public/` (favicon.svg, icons.svg), `src/` (main.ts, styles.css, sim/, render/, input/, ui/), `tests/sim.test.ts`. The archive's own README.md and PROJECT_MEMORY.md were not copied; the repo versions were kept. The archive contained no node_modules.
+- Environment: Linux, Node v22.24.0, npm 10.9.9.
+- `npm ci`: succeeded, 0 vulnerabilities. No Windows-native dependency problems.
+- `npm run typecheck`: passed (exit 0).
+- `npm test` (official Vitest 5.1.2): 1 file, 19/19 tests passed.
+- `npm run build` (typecheck + Vite 8.4.6): succeeded, 14 modules; JS 26.87 kB, CSS 5.07 kB.
+- Only code change: added `<link rel="icon" href="/favicon.svg">` to `index.html` (browser was requesting /favicon.ico and logging a 404).
+- Browser test: headless Google Chrome driven by Playwright (Python) against `vite preview` on the production build. Verified by direct interaction: menu renders; map picker opens and a valid start tile can be clicked, enabling "Deploy nation"; match launches with HUD and 6-nation leaderboard; clicking neutral land next to the player's territory launched an expansion (land 0.1% -> 0.7%, committed troops rose then returned); clicking own land shows "already yours"; AI nations grew over about 15 s (0.1% -> ~1.2%); WASD/arrow keys, mouse-drag pan, wheel zoom in and out each changed the rendered canvas. Browser console: no page errors; only the favicon 404 (now fixed, not re-checked in the browser after the fix).
+- Not verified: real GPU rendering (software headless only); long matches, balance, win/lose end screen, pause or speed controls (none exist in the baseline); touch input; the favicon fix in a browser. The start seed is random per page load, so tests must set `#in-seed`.
+- Next task: play a full match (end screen, win/lose, AI behaviour over several minutes), and add a Playwright smoke test script to the repo so the browser check is reproducible. Then start the one gameplay improvement the evidence supports.
