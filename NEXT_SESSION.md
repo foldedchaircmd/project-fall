@@ -1,54 +1,64 @@
-# Next Claude Session — Import the Baseline and Make It Reproducible
+# Next Claude Session — Commit a Reproducible Browser Smoke Test
 
 Model: Claude Sonnet 5.5
 
 ## Hard session budget
-- Work for 12–15 minutes; absolute maximum 17 minutes.
-- Target 6,000–7,000 generated tokens; absolute maximum 8,000 generated tokens.
-- Start the timer before doing work. Stop when either limit is reached.
-- Do not use the session for a long audit, architecture proposal, or unrelated feature work.
-- Finish with a coherent commit, even if the outcome is that a blocker is clearly documented.
+- Target 12–15 minutes.
+- Absolute maximum: 17 minutes.
+- Target 6,000–7,000 generated tokens; hard ceiling 8,000.
+- Start the timer immediately. Stop when the time or token ceiling is reached.
+- No broad audits, long plans, unrelated refactors, or new gameplay features.
 
-## Context
-Read `HANDOFF.md`, `PROJECT_MEMORY.md`, and `SESSION_PROTOCOL.md` first.
+## Read first
+Read `HANDOFF.md`, `PROJECT_MEMORY.md`, and `SESSION_PROTOCOL.md`.
 
-The target repository is:
-https://github.com/foldedchaircmd/project-fall
+Repository: https://github.com/foldedchaircmd/project-fall
+Branch: `frontline/initial-playable-engine-20261227`
+Current baseline commit: `49d551765a56b2f89213459143e35989bffea506`
+Draft PR: https://github.com/foldedchaircmd/project-fall/pull/1
 
-Current working branch:
-`frontline/initial-playable-engine-20261227`
-
-The repository currently contains the handoff, memory, and session protocol. It does NOT yet contain the runnable game source.
-
-The user must provide the updated source archive:
-`project-frontline-updated.zip`
-
-It contains the latest corrected Vite/TypeScript baseline. Use that archive, not an older prototype. Do not import `node_modules`.
+The game source is already imported at the repository root. Do not ask for the ZIP again and do not re-import it.
 
 ## Single objective
-Import the supplied game source archive into the root of this repository and establish a clean, reproducible development environment.
+Turn the successful manual Playwright browser smoke test into a committed, repeatable regression test.
 
-### Do this
-1. Locate the attached `project-frontline-updated.zip` in the working environment. If it is not present, stop and ask for that exact archive; do not silently substitute an older project.
-2. Extract it into the repository root. Do not leave the project nested under another `project-fall/` folder.
-3. Preserve all application source, public assets, tests, package manifests, lockfile, TypeScript configuration, README, and project memory. Keep the existing repository handoff files.
-4. Do not copy `node_modules`, `dist`, caches, or operating-system-specific generated files.
-5. Inspect the package scripts and lockfile only as needed. Run a clean dependency installation using the repository's current Node/npm environment.
-6. Run the official commands: `npm run typecheck`, `npm test`, and `npm run build`.
-7. Fix only issues required to make this imported baseline install, typecheck, test, and build cleanly. Do not add gameplay features in this session.
-8. Start the game and verify the menu, map picker, match launch, a player expansion action, and camera controls in a real browser. Record any browser/GPU limitations accurately.
-9. Commit and push the source import and any necessary setup fixes to the current feature branch. Keep the existing draft PR updated.
-10. Update `PROJECT_MEMORY.md` with the actual source import, exact commands and results, browser actions performed, commit SHA, blockers, and one next task.
+Claude's previous session used headless Google Chrome + Playwright against the production build. The temporary script was `/home/claude/smoke2.py`, outside the repository. Check whether it is still available; reuse its useful, proven interaction logic, but do not make the repository depend on that external file.
 
-## Acceptance criteria
-- The actual game files are present at repository root.
-- A clean dependency install succeeds, or the precise external blocker is recorded.
-- Official typecheck, tests, and build have real recorded outcomes; do not substitute a custom test harness without explicitly labelling it.
-- The browser test is based on direct interaction, not merely a screenshot or page load.
-- A real commit is pushed to the intended branch.
-- Project memory is updated.
+## Required browser test flow
+Create one maintainable test script and a documented command to run it. Prefer the smallest setup compatible with the existing environment; do not introduce a large test framework if a simple Playwright script is sufficient.
 
-## Out of scope
-No new map redesign, new AI architecture, settlements, population, economy, trade, logistics, diplomacy, multiplayer, new sprites, UI redesign, or refactor. Those are later sessions.
+The automated browser test must:
+1. Build and serve the actual production bundle (or use a documented preview server).
+2. Set a fixed test seed through `#in-seed` before opening the start-location picker. The game may keep its random default seed for normal players.
+3. Open the menu and click `#btn-location`.
+4. Wait for `#start-map`, choose a valid mainland tile, confirm that `#btn-confirm` becomes enabled, and deploy.
+5. Confirm that the match HUD and six-nation leaderboard appear.
+6. Perform a real click on adjacent neutral land using the same reliable method that worked in the previous browser session. Assert that the attack message/committed troop state changes and that the player's land percentage increases.
+7. Click already-owned land and verify the rejection message.
+8. Exercise WASD or arrow-key panning, mouse-drag panning, and wheel zoom. Verify each action changes camera/rendered output rather than merely dispatching input events.
+9. Capture browser console/page errors and fail on unexpected errors. Check the favicon route after the earlier `index.html` fix.
+10. Always stop the preview server/browser in a cleanup/finally block.
 
-Do the import and verification. Do not declare the whole game complete.
+Use a deterministic seed and robust map-coordinate selection. Do not rely on arbitrary fixed screen coordinates that only happen to work on one viewport. Avoid brittle long sleeps; wait for observable UI/state changes.
+
+## Constraints
+- Keep the production start seed random by default. Only the test should override it.
+- Do not alter territory, troop, combat, AI, map-generation or camera mechanics unless a real issue prevents the test from working. If a gameplay bug is found, record it and keep any correction tightly scoped.
+- Do not add settlements, population, economy, trade, logistics, diplomacy, or multiplayer.
+- Do not add generated screenshots, browser binaries, `node_modules`, `dist`, or temporary output to Git.
+- If Playwright must be added as a dev dependency, use the smallest practical package and update the lockfile. Explain the exact browser installation prerequisite. Do not add a framework/config layer without need.
+- Prefer a single command such as `npm run test:browser`.
+
+## Verification
+- Run `npm run typecheck`, `npm test`, `npm run build`, and the new browser test.
+- Run the test at least twice with the same seed to confirm it is stable.
+- Report exact command outputs/results, browser/version, and whether the test used real GPU or software rendering.
+- Do not call the browser test passed if it only loaded the page or took screenshots.
+
+## Finish
+- Commit and push the test and any small setup changes to this feature branch.
+- Update `PROJECT_MEMORY.md` with the command, what the browser test asserts, results, any blockers, commit SHA, and the one next objective.
+- Update `NEXT_SESSION.md` for the following session: a separate full-match/AI/end-screen gameplay verification session.
+- Keep PR #1 as a draft; do not merge it.
+
+End with: changed files, checks passed/failed, browser actions actually verified, remaining unknowns, commit SHA, PR link, and one exact next task.
