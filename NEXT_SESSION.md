@@ -1,4 +1,4 @@
-# Next Claude Session — Click-to-Destination Expansion
+# Next Claude Session — Real-World Geography Foundation
 
 Model: Claude Sonnet 5.5
 
@@ -6,62 +6,63 @@ Model: Claude Sonnet 5.5
 - Target 12–15 minutes.
 - Absolute maximum 17 minutes.
 - Target 6,000–7,000 generated tokens; hard ceiling 8,000.
-- Start the timer immediately. One objective only. No broad audits or unrelated feature work.
+- One objective only. No broad audit, no architecture essay, no unrelated UI work.
 
 ## Read first
 Read `HANDOFF.md`, `PROJECT_MEMORY.md`, `SESSION_PROTOCOL.md`, and `MAP_AND_UI_DESIGN.md`.
 
 Repository: https://github.com/foldedchaircmd/project-fall
 Branch: `frontline/initial-playable-engine-20261227`
-Current source branch tip at task planning: `5978f6c1b192786b9a414051b6f2e0e260ad84c4`
+Current source commit: `1ca24ff02bc0c928f31f2732ae1ba74e0f4f22b2`
 Draft PR: https://github.com/foldedchaircmd/project-fall/pull/1
 
-## Player feedback driving this task
-The player tested the live build and likes the overall direction. However, currently a click only works on neutral land that directly borders the player's territory. This forces the player to find and click one adjacent pixel/tile at a time. They want to click a destination anywhere on reachable land and have the expansion push toward that location.
+## Player feedback
+The player tested the initial game and likes the core direction. They want real-world geography and a serious map selector:
+- Entire World
+- Asia
+- Southeast Asia
+- Europe
+- British Isles
+- Russia
+- Middle East
+
+Each region must independently support four map resolutions:
+- Small: 320×180
+- Medium: 480×270
+- Big: 640×360
+- Large: 960×540
+
+Region selects geographical extent. Size selects grid resolution/detail. Never conflate the two.
+
+The player also wants polished pixel-art terrain rather than per-tile gritty noise, and a carefully art-directed WWII-era operational map-room interface. Full detail is in `MAP_AND_UI_DESIGN.md`.
 
 ## Single objective
-Implement deterministic **click-to-destination expansion** for neutral land.
+Implement the first **real-world geography foundation** using Natural Earth data, and define a clean data model for all requested region and size presets.
 
-### Required behaviour
-1. Clicking any valid neutral land tile on the same traversable landmass should set that tile as the intended destination, even when it is far from the current border.
-2. Compute a deterministic land-only route from the nearest reachable friendly border to the selected destination.
-3. The route must not pass through ocean or another player's territory. Existing owned friendly tiles may be used as the route's starting area, but the actual claim path consists of neutral land.
-4. Mountains remain traversable but must retain their higher expansion cost. Do not make water traversable or allow teleportation.
-5. The attack visibly progresses along the selected route, claiming tiles in order toward the destination. It must not continue randomly expanding across unrelated edges while the player has selected a destination.
-6. Troops are still committed from the player's actual available balance and spent according to existing per-tile costs. If the player cannot afford the full route, the offensive should advance as far as its troop pool allows and stop cleanly; never claim the destination for free.
-7. Show a clear target marker and a restrained route/progress indication so the player understands where the offensive is going.
-8. Preserve existing AI behaviour and existing automatic frontier attacks for AI unless a minimal adaptation is required.
-9. Clicking owned land should continue to show the existing rejection. Clicking ocean or land blocked by enemy territory must produce a clear explanation, not silently do nothing.
-10. Avoid stale routes: if another actor claims or blocks a route tile before the offensive reaches it, stop safely or deterministically recalculate. Never overwrite another nation.
+### Do this
+1. Read the official Natural Earth terms and dataset documentation. Use public-domain coastline/land polygons; preserve the exact source, scale, version, and attribution/provenance in the repo.
+2. Prefer the 1:50m land dataset as a compact world-wide starting asset, or 1:10m if a region-specific detail slice is necessary. Do not commit unprocessed huge GIS downloads or introduce runtime network dependencies.
+3. Create an offline, deterministic preparation/rasterization path that converts the prepared land geometry into a land mask for a requested region and grid resolution. Choose and document a suitable map projection; do not stretch raw latitude/longitude directly into a rectangle.
+4. Add a typed region catalog for Entire World, Asia, Southeast Asia, Europe, British Isles, Russia, and Middle East. Each entry needs explicit geographical bounds and projection/configuration appropriate to its extent.
+5. Add the four independent size presets (Small, Medium, Big, Large) with the target resolutions above. Ensure region and size are separate parameters in the map-generation API.
+6. Prove the pipeline end-to-end for at least the Entire World and Europe, including sensible coastlines, water/land distinction, stable seeds, and connected land suitable for player starts. Do not silently call these historically accurate political maps; this milestone is physical geography only.
+7. Keep the current fictional generator available as a fallback until the real geography is verified. Do not break the existing match or tests.
 
-### Implementation direction
-- Add a deterministic BFS/Dijkstra route helper in the simulation layer; keep it independent of rendering.
-- Use stable neighbour ordering and deterministic tie-breaking.
-- Avoid running a full-grid path search every simulation tick. Compute on launch and store route plus progress index on the active Attack.
-- Reuse existing attack troop accounting. Make sure committed troops are returned correctly when the route finishes, becomes blocked, or cannot afford the next tile.
-- Add focused tests for: adjacent target (existing behaviour), far neutral target through connected land, route never crosses ocean, route never crosses enemy-owned land, blocked/unreachable target rejection, insufficient troops stopping before destination, and no ownership teleporting.
-- Render a restrained route line or ordered tile highlight from the current friendly frontier to the destination, integrated into the existing map rather than a new panel.
-
-### Browser verification
-Use the committed `npm run test:browser` test as the starting point. Extend it or add a focused scenario to:
-- start a deterministic match;
-- click a neutral destination clearly several tiles away from the starting border;
-- verify an offensive launches;
-- verify newly claimed land advances along the route rather than appearing directly at the destination;
-- verify the destination is reached when the troop budget is sufficient;
-- verify an unreachable/ocean destination is rejected;
-- verify owned-land rejection still works.
-
-Run:
-- `npm run typecheck`
-- `npm test`
-- `npm run build`
-- `npm run test:browser` (twice if time allows; do not fake a second run).
+### Tests and verification
+- Tests for every region preset and every size preset being valid and independently selectable.
+- Deterministic rasterization (same source + region + size -> same land mask).
+- Ocean is impassable; land connectivity and start-site selection work.
+- Tests for projection/bounds and grid dimensions.
+- Run `npm run typecheck`, `npm test`, `npm run build`, and the committed `npm run test:browser`.
+- Open the map in a browser and inspect it at whole-map and close zoom. A successful build is not proof that the geography looks right.
 
 ### Out of scope
-Do not redesign the main menu, add geographic region maps, import Natural Earth data, redesign terrain textures, add settlements, trade, logistics, or multiplayer in this session. Those are explicitly queued next.
+- Do not redesign the main menu yet.
+- Do not redesign the terrain texture palette in this session.
+- Do not add settlements, economy, trade, logistics, diplomacy, or multiplayer.
+- Do not add modern country borders unless separately sourced, dated, and explicitly represented as a cartographic overlay (never as ownership).
 
 ### Finish
-Commit and push to this branch. Update `PROJECT_MEMORY.md` with exact mechanics, checks, browser proof, commit SHA, limitations and one next task. Keep PR #1 open and draft. Do not merge.
+Commit and push to this feature branch. Update `PROJECT_MEMORY.md` with the exact data source/version, generated asset sizes, region/size model, checks and browser evidence, commit SHA, limitations and the single next task. Keep PR #1 draft; do not merge.
 
-End with changed files, commands and outcomes, browser actions actually tested, blockers, commit SHA, PR link, and one next task.
+End with changed files, exact test outcomes, what geography was actually inspected in browser, blockers, commit SHA, PR link, and one next task.
