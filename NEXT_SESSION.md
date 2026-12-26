@@ -14,7 +14,7 @@ Read `HANDOFF.md`, `PROJECT_MEMORY.md`, `SESSION_PROTOCOL.md`, and `MAP_AND_UI_D
 
 Repository: https://github.com/foldedchaircmd/project-fall
 Branch: `frontline/initial-playable-engine-20261227`
-Current branch tip: `15ec05cef073535b741f68e0db06cac529e0dc23`
+Current branch tip at handoff: `aeccbf772a45e81ba0ec8594802b9c8b444b0946`
 Draft PR: https://github.com/foldedchaircmd/project-fall/pull/1
 
 ## Verified map foundation
