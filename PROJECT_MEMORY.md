@@ -51,3 +51,10 @@
 3. Fix only import/build/test issues discovered. Do not begin new feature scope until the project is runnable from a clean install.
 4. Once clean verification is achieved, play several matches and identify one concrete gameplay improvement from observed evidence.
 5. Update this file at the end of every meaningful session with exact commits, checks, outcomes, blockers, and the single next task.
+
+## Session 2026-12-27 — import attempt (BLOCKED, no source imported)
+- Blocker: `project-frontline-updated.zip` was not present in the session workspace (searched the working directory, /mnt/attach, /mnt/user-data/uploads and the filesystem for any matching zip). No archive was extracted and no older project was substituted, per NEXT_SESSION.md.
+- Not done: import, dependency install, `npm run typecheck`, `npm test`, `npm run build`, browser test. None of these ran; nothing about the baseline was re-verified.
+- Environment noted: Node v22.24.0, npm 10.9.9 (Linux). The `gh` CLI token was invalid; repo access worked via the GitHub tool.
+- Only this file changed. Gameplay and source are untouched.
+- Next task: attach `project-frontline-updated.zip`, then run NEXT_SESSION.md unchanged (extract at repo root without node_modules, clean install, typecheck/test/build, browser test, commit, push).
