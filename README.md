@@ -2,15 +2,42 @@
 
 An original browser-based territorial strategy game. Territorial.io is a gameplay reference only; the engine, map, simulation, renderer, and game systems belong to Project Frontline. No OpenFront codebase or dependency is used.
 
-## Repository status
+## Current playable baseline
 
-This repository has been created for the fresh project. The current branch contains the production handoff and authoritative project memory. The runnable Vite/TypeScript source baseline must be imported from the supplied `project-frontline-updated.zip` archive into the repository root before normal development begins. Do not import `node_modules`.
+- Procedural fictional geography with a main continent, smaller islands, ocean, forests, lowlands, and mountains.
+- Player-selected mainland starting position.
+- Six-player skirmish with one human and five AI opponents.
+- Troop generation, attack commitment, adjacent expansion, enemy attacks, capture, defence, and match end-state logic.
+- WASD and arrow-key camera movement, mouse-drag panning, and wheel zoom.
+- HUD with troop balance, growth, attack ratio, leaderboard, and match messages.
 
-## First setup
+## Development
 
-1. Extract the supplied source archive into the repository root (not into a nested project directory).
-2. Keep `src/`, `public/`, `tests/`, `package.json`, `package-lock.json`, `tsconfig.json`, and the project documentation.
-3. Install dependencies cleanly in the current environment.
-4. Run `npm run typecheck`, `npm test`, and `npm run build` and fix environment or project failures.
+Requirements: Node.js 22+ and npm.
 
-See [HANDOFF.md](./HANDOFF.md) and [PROJECT_MEMORY.md](./PROJECT_MEMORY.md) before development.
+```bash
+npm ci
+npm run dev
+```
+
+Checks:
+
+```bash
+npm run typecheck
+npm test
+npm run build
+npm run preview
+```
+
+## Current verification
+
+The baseline was imported on the `frontline/initial-playable-engine-20261227` branch. The first clean Linux install passed with Node v22.24.0 / npm 10.9.9. Typecheck passed, official Vitest passed (19/19), and the production build passed. A headless Chromium + Playwright session exercised the menu, location picker, match launch, adjacent expansion, own-territory rejection, AI expansion, keyboard camera movement, drag-pan, and wheel zoom.
+
+A committed, repeatable browser smoke test is the next development task. Full-match end-screen behaviour, long-match AI strategy, balance, touch support, and hardware-GPU rendering still need verification.
+
+## Project docs
+
+- [HANDOFF.md](./HANDOFF.md) — game direction and feature roadmap.
+- [PROJECT_MEMORY.md](./PROJECT_MEMORY.md) — authoritative implementation and verification record.
+- [SESSION_PROTOCOL.md](./SESSION_PROTOCOL.md) — short-session accountability rules.
+- [NEXT_SESSION.md](./NEXT_SESSION.md) — the next bounded Claude task.
