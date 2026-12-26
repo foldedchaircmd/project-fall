@@ -4,7 +4,9 @@ An original browser-based territorial strategy game. Territorial.io is a gamepla
 
 ## Current playable baseline
 
-- Procedural fictional geography with a main continent, smaller islands, ocean, forests, lowlands, and mountains.
+- Seven real-world theatres from Natural Earth physical land data (World, Asia, Southeast Asia, Europe, British Isles, Russia, Middle East), with a procedural fictional fallback.
+- Four independent map sizes: 320×180, 480×270, 640×360, 960×540.
+- Offline land geometry asset with source/licence/checksum provenance.
 - Player-selected mainland starting position.
 - Six-player skirmish with one human and five AI opponents.
 - Troop generation, attack commitment, adjacent expansion, enemy attacks, capture, defence, and match end-state logic.
@@ -36,7 +38,7 @@ npm run preview
 
 The baseline was imported on the `frontline/initial-playable-engine-20261227` branch. The first clean Linux install passed with Node v22.24.0 / npm 10.9.9. Typecheck passed, official Vitest passed (19/19), and the production build passed. `npm run test:browser` passed twice with the same seed, covering the menu, location picker, match launch, own-territory rejection, adjacent expansion, AI expansion, keyboard camera movement, drag-pan, wheel zoom, favicon response and a clean console.
 
-Full-match end-screen behaviour, rival attacks in the browser test, long-match AI strategy, balance, touch support, and hardware-GPU rendering still need verification.
+Natural Earth map CI passed clean install, typecheck, 23/23 tests, production build, the existing browser regression, and map launches for World Medium, Europe Medium, World Large and British Isles Big. Full-match end-screen behaviour, rival attacks in the browser test, long-match AI strategy, balance, touch support, late-match Large performance and hardware-GPU rendering still need verification. The main menu and in-game HUD remain due for a visual redesign.
 
 ## Project docs
 
