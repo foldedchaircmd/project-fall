@@ -8,7 +8,6 @@ import {
   DEFENSE_LOSS_PER_TILE,
 } from "./player";
 import type { Player } from "./player";
-import { neighbors, neutralCost } from "./route";
 
 /** An active offensive: attacker pours `committed` troops across their borders. */
 export interface Attack {
@@ -21,11 +20,6 @@ export interface Attack {
   targetTile?: number;
   /** Set when no further targets are reachable or the pool cannot pay the next tile. */
   finished?: boolean;
-  /** Tiles to claim in order; set only for click-to-destination offensives. */
-  route?: number[];
-  /** Index of the next route tile. */
-  progress?: number;
-  stopReason?: "arrived" | "unaffordable" | "blocked";
 }
 
 const NEIGHBOR_OFFSETS = [
@@ -57,12 +51,13 @@ export function tickAttack(grid: Grid, players: Player[], attack: Attack): numbe
     return 0;
   }
 
-  if (attack.route) return tickRoute(grid, attack, attack.route);
-
   const { width, owner, terrain } = grid;
 
-  // Collect attacker border tiles adjacent to target tiles (frontline).
+  // Collect every unique target tile touching the owned border. A border tile
+  // may expose two or more neutral neighbours; include all of them so the push
+  // advances as a contiguous area instead of leaving one-tile tendrils.
   const frontier: number[] = [];
+  const frontierSeen = new Uint8Array(owner.length);
   for (let i = 0; i < owner.length; i++) {
     if (owner[i] !== attacker.id) continue;
     const x = i % width;
@@ -72,11 +67,9 @@ export function tickAttack(grid: Grid, players: Player[], attack: Attack): numbe
       const ny = y + dy;
       if (!inBounds(grid, nx, ny)) continue;
       const ni = ny * width + nx;
-      if (terrain[ni] === Terrain.Ocean) continue;
-      if (owner[ni] === attack.targetId) {
-        frontier.push(ni);
-        break;
-      }
+      if (terrain[ni] === Terrain.Ocean || owner[ni] !== attack.targetId || frontierSeen[ni]) continue;
+      frontierSeen[ni] = 1;
+      frontier.push(ni);
     }
   }
 
@@ -149,41 +142,6 @@ export function tickAttack(grid: Grid, players: Player[], attack: Attack): numbe
 
   if (attack.troops <= 0) attack.finished = true;
   return spent;
-}
-
-/** Claim the next tile of a destination route (one per tick). Never skips or overwrites. */
-function tickRoute(grid: Grid, attack: Attack, route: number[]): number {
-  const { owner } = grid;
-  const me = attack.attackerId;
-  let at = attack.progress ?? 0;
-  while (at < route.length && owner[route[at]] === me) at++; // taken by a parallel expansion
-  attack.progress = at;
-  const stop = (reason: NonNullable<Attack["stopReason"]>) => {
-    attack.stopReason = reason;
-    attack.finished = true;
-  };
-  if (at >= route.length) {
-    stop("arrived");
-    return 0;
-  }
-  const tile = route[at];
-  // Another nation holds the tile, or the supply line behind it was lost.
-  if (owner[tile] !== -1 || !neighbors(grid, tile).some((n) => owner[n] === me)) {
-    stop("blocked");
-    return 0;
-  }
-  const cost = neutralCost(grid, tile);
-  if (attack.troops < cost) {
-    stop("unaffordable");
-    return 0;
-  }
-  attack.troops -= cost;
-  owner[tile] = me;
-  grid.density[tile] = 64;
-  attack.progress = at + 1;
-  if (at + 1 >= route.length) stop("arrived");
-  else if (attack.troops <= 0) stop("unaffordable");
-  return cost;
 }
 
 /**

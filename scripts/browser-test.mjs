@@ -84,49 +84,57 @@ try {
   await page.waitForFunction(() => document.querySelector("#game-message").textContent.includes("already yours"));
   log(`owned land rejected ("${(await message()).trim()}")`);
 
-  // Far destination: the march must claim the route in order, not teleport
+  // A distant neutral tile selects a direction for a broad frontier wave, not a one-tile route.
   const rivalBefore = await rivalLand();
-  const pick = (kind) => page.evaluate(([kind, ocean]) => {
+  const startOwned = await page.evaluate(() => window.__frontline.world.grid.owner.filter((o) => o === 0).length);
+  const far = await page.evaluate((ocean) => {
     const { world, camera, canvas } = window.__frontline;
     const { width: w, owner, terrain } = world.grid;
-    const mine = [...owner.keys()].filter((i) => owner[i] === 0);
+    const origin = owner.findIndex((o) => o === 0);
+    const ox = origin % w, oy = (origin / w) | 0;
     for (let i = 0; i < owner.length; i++) {
-      const sx = ((i % w) + 0.5 - camera.x) * camera.scale, sy = (((i / w) | 0) + 0.5 - camera.y) * camera.scale;
-      if (sx < 260 || sy < 120 || sx > canvas.width - 260 || sy > canvas.height - 120) continue; // clear of the HUD
-      const d = Math.min(...mine.map((m) => Math.abs((m % w) - (i % w)) + Math.abs(((m / w) | 0) - ((i / w) | 0))));
-      if (kind === "ocean" && terrain[i] === ocean && d > 6) return i;
-      if (kind === "far" && terrain[i] !== ocean && owner[i] === -1 && d >= 20 && d <= 24) return i;
+      const sx = ((i % w) + 0.5 - camera.x) * camera.scale;
+      const sy = (((i / w) | 0) + 0.5 - camera.y) * camera.scale;
+      if (sx < 260 || sy < 120 || sx > canvas.width - 260 || sy > canvas.height - 120) continue;
+      if (owner[i] !== -1 || terrain[i] === ocean) continue;
+      const d = Math.abs((i % w) - ox) + Math.abs(((i / w) | 0) - oy);
+      if (d >= 18 && d <= 28) return i;
     }
     return -1;
-  }, [kind, OCEAN]);
-
-  const sea = await pick("ocean"); assert.ok(sea >= 0, "an ocean tile is visible");
-  p = await toScreen(sea); await page.mouse.click(p.x, p.y);
-  await page.waitForFunction(() => document.querySelector("#game-message").textContent.includes("open water"));
-  log("ocean destination rejected");
-
-  const far = await pick("far"); assert.ok(far >= 0, "a far neutral tile is visible");
-  p = await toScreen(far); await page.mouse.click(p.x, p.y);
-  await page.waitForFunction(() => window.__frontline.world.attacks.some((a) => a.attackerId === 0 && a.route));
-  const march = () => page.evaluate((t) => {
-    const { world } = window.__frontline;
-    const a = world.attacks.find((x) => x.attackerId === 0 && x.route);
-    return { dest: world.grid.owner[t], progress: a?.progress, route: a?.route };
+  }, OCEAN);
+  assert.ok(far >= 0, "a distant neutral land sector is visible");
+  p = await toScreen(far);
+  await page.mouse.click(p.x, p.y);
+  await page.waitForFunction(() => document.querySelector("#game-message").textContent.includes("Frontier push ordered"));
+  const order = await page.evaluate((tile) => {
+    const attack = window.__frontline.world.attacks.find((a) => a.attackerId === 0 && a.targetId === -1);
+    return attack ? { targetTile: attack.targetTile, hasRoute: Array.isArray(attack.route), owner: window.__frontline.world.grid.owner[tile] } : null;
   }, far);
-  const first = await march();
-  assert.ok(first.route.length >= 20, "route is many tiles long");
-  assert.equal(first.dest, -1, "destination is not claimed on launch");
-  await page.waitForTimeout(800);
-  const mid = await march();
-  const owners = await page.evaluate((r) => r.map((t) => window.__frontline.world.grid.owner[t]), first.route);
-  const claimed = owners.findIndex((o) => o !== 0);
-  assert.ok(claimed > 0 && claimed < first.route.length && mid.dest === -1, "route is partly claimed");
-  assert.ok(owners.slice(claimed).every((o) => o !== 0), "tiles are claimed in route order");
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
-  await page.waitForFunction(() => document.querySelector("#game-message").textContent.includes("Destination reached"), null, { timeout: 20000 });
-  assert.equal((await march()).dest, 0);
-  assert.ok((await landPct()) >= startPct);
-  log(`destination reached over a ${first.route.length}-tile route (${claimed} claimed at mid-march)`);
+  assert.ok(order, "a human frontier order was created");
+  assert.equal(order.targetTile, far, "clicked sector directs the push");
+  assert.equal(order.hasRoute, false, "the push is not a one-tile route");
+  assert.equal(order.owner, -1, "the distant sector is not claimed instantly");
+  await page.waitForFunction((n) => window.__frontline.world.grid.owner.filter((o) => o === 0).length >= n + 3, startOwned, { timeout: 10000 });
+  const pushed = await page.evaluate((tile) => ({
+    playerTiles: window.__frontline.world.grid.owner.filter((o) => o === 0).length,
+    targetOwner: window.__frontline.world.grid.owner[tile],
+    connected: (() => {
+      const { owner, width, height } = window.__frontline.world.grid;
+      const start = owner.findIndex((o) => o === 0);
+      const seen = new Uint8Array(owner.length), stack = [start];
+      seen[start] = 1;
+      while (stack.length) {
+        const i = stack.pop(), x = i % width, y = (i / width) | 0;
+        for (const n of [x > 0 ? i - 1 : -1, x + 1 < width ? i + 1 : -1, y > 0 ? i - width : -1, y + 1 < height ? i + width : -1]) {
+          if (n >= 0 && !seen[n] && owner[n] === 0) { seen[n] = 1; stack.push(n); }
+        }
+      }
+      return owner.reduce((count, o, i) => count + Number(o === 0 && seen[i]), 0);
+    })()
+  }), far);
+  assert.equal(pushed.connected, pushed.playerTiles, "all claimed territory remains connected");
+  assert.equal(pushed.targetOwner, -1, "front advances as an area; it does not teleport to the clicked sector");
+  log("broad frontier expanded from " + startOwned + " to " + pushed.playerTiles + " tiles toward the selected sector");
   await page.waitForFunction((n) => {
     let c = 0; for (const o of window.__frontline.world.grid.owner) if (o > 0) c++; return c > n;
   }, rivalBefore, { timeout: 30000 });

@@ -223,20 +223,48 @@ describe("world lifecycle", () => {
     expect(world.players[0].tiles).toBeGreaterThan(81);
   });
 
-  it("rejects neutral expansion beyond the player's current border", () => {
+  it("accepts a distant neutral sector and expands across a broad connected frontier", () => {
     const world = createWorld({ seed: 27, playerName: "Chosen", opponents: 3, width: 200, height: 120 });
-    const remoteNeutral = world.grid.owner.findIndex((owner, i) => {
-      if (owner !== -1 || world.grid.terrain[i] === Terrain.Ocean) return false;
-      const x = i % world.grid.width;
-      const y = (i / world.grid.width) | 0;
-      return ![[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].some(([nx, ny]) => {
-        return nx >= 0 && ny >= 0 && nx < world.grid.width && ny < world.grid.height
-          && world.grid.owner[ny * world.grid.width + nx] === 0;
-      });
+    const origin = world.grid.owner.findIndex((owner) => owner === 0);
+    const ox = origin % world.grid.width;
+    const oy = (origin / world.grid.width) | 0;
+    const remoteNeutral = world.grid.owner.findIndex((owner, tile) => {
+      if (owner !== -1 || world.grid.terrain[tile] === Terrain.Ocean) return false;
+      const distance = Math.abs((tile % world.grid.width) - ox) + Math.abs(((tile / world.grid.width) | 0) - oy);
+      return distance >= 16;
     });
     expect(remoteNeutral).toBeGreaterThanOrEqual(0);
-    expect(playerAttack(world, 0.5, -1, remoteNeutral)).toBe(false);
+    expect(canSelectAttackTarget(world, remoteNeutral)).toBe(true);
+    expect(playerAttack(world, 0.5, -1, remoteNeutral)).toBe(true);
+
+    const attack = world.attacks.find((item) => item.attackerId === 0 && item.targetId === -1)!;
+    expect(attack.targetTile).toBe(remoteNeutral);
+    expect(attack.route).toBeUndefined();
+
+    const before = world.grid.owner.filter((owner) => owner === 0).length;
+    tickAttack(world.grid, world.players, attack);
+    const after = world.grid.owner.filter((owner) => owner === 0).length;
+    expect(after - before).toBeGreaterThan(1);
+    expect(world.grid.owner[remoteNeutral]).toBe(-1);
   });
+
+  it("replaces an existing neutral frontier order instead of creating parallel trails", () => {
+    const world = createWorld({ seed: 63, playerName: "Chosen", opponents: 3, width: 200, height: 120 });
+    const neutrals = Array.from(world.grid.owner, (owner, tile) =>
+      owner === -1 && world.grid.terrain[tile] !== Terrain.Ocean ? tile : -1
+    ).filter((tile) => tile >= 0);
+    const first = neutrals[neutrals.length >> 2];
+    const second = neutrals[(neutrals.length * 3) >> 2];
+    const totalBefore = world.players[0].troops + world.players[0].committed;
+
+    expect(playerAttack(world, 0.5, -1, first)).toBe(true);
+    expect(playerAttack(world, 0.5, -1, second)).toBe(true);
+    const orders = world.attacks.filter((attack) => attack.attackerId === 0 && attack.targetId === -1);
+    expect(orders).toHaveLength(1);
+    expect(orders[0].targetTile).toBe(second);
+    expect(world.players[0].troops + world.players[0].committed).toBe(totalBefore);
+  });
+
 
   it("match reaches a conclusion eventually (tiny map)", () => {
     const world = createWorld({ seed: 3, playerName: "You", opponents: 2, width: 120, height: 80 });

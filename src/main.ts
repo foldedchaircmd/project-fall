@@ -1,9 +1,8 @@
 /** Entry point: setup -> selected start -> territorial match. */
 
 import "./styles.css";
-import { createWorld, findReachableTargetTile, playerAttack, playerExpandTo, tickWorld } from "./sim/world";
+import { createWorld, findReachableTargetTile, playerAttack, tickWorld } from "./sim/world";
 import type { World } from "./sim/world";
-import type { Attack } from "./sim/expansion";
 import { Terrain } from "./sim/grid";
 import { Renderer } from "./render/renderer.ts";
 import type { Camera } from "./render/renderer.ts";
@@ -13,15 +12,6 @@ import { showStartScreen } from "./ui/start.ts";
 import type { StartOptions } from "./ui/start.ts";
 
 const TICK_MS = 100;
-
-const EXPAND_REJECTIONS = {
-  ocean: "That is open water. Armies can only advance over land.",
-  owned: "This territory is already yours.",
-  "no-land-route": "No land route reaches that destination.",
-  "enemy-blocked": "Another nation's territory blocks every route there.",
-  troops: "Not enough available troops to begin this advance.",
-  invalid: "That destination cannot be selected.",
-} as const;
 
 function startMatch(options: StartOptions): void {
   const world: World = createWorld({
@@ -50,7 +40,6 @@ function startMatch(options: StartOptions): void {
   centerOnPlayer(world, camera, canvas);
 
   let attackRatio = 0.5;
-  let march: Attack | undefined;
   let hud: Hud;
   hud = new Hud(world, {
     onRatioChange: (ratio) => { attackRatio = ratio; },
@@ -76,25 +65,23 @@ function startMatch(options: StartOptions): void {
 
   const controls = setupInput(canvas, camera, world.grid, {
     onTileClick: (_x, _y, ownerId, tileIndex) => {
+      if (world.grid.terrain[tileIndex] === Terrain.Ocean) {
+        hud.setMessage("Open water blocks land expansion. Select a land sector.");
+        return;
+      }
       renderer.setSelectedTile(tileIndex);
       if (ownerId === 0) {
         hud.setMessage("This territory is already yours.");
         return;
       }
-      if (ownerId < 0 || world.grid.terrain[tileIndex] === Terrain.Ocean) {
-        const result = playerExpandTo(world, attackRatio, tileIndex);
-        if (result.ok) {
-          march = result.attack;
-          hud.setMessage(`Advancing to destination: ${march.route!.length} tiles.`);
-        } else {
-          hud.setMessage(EXPAND_REJECTIONS[result.reason]);
-        }
-        return;
-      }
       if (playerAttack(world, attackRatio, ownerId, tileIndex)) {
-        hud.setMessage(`Offensive launched against ${world.players[ownerId]?.name ?? "the rival nation"}.`);
+        hud.setMessage(ownerId < 0
+          ? "Frontier push ordered toward this sector."
+          : "Offensive launched against " + (world.players[ownerId]?.name ?? "the rival nation") + ".");
       } else {
-        hud.setMessage("You can attack a nation only when your land shares a border with it.");
+        hud.setMessage(ownerId < 0
+          ? "Not enough available troops to launch a frontier push."
+          : "You can attack a nation only when your land shares a border with it.");
       }
     },
   });
@@ -124,14 +111,6 @@ function startMatch(options: StartOptions): void {
       tickWorld(world);
       accumulator -= TICK_MS;
     }
-    if (march?.stopReason) {
-      const remaining = march.route!.length - march.progress!;
-      hud.setMessage(march.stopReason === "arrived" ? "Destination reached."
-        : march.stopReason === "blocked" ? `Advance halted: the route is blocked, ${remaining} tiles short.`
-        : `Advance halted: committed troops spent, ${remaining} tiles short.`);
-      march = undefined;
-    }
-
     clampCameraToView(camera, world.grid, canvas.width, canvas.height);
     renderer.render(camera);
     hud.update();

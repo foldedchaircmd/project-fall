@@ -6,7 +6,6 @@ import { DEFAULT_CONFIG, createPlayer, tickEconomy } from "./player";
 import type { Player, WorldConfig } from "./player";
 import { launchAttack, recountTiles, tickAttack } from "./expansion";
 import type { Attack } from "./expansion";
-import { findRoute, neighbors, neutralCost } from "./route";
 import { createAIState, tickAI } from "./ai";
 import type { AIState } from "./ai";
 
@@ -221,13 +220,7 @@ export function canSelectAttackTarget(world: World, targetTile: number): boolean
   if (targetId === 0 || grid.terrain[targetTile] === Terrain.Ocean) return false;
   const x = targetTile % grid.width;
   const y = (targetTile / grid.width) | 0;
-  if (targetId === -1) {
-    return ORTHOGONAL.some(([dx, dy]) => {
-      const nx = x + dx;
-      const ny = y + dy;
-      return inBounds(grid, nx, ny) && grid.owner[idx(grid, nx, ny)] === 0;
-    });
-  }
+  if (targetId === -1) return true; // Any land tile can direct the broad frontier push.
   // Clicking any tile in an enemy nation selects that nation, but the nation
   // must share a land border with the player. Water never creates adjacency.
   for (let i = 0; i < grid.owner.length; i++) {
@@ -333,56 +326,20 @@ export function playerAttack(world: World, ratio: number, targetId: number, targ
   const human = world.players[0];
   if (!human.alive || !canSelectAttackTarget(world, targetTile)) return false;
   if (world.grid.owner[targetTile] !== targetId) return false;
+
+  // Keep one human neutral expansion order active. A new click redirects the
+  // broad front instead of stacking several independent attacks into tendrils.
+  if (targetId === -1) {
+    const previous = world.attacks.filter((attack) => attack.attackerId === human.id && attack.targetId === -1);
+    if (previous.length) {
+      for (const attack of previous) human.troops += attack.troops;
+      world.attacks = world.attacks.filter((attack) => !previous.includes(attack));
+      syncCommittedTroops(world);
+    }
+  }
+
   const attack = launchAttack(human, ratio, targetId, targetTile);
   if (!attack) return false;
   world.attacks.push(attack);
   return true;
 }
-
-export type ExpandResult =
-  | { ok: true; attack: Attack }
-  | { ok: false; reason: "ocean" | "owned" | "no-land-route" | "enemy-blocked" | "troops" | "invalid" };
-
-/** Human API: march toward a neutral destination. Replaces any earlier destination order. */
-export function playerExpandTo(world: World, ratio: number, destination: number): ExpandResult {
-  const { grid } = world;
-  const human = world.players[0];
-  if (world.phase !== "running" || !human.alive || grid.owner[destination] === undefined) return { ok: false, reason: "invalid" };
-  if (grid.terrain[destination] === Terrain.Ocean) return { ok: false, reason: "ocean" };
-  if (grid.owner[destination] !== -1) return { ok: false, reason: "owned" };
-  const route = findRoute(grid, human.id, destination);
-  if (!route) return { ok: false, reason: sharesLandmass(grid, human.id, destination) ? "enemy-blocked" : "no-land-route" };
-
-  const previous = world.attacks.find((a) => a.attackerId === human.id && a.route);
-  const available = Math.floor((human.troops + (previous?.troops ?? 0)) * Math.max(0, Math.min(1, ratio)));
-  if (available < neutralCost(grid, route[0])) return { ok: false, reason: "troops" };
-  if (previous) {
-    human.troops += previous.troops;
-    human.committed -= previous.troops;
-    previous.troops = 0;
-    world.attacks = world.attacks.filter((a) => a !== previous);
-  }
-  const attack = launchAttack(human, ratio, -1, destination)!;
-  attack.route = route;
-  attack.progress = 0;
-  world.attacks.push(attack);
-  return { ok: true, attack };
-}
-
-/** Whether the destination is connected to the player over land, ignoring ownership. */
-function sharesLandmass(grid: Grid, playerId: number, destination: number): boolean {
-  const seen = new Uint8Array(grid.owner.length);
-  const stack = [destination];
-  seen[destination] = 1;
-  while (stack.length) {
-    const tile = stack.pop()!;
-    if (grid.owner[tile] === playerId) return true;
-    for (const next of neighbors(grid, tile)) {
-      if (seen[next] || grid.terrain[next] === Terrain.Ocean) continue;
-      seen[next] = 1;
-      stack.push(next);
-    }
-  }
-  return false;
-}
-
