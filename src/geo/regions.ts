@@ -102,9 +102,9 @@ export function buildMap(grid: Grid, id: MapId, seed: number): Uint8Array {
   }
   const { width, height, terrain } = grid;
   terrain.set(rasterize(id, width, height));
-  const region = REGIONS[id];
+  const region: Region = REGIONS[id];
   if (!region.anchor) return largestLandmassMask(grid);
-  const [x, y] = projection(id, width, height)(...region.anchor);
+  const [x, y] = projection(id, width, height)(region.anchor[0], region.anchor[1]);
   const mask = new Uint8Array(terrain.length);
   const stack = [Math.floor(y) * width + Math.floor(x)];
   while (stack.length) {
