@@ -66,3 +66,17 @@ The user's reference images are mood/quality guidance only: detailed geographica
 - A deliberate WWII-era operational map-room interface. Map is primary; avoid generic dashboard, glassmorphism, random gradients and noisy decorative UI.
 - Refined pixel-art rendering with coherent terrain clusters and clean ownership borders, not per-tile gritty noise.
 - See MAP_AND_UI_DESIGN.md for detailed design and Natural Earth data guidance.
+
+
+## Confirmed next development phase — map and interface
+The player has tested the broad-front expansion correction and confirmed it works well. Treat core frontier expansion as stable; do not rework it without new evidence.
+
+The next focus is the geographical map system and a cohesive UI redesign:
+1. Real-world physical map data and a region/size model.
+2. WWII operational map-room main menu with real region previews and deployment controls.
+3. Matching in-game HUD and other secondary UI.
+4. More polished pixel-art map rendering with coherent terrain clusters and restrained ownership edges.
+
+Region presets: Entire World, Asia, Southeast Asia, Europe, British Isles, Russia, Middle East.
+Map sizes: Small (320×180), Medium (480×270), Big (640×360), Large (960×540). Region and size are independent.
+See MAP_AND_UI_DESIGN.md for the exact requirements and design principles.
