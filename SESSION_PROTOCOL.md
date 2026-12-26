@@ -1,0 +1,50 @@
+# Claude Session Protocol — Project Frontline
+
+Use this protocol for every coding session.
+
+## Session budget
+- Active work window: 12–15 minutes.
+- Absolute stop: 17 minutes.
+- Token budget: target 6,000–7,000 generated tokens; hard ceiling 8,000 generated tokens for one session.
+- Do not spend the budget on repeated repository audits, architecture essays, or progress narration.
+- If a task cannot be completed safely within the budget, deliver one coherent, committed slice and record the exact next step. Never leave broken half-edits.
+
+## One objective per session
+- Read `PROJECT_MEMORY.md` and `HANDOFF.md` first.
+- State one concrete objective that fits this session.
+- Implement that objective directly.
+- Do not add unrelated systems or expand scope mid-session.
+
+## Required work loop
+1. Inspect only the files needed for the selected task.
+2. Make the smallest complete implementation that produces visible gameplay value.
+3. Run focused tests and relevant typecheck/build checks.
+4. Launch the browser and exercise the actual affected interaction.
+5. Fix issues discovered within the session.
+6. Commit and push to the current feature branch.
+7. Update `PROJECT_MEMORY.md` with implementation, checks, browser evidence, remaining issues, commit SHA, and the single next task.
+
+## Verification honesty
+- Distinguish clearly between passed, failed, and blocked checks.
+- A successful TypeScript check is not a successful build.
+- A page loading is not proof of gameplay.
+- A screenshot is not proof of interactive behaviour.
+- Never claim AI, attacks, camera controls, or other mechanics were tested unless directly exercised.
+- If access to a browser, GPU/WebGL, network, or test runner is unavailable, explain the precise limitation and do not fabricate an alternative result.
+
+## Git safety
+- Work only in `foldedchaircmd/project-fall` and the explicitly intended feature branch.
+- Keep changes on a feature branch and use the draft PR for review.
+- Never force-push, reset, clean, rewrite history, or overwrite user work.
+- Never push to any legacy Project Frontline repository.
+- Finish with a real commit and push. Report the commit SHA and PR link.
+
+## Communication
+End every session with only:
+- what changed;
+- what was actually tested and the result;
+- what could not be verified;
+- commit SHA and PR link;
+- one exact next task.
+
+Do not claim the game is finished. Continue one short, verifiable development slice per session.
