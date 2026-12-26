@@ -137,3 +137,29 @@ Player-test the corrected broad-front offensive and confirm a single click produ
 - Existing terrain currently looks too gritty/checker-like and ownership outlines too dark/chunky. Refine coherent pixel-art terrain clusters and clear, restrained ownership borders.
 - Implementation order: (1) real-world physical geography data + typed region/size model; (2) main menu with real map selector/previews wired to that model; (3) in-game HUD and secondary UI restyle; (4) terrain renderer polish and full browser verification across regions/sizes.
 - Data source research (27 Dec 2026): Natural Earth official 1:10m physical land is version 5.1.1; official page lists a 3.12 MB download. Natural Earth 1:50m physical land is version 4.0.0; official page lists a 446.47 KB download. All Natural Earth raster/vector data on its site is public domain. Confirm exact downloaded archive metadata/hash during implementation and record it in the repo.
+
+
+## Session 5 — Natural Earth real-world map foundation (2026-12-27)
+- Source implementation commit: `355b96cd131421974457a1c179ab5c1be56c1e9e`; TypeScript correction: `eb042b19a511b46a42f9a0c4e6ce9067c322ec02`; workflow correction: `af58d0f2ad4bca0d4f6c6d0bdfa8df16c69ab944`; generated asset commit: `15ec05cef073535b741f68e0db06cac529e0dc23`.
+- Natural Earth source pinned immutably to repository snapshot v5.1.2 commit `f1890d9f152c896d250a77557a5751a93d494776`, file `geojson/ne_50m_land.geojson`. Immutable raw URL is in `src/geo/PROVENANCE.json`.
+- Versioning clarification: v5.1.2 is the overall Natural Earth GitHub repository snapshot; the Natural Earth web download catalogue's standalone 1:50m Land layer has its own catalogue version label 4.0.0. Do not treat those two labels as contradictory or identical.
+- Natural Earth data is public domain; official terms are recorded in provenance: https://www.naturalearthdata.com/about/terms-of-use/.
+- Compact browser asset committed at `src/geo/land.json`: 348,125 bytes, 1,421 polygons, 1,422 rings, 60,645 points. Source SHA-256: `e874b27a51d146452be360cafb3cc50c86001074a67d534113e6534682f9826b`; processed asset SHA-256: `76ff7598a1d60a1d61eb890faa6a202bd95833440a39a397c7f285cf977047d2`.
+- `scripts/build-land-data.mjs` performs deterministic per-ring delta encoding to compact polygon coordinates. `src/geo/PROVENANCE.json` records exact source commit, retrieval timestamp, source hash, processed asset hash, feature counts, license and encoding.
+- `src/geo/regions.ts` defines seven real-world theatres: Entire World, Asia, Southeast Asia, Europe, British Isles, Russia, Middle East. It defines independent Small 320×180, Medium 480×270, Big 640×360, Large 960×540 sizes.
+- Projection: Miller cylindrical for World; regional equirectangular with mid-latitude standard parallel and aspect-fit bounds for the regional theatres. Scanline rasterization fills land at tile centres with even-odd ring handling; antimeridian-shifted polygon copies are considered.
+- The actual map and size are now passed from setup/start into `createWorld`; `buildMap` creates terrain for the selected theatre/size. The procedural fictional map remains selectable as a fallback.
+- The British Isles theatre uses a Great Britain anchor for the playable component so the player/AI do not start on mainland France. Other theatres currently use the largest connected landmass for match starts.
+- `npm run test:maps` launches World Medium, Europe Medium, World Large, British Isles Big in Chromium. Screenshot artefacts go to ignored `test-output/`.
+- GitHub Actions run `51990259477` passed on commit `eb042b19a511b46a42f9a0c4e6ce9067c322ec02`. It executed clean `npm ci` (41 packages, 0 vulnerabilities), typecheck, Vitest 23/23, production build, existing `npm run test:browser`, and `npm run test:maps`. All four map sessions started at about 10 ticks/s.
+- Browser validation used headless Chromium/software rendering, not a hardware-GPU user browser.
+- Current map data is physical land/water only. It does not yet include lakes, rivers, forests, mountains, elevation or political borders. It is not a WWII historical political map.
+- Connectivity limitations: World displays the Americas, but current land-only match start selection uses the largest connected continental component; isolated landmasses cannot join a land campaign until naval transport exists. British Isles currently anchors playability on Great Britain; Ireland is not connected. Coarse raster sizes can close or open narrow straits. Late-match Large-map performance remains unmeasured.
+- Expansion mechanics were untouched; broad-front sector-directed expansion remains the accepted player-approved mechanic.
+
+## Player-confirmed next priorities after real geography
+1. Replace the temporary/simple setup card with an art-directed WWII operational map-room main menu/map selector using the actual map preview generated from the selected theatre and size.
+2. Redesign the in-game HUD, attack strip, leaderboard, messages, settings and match-end report in the same design system.
+3. Refine the map renderer's noisy per-tile texture into coherent terrain clusters and cleaner ownership edges.
+4. Full QA across all seven regions × four sizes, including spawn placement, connected land, edge cases and performance.
+Do not change the accepted broad-front expansion mechanic without a concrete regression.
