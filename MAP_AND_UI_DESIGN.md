@@ -1,25 +1,14 @@
 # Project Frontline — Map, Menu and Visual Design Brief
 
-This document captures the player's map/menu/rendering feedback. These are approved design requirements and future development direction, not claims that the features already exist.
+This document defines approved direction and functional requirements. It is not a claim that any of these features already exist.
 
-## 1. Main menu and map selection
+## Product direction
+The player has confirmed that broad-front territorial expansion now feels right. Keep that gameplay loop stable. The next development focus is the map, main menu/map selector, and the in-game UI.
 
-Replace the current very simple setup overlay with a deliberately art-directed WWII-era operational command interface.
+The map is the primary interface. The game should feel like a WWII-era operational strategy title, not a generic web dashboard.
 
-The menu should feel like a real strategy game's campaign/map room, not a generic SaaS dashboard or a pile of floating dark cards.
-
-### Functional hierarchy
-- The world/map selection is the primary visual focus.
-- The player first chooses a geographical theatre/region.
-- The player then chooses a map size/resolution.
-- The chosen map should show a real map preview and clear metadata: region name, geographical extent, approximate land area, map resolution, and supported opponent count.
-- Match settings (nation/player name, opponents, seed, later difficulty) should be secondary and visually quiet.
-- Clear actions: select map, configure match, deploy/start.
-- Selected state, disabled state, hover/focus, and back navigation must be visually consistent and accessible.
-- The preview must be the actual selected geography, not a placeholder illustration or generic thumbnail.
-
-### Region presets
-Initial selectable theatres:
+## 1. Geographic theatre selection
+The main menu must let the player select the actual geographical extent:
 1. Entire World
 2. Asia
 3. Southeast Asia
@@ -28,86 +17,109 @@ Initial selectable theatres:
 6. Russia
 7. Middle East
 
-Design the region selector so more areas can be added later without rewriting the menu.
+A region selection is a real data-backed land/coastline map preview. It must never be an unrelated stock thumbnail or a procedural placeholder once the feature is delivered.
 
-### Map size presets
-Provide four independent resolution/board-size choices for each region:
-- Small
-- Medium
-- Big
-- Large
-
-The region controls *what geographical area is represented*. The size controls *how many playable cells / how much simulation detail is used within that same geographical extent*. Selecting a larger size must not silently change the region.
-
-Suggested initial resolutions (Claude may tune these after measuring performance):
+## 2. Independent map-size selection
+Each region supports four independent simulation resolutions:
 - Small: 320×180
 - Medium: 480×270
 - Big: 640×360
 - Large: 960×540
 
-Keep map dimensions aspect-aware and make sure start positions/opponents/land connectivity work at every supported size. Do not simply stretch a small random map to simulate a larger one.
+Region is geographic coverage. Size is grid resolution/detail. Changing one must not silently change the other. If device performance requires a cap, explain and present it clearly rather than silently substituting a different setting.
 
-## 2. Real-world geography
+## 3. Real-world physical geography
+Preferred authoritative source: Natural Earth public-domain physical land/coastline vectors.
 
-Use real landmass/coastline data to generate the selected regions. The current all-fictional procedural continent is only a temporary baseline.
-
-Preferred starting dataset: Natural Earth vector land/coastline data. Natural Earth publishes public-domain land polygons, major islands, and related map themes at 1:10m, 1:50m, and 1:110m scales. Official links:
+Official sources:
 - Downloads: https://www.naturalearthdata.com/downloads/
-- 1:10m physical vectors (land and coastline): https://www.naturalearthdata.com/downloads/10m-physical-vectors/
-- Terms of use: https://www.naturalearthdata.com/about/terms-of-use/
+- 1:10m physical vectors: https://www.naturalearthdata.com/downloads/10m-physical-vectors/
+- 1:50m physical vectors: https://www.naturalearthdata.com/downloads/50m-physical-vectors/
+- Terms: https://www.naturalearthdata.com/about/terms-of-use/
 
-Dataset guidance:
-- 1:10m land polygons are appropriate for regional maps and close zoom.
-- 1:50m / 1:110m generalized land shapes are suitable for broad world views and smaller resolutions.
-- Natural Earth data is public domain per its terms; preserve source/version notes in the repository for provenance.
-- Start with coastlines/landforms. Country boundaries are an optional cartographic overlay and must never become the player's territory ownership system.
-- If political borders are displayed, treat them as a sourced map layer with a clearly documented dataset/date. Do not imply modern administrative borders are historical/WWII borders.
-- Store prepared geographic data in an appropriate compact asset format; do not bundle huge unprocessed GIS downloads or runtime-load external APIs.
-- Convert geographic coordinates into the selected map projection and clip to the theatre bounds. Choose a suitable projection for the view; do not stretch latitude/longitude directly into a rectangle without considering distortion.
-- Keep ocean impassable for land expansion. Naval transport is future gameplay, not an accidental shortcut.
-- Do not claim a map is historically accurate unless the border/terrain sources support that claim.
+Official catalogue checked 27 Dec 2026:
+- 1:10m Land polygons, including major islands: v5.1.1, listed download 3.12 MB.
+- 1:50m Land polygons, including major islands: v4.0.0, listed download 446.47 KB.
+- Natural Earth states that its hosted vector and raster data is public domain.
+Verify the actual archive version, size, retrieval date and SHA-256 checksum during import, then write them in a provenance manifest. Prefer 1:10m as the default physical geometry for the selectable regions; consider 1:50m for a lighter entire-world level if it demonstrably improves performance. Do not download huge unrelated datasets.
 
-## 3. Visual direction — map renderer
+### Geography requirements
+- Land polygons/coastlines first. Ocean is impassable for land expansion.
+- Store prepared geometry or compact raster/vector assets locally; no runtime API/network dependency.
+- Deterministic processing; identical source, region, size and projection yield identical output.
+- Explicit region bounds and map projection. Do not stretch raw lon/lat directly into a rectangular game grid.
+- Handle the antimeridian/world wrap deliberately for Entire World and East Asia/Russia.
+- Ensure Britain and other islands are separate land masses; they are not walk-connected by accident. Naval travel is a future system.
+- Connected-land spawn checks and opponent placement must work for each supported map.
+- Physical geography is not historical political geography. No current national borders presented as WWII borders. Political overlays, when later added, require separately sourced and dated data.
+- Keep the current procedural map as a fallback until real maps are verified in browser.
 
-The player's screenshot shows an overly gritty, noisy, checker-like texture and very chunky/dark ownership edges. It reads as a rough placeholder rather than intentional polished pixel art.
+## 4. Main menu and map selector
+After the geography foundation is working, redesign the menu as a genuine WWII-era operational map-room interface.
 
-Keep pixel art, but make it refined:
-- Use coherent, clustered pixel shapes and controlled texture rather than independent random noise on every tile.
-- Reduce high-frequency per-tile colour variation. Use broader land/terrain regions and subtle low-frequency shading.
-- Use a consistent, restrained terrain palette: clear readable land, forest, mountain, coast and water separation.
-- Add terrain character through deliberate forms (forest clusters, ridgelines, coast detail, rivers later), not a uniform speckle overlay.
-- Ownership should be easy to read with clean colours and a restrained boundary edge. Avoid thick, almost-black outlines around every pixel/tile.
-- Maintain clear contrast between neutral terrain, player ownership, other nations, selection, and attack paths.
-- The map must remain readable at far zoom and intentionally pixel-art at close zoom. Avoid blurry scaling and avoid making each tile look like a giant noisy square.
-- Use deterministic visual generation: same map seed and settings must render the same terrain.
+### Layout and hierarchy
+- The actual map preview dominates the screen.
+- A restrained map/theatre rail selects World, Asia, Southeast Asia, Europe, British Isles, Russia and Middle East.
+- Map-size choices sit alongside the preview and are clearly independent from region.
+- A narrow mission/deployment panel holds nation name, opponents, seed and later difficulty.
+- Selected map information shows region, grid resolution, land area/extent, and supported opponent count only when those values are real.
+- A strong deploy/start action appears after the map and setup are selected.
+- Back, selected, disabled, hover, focus and confirmation states are all designed and functional.
+- The preview must be generated from the actual selected region/size.
 
-## 4. WWII-era interface design principles
-
-Use an operational map-room language without turning it into a costume:
+### Art direction
+Use WWII operational map-room language without turning the interface into a costume:
 - restrained charcoal/navy/olive field colours;
-- warm paper/ivory for primary readable text and map annotations;
-- muted brass for selected states, borders, and important highlights;
-- subdued signal red for danger/attack/warnings;
-- deliberate typography hierarchy: distinctive display heading, highly legible UI body, compact technical labels;
-- consistent spacing, alignment, grid, margins, border weights and button dimensions;
-- strong information hierarchy and negative space;
-- map first, controls second;
-- functional visual feedback for selected region, size, seed, opponent count and deployment status.
+- warm parchment/ivory text and cartographic annotations;
+- muted brass for selected states and important highlights;
+- subdued signal red for combat/warnings;
+- deliberate typography hierarchy: distinctive but legible display face, highly readable body face, compact technical labels;
+- consistent grids, spacing, alignment, margins, border weights, button dimensions;
+- strong negative space and clear hierarchy;
+- map first, controls second.
 
 Avoid:
-- generic glassmorphism, random gradients, glowing outlines, giant rounded cards, arbitrary accent streaks, emojis, decorative fake military labels, fake data, noisy grunge overlays, and placeholder thumbnails.
-- UI panels that cover most of the map.
-- inconsistent typography, spacing, or randomly chosen colours.
+- generic glassmorphism, random gradients, glowing outlines, giant rounded cards, arbitrary accent strokes, emojis, fake data, decorative military labels, noisy grunge and placeholder thumbnails;
+- panels covering most of the map;
+- mismatched typography, random spacing and visually unrelated widgets.
 
-## 5. Staged delivery
+## 5. In-game HUD and secondary UI
+Restyle all gameplay UI so the main menu and game feel like the same designed product:
+- top status strip: ready troops, committed troops, troop growth, owned land;
+- attack strength control integrated into the command/status strip rather than an isolated generic slider card;
+- nation/leaderboard panel with clean alignment and subtle nation swatches;
+- contextual event/message feed with concise operational language;
+- selected-region/start-position overlays and match-end report;
+- readable control hints, settings and future pause/speed controls.
 
-Do not attempt all of this in one short Claude session.
+Preserve existing gameplay information and functionality. Do not remove important numbers just to make the interface minimalist. Avoid excessive panels, clutter, low contrast or tiny unreadable labels.
 
-Recommended sessions:
-1. Click-to-destination neutral expansion and route feedback (see NEXT_SESSION.md).
-2. Real-world geography asset and region/resolution model; tests for all presets.
-3. Map-selector flow and polished WWII command-room menu wired to the real map data.
-4. Renderer polish: coherent terrain clusters, refined coast/ownership edges, legibility across zoom levels.
-5. Full-map browser testing across World, Asia, Southeast Asia, Europe, British Isles, Russia and Middle East, and all supported sizes.
+## 6. Map rendering and pixel-art refinement
+The current screenshot shows noisy checker-like variation and overly dark/chunky ownership edges.
 
-Each session: 12–15 minutes target, 17 minutes maximum, 6–7k generated tokens target, 8k hard ceiling. One coherent objective, checks, actual browser interaction, commit, and project memory update.
+Keep pixel-art but refine it:
+- coherent clustered terrain forms rather than independent noise on each tile;
+- broad, deterministic land-cover shapes and subtle low-frequency shading;
+- legible distinctions between lowland, forest, mountain, coast and water;
+- ownership as clean, readable coloured regions with restrained cartographic boundaries, not thick near-black outlines on every tile;
+- clear contrast among neutral land, national colours, selection and attack state;
+- crisp nearest-neighbour scaling and readable detail at overview and close zoom.
+Do not just lower contrast globally; use designed terrain shapes and clustered visual language.
+
+## 7. Staged production sessions
+Do not cram the complete design into one short Claude session.
+
+1. **Real geography foundation:** import a compact Natural Earth physical-land source, define region catalog/projections and size presets, generate deterministic land masks; prove at least World and Europe in browser.
+2. **Main menu and map selector:** build a polished WWII operational command-room UI using the real map previews; region and size must be fully wired to the actual map generator.
+3. **In-game UI:** restyle HUD, attack controls, leaderboard, notifications, settings and match-end screen in the same design language.
+4. **Terrain renderer polish:** remove gritty per-tile noise, create coherent terrain clusters, refine ownership boundaries and zoom-level presentation.
+5. **Full geography QA:** test all seven regions across all four sizes, valid starts, opponent distribution, coastlines, connectivity and performance.
+
+Each Claude session:
+- target 12–15 minutes, hard stop 17 minutes;
+- target 6,000–7,000 generated tokens, absolute max 8,000;
+- one coherent task only;
+- actual build/test/browser interaction;
+- honest verification report;
+- real commit/push;
+- update PROJECT_MEMORY.md and NEXT_SESSION.md.
