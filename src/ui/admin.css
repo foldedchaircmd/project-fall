@@ -21,3 +21,20 @@
   #game-message { left: 10px; bottom: auto; top: 145px; max-width: calc(100% - 20px); box-sizing: border-box; }
   #hud .leaderboard-panel { top: 260px; }
 }
+#admin-panel { width: 290px; font-variant-numeric: tabular-nums; }
+#admin-panel h5 { display: flex; justify-content: space-between; margin: 12px 0 4px; padding-bottom: 2px; font-size: 16px; border-bottom: 1px solid #6b4a2466; }
+#admin-panel h5 span, #admin-panel th { font-weight: 500; opacity: .7; }
+#admin-panel .bar { display: flex; height: 8px; }
+#admin-panel ul { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; margin: 4px 0; padding: 0; list-style: none; text-transform: capitalize; }
+#admin-panel li { display: flex; align-items: center; gap: 6px; }
+#admin-panel li b { margin-left: auto; }
+#admin-panel li i { width: 8px; height: 8px; }
+#admin-panel .farms { background: #b8892b; } #admin-panel .forestry { background: #47633a; } #admin-panel .mines { background: #5b5752; }
+#admin-panel .industry { background: #8e2a1c; } #admin-panel .services { background: #41607a; } #admin-panel .idle { background: #c9b88f; }
+#admin-panel table { width: 100%; border-collapse: collapse; text-align: right; }
+#admin-panel td:first-child { text-align: left; text-transform: capitalize; }
+#admin-panel .short { color: #8e2a1c; font-weight: 700; }
+#admin-panel .seg { display: flex; } #admin-panel .seg button { flex: 1; padding: 3px 0; text-transform: capitalize; }
+#admin-panel .seg button[aria-pressed="true"] { background: #6b4a24; color: #f6e8c4; }
+@media (min-width: 701px) { #game-message { left: 320px; max-width: calc(100% - 330px); } }
+@media (min-width: 701px) { #admin-panel { max-height: calc(100vh - 100px); } }

@@ -1,5 +1,6 @@
 /** Administrative layer: settlements, provinces, regions. Reads ownership, never writes it. */
 import { tickAdminAI } from "./aiAdmin";
+import { aiFocus, national, produce, GOODS, type Economy, type National } from "./economy";
 import { Terrain } from "./grid";
 import type { World } from "./world";
 
@@ -10,8 +11,9 @@ export interface Province {
   development: number; progress: number; funds: number; autonomy: number; income: number;
   /** Thousands of people, and how many the province can currently support. */
   population: number; capacity: number; upkeep: number; merged?: boolean;
+  eco?: Economy; mined?: number;
 }
-export interface Country { capital: number | null; treasury: number; income: number; upkeep: number; unorganised: number }
+export interface Country { capital: number | null; treasury: number; income: number; upkeep: number; unorganised: number; eco: National }
 export interface Admin {
   /** Side of one administrative cell in tiles, and cell columns. */
   cell: number; cols: number;
@@ -29,7 +31,7 @@ export function createAdmin(width: number, height: number, players: number): Adm
   const cols = Math.ceil(width / cell);
   return {
     cell, cols, map: new Int32Array(cols * Math.ceil(height / cell)), version: 0,
-    countries: Array.from({ length: players }, () => ({ capital: null, treasury: 60, income: 0, upkeep: 0, unorganised: 0 })),
+    countries: Array.from({ length: players }, () => ({ capital: null, treasury: 60, income: 0, upkeep: 0, unorganised: 0, eco: national() })),
     settlements: [], provinces: [],
   };
 }
@@ -165,6 +167,8 @@ export function organise(w: World): void {
   for (const s of a.settlements) if (s.province < 0 && s.country >= 0) addProvince(a, s, 5);
 
   a.countries.forEach((state, country) => {
+    // Empty granaries shrink what the land can support; recovery is gradual.
+    state.eco.fed = Math.min(1, Math.max(0.6, state.eco.fed + (state.eco.stock.food > 0 ? 0.02 : -0.02)));
     const own = a.provinces.filter((p) => p.country === country);
     if (state.capital === null || a.settlements[state.capital].country !== country) {
       state.capital = [...own].sort((p, q) => q.population - p.population)[0]?.seat ?? null;
@@ -208,7 +212,8 @@ export function tickAdmin(w: World): void {
   const a = w.admin, unit = w.grid.unit;
   const organised = a.countries.map(() => 0);
   const development = a.countries.map(() => 0);
-  for (const c of a.countries) c.income = c.upkeep = 0;
+  for (const c of a.countries) { c.income = c.upkeep = 0; for (const k of GOODS) c.eco.flow[k] = 0; }
+  for (const player of w.players) if (player.isAI) a.countries[player.id].eco.focus = aiFocus(a.countries[player.id].eco);
   for (const player of w.players) player.capBonus = 0;
   for (const p of a.provinces) {
     if (p.country < 0) continue;
@@ -219,11 +224,13 @@ export function tickAdmin(w: World): void {
     organised[p.country] += land;
     const towns = a.settlements.filter((s) => s.province === p.id && s.country === p.country).length;
     // Food from the land and housing from towns and development both limit population.
-    p.capacity = Math.min(8 + land * quality * 0.5, 8 + 12 * Math.min(towns, 4) + 20 * p.development + Math.sqrt(land));
+    p.capacity = Math.min(8 + land * quality * 0.5, 8 + 12 * Math.min(towns, 4) + 20 * p.development + Math.sqrt(land)) * state.eco.fed;
     p.population = Math.max(1, p.population + 0.02 * (0.5 + p.autonomy) * p.population * Math.max(-1, 1 - p.population / p.capacity));
     p.income = p.population * 0.08 * quality * (1 + p.development * 0.08);
-    const tax = p.income * (1 - p.autonomy);
     const distance = state.capital === null ? 0 : cellsApart(w, a.settlements[state.capital].tile, a.settlements[p.seat].tile) / (REACH * 4);
+    const made = produce(p, state, a.settlements[p.seat].tile, distance);
+    p.income = p.income * 0.75 + made.value * 0.5;
+    const tax = p.income * (1 - p.autonomy);
     const works = p.development * 0.4;
     p.upkeep = land * 0.0002 * (1 + distance) + works;
     development[p.country] += works;
@@ -231,7 +238,10 @@ export function tickAdmin(w: World): void {
     state.upkeep += p.upkeep;
     p.funds += p.income - tax;
     if (p.development < MAX_LEVEL) {
-      const spend = Math.min(p.funds, 2 + p.development); // construction takes time
+      // Construction takes time, and goes at half speed without timber.
+      const timber = state.eco.stock.timber >= 0.2;
+      const spend = Math.min(p.funds, (2 + p.development) * (timber ? 1 : 0.5));
+      if (timber && spend > 0) state.eco.stock.timber -= 0.2;
       p.funds -= spend;
       p.progress += spend;
       if (p.progress >= levelCost(p)) { p.progress -= levelCost(p); p.development++; }
