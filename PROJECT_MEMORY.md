@@ -171,6 +171,6 @@ Do not change the accepted broad-front expansion mechanic without a concrete reg
 - The preview's Vercel SSO protection was bypassed for this testing alias only; use this deployment URL for player testing. Do not change the Vercel project-wide SSO setting.
 
 ## 2026-12-27: pacing and nations
-- Done: empty land costs 3 (scales with empire size), interest 1.0017, costlier big-empire wars; minor/major nations with start-screen counts; town spacing and fields kept inside borders.
+- Done: empty land costs 3 (scales with empire size), interest 1.0017, costlier big-empire wars; minor/major nations with start-screen counts; fields kept inside borders (town overlap still open).
 - Not done: rivers/bridges and terrain-based towns, building variants and road/caravan art, cultures/religion/government.
 - Stage A (local folder project-fall-live) is not on GitHub; it still needs committing and merging with this work.

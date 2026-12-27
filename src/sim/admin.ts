@@ -50,7 +50,7 @@ export function foundSettlement(w: World, country: number, tile: number): string
   if (g.terrain.get(tile) === Terrain.Ocean || g.owner.get(tile) !== country) return "Found settlements on your own land.";
   if (g.terrain.get(tile) === Terrain.Mountain) return "Mountains are too steep to settle.";
   const width = g.width, near = (t: number) => Math.hypot((t % width) - (tile % width), Math.floor(t / width) - Math.floor(tile / width)) / a.cell;
-  if (a.settlements.some((s) => near(s.tile) < 4 || (width >= 400 && near(s.tile) * a.cell < 24))) return "Too close to another settlement.";
+  if (a.settlements.some((s) => near(s.tile) < 4)) return "Too close to another settlement.";
   const cost = cityCost(w, country);
   if (state.treasury < cost) return `A new city costs ${cost}. Treasury: ${Math.floor(state.treasury)}.`;
   state.treasury -= cost;

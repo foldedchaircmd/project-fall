@@ -20,6 +20,7 @@ function startMatch(options: StartOptions): void {
     seed: options.seed,
     playerName: options.playerName,
     opponents: options.opponents,
+    minors: options.minors,
     startTile: options.startTile,
     region: options.region,
     width: options.width,
