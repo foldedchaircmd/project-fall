@@ -22,6 +22,8 @@ export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly art: TerrainArt;
   private readonly layers = new Map<number, { canvas: HTMLCanvasElement; version: number; step: number }>();
+  private readonly adminCanvas = document.createElement("canvas");
+  private adminVersion = -1;
   private selectedTile: number | null = null;
 
   constructor(world: World, canvas: HTMLCanvasElement, region: MapId = "procedural", seed = 1) {
@@ -80,6 +82,44 @@ export class Renderer {
     }
   }
 
+  /** Province borders (cached per reorganisation) and settlement markers. */
+  private drawAdmin(camera: Camera): void {
+    const { admin, grid, players } = this.world;
+    const { cols, cell, map } = admin, rows = map.length / cols;
+    if (this.adminVersion !== admin.version) {
+      this.adminVersion = admin.version;
+      this.adminCanvas.width = cols;
+      this.adminCanvas.height = rows;
+      const c = this.adminCanvas.getContext("2d")!, image = c.createImageData(cols, rows);
+      for (let i = 0; i < map.length; i++) {
+        const id = map[i];
+        if (!id || admin.provinces[id - 1].country !== 0) continue;
+        const edge = (i % cols < cols - 1 && map[i + 1] !== id) || (i % cols > 0 && map[i - 1] !== id) || map[i + cols] !== id || map[i - cols] !== id;
+        image.data.set(edge ? [255, 232, 160, 220] : [255, 232, 160, (id % 3) * 22], i * 4);
+      }
+      c.putImageData(image, 0, 0);
+    }
+    const s = camera.scale, ctx = this.ctx;
+    ctx.drawImage(this.adminCanvas, -camera.x * s, -camera.y * s, cols * cell * s, rows * cell * s);
+    ctx.font = "700 14px 'Barlow Condensed', sans-serif";
+    ctx.textAlign = "center";
+    for (const town of admin.settlements) {
+      if (town.country < 0) continue;
+      const x = ((town.tile % grid.width) + 0.5 - camera.x) * s, y = (Math.floor(town.tile / grid.width) + 0.5 - camera.y) * s;
+      const capital = admin.countries[town.country].capital === town.id, r = capital ? 6 : 4;
+      ctx.fillStyle = "#f6e8c4";
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.fillStyle = players[town.country].color;
+      ctx.fillRect(x - r + 2, y - r + 2, r * 2 - 4, r * 2 - 4);
+      ctx.strokeStyle = "#20170c";
+      ctx.lineWidth = 3;
+      const label = (capital ? "★ " : "") + town.name;
+      ctx.strokeText(label, x, y - r - 4);
+      ctx.fillStyle = "#fff4d6";
+      ctx.fillText(label, x, y - r - 4);
+    }
+  }
+
   render(camera: Camera): void {
     const { ctx, canvas, world } = this;
     const x = Math.round(-camera.x * camera.scale);
@@ -90,6 +130,7 @@ export class Renderer {
     const f = world.grid.width / world.base.width;
     this.art.draw(ctx, { x: camera.x / f, y: camera.y / f, scale: camera.scale * f }, canvas.width, canvas.height);
     this.drawOwnership(camera);
+    this.drawAdmin(camera);
 
     if (this.selectedTile !== null && this.selectedTile >= 0 && this.selectedTile < world.grid.owner.length) {
       const sx = x + (this.selectedTile % world.grid.width) * camera.scale;

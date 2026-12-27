@@ -110,8 +110,8 @@ export class Hud {
     this.statCommitted.textContent = fmt(human.committed);
     const stored = human.troops + human.committed;
     const cap = Math.max(this.world.config.startingTroops, Math.min(
-      this.world.config.maxTroops,
-      Math.max(this.world.config.startingTroops * 2, (human.tiles / this.world.grid.unit) * 30),
+      this.world.config.maxTroops + human.capBonus,
+      Math.max(this.world.config.startingTroops * 2, (human.tiles / this.world.grid.unit) * 30) + human.capBonus,
     ));
     this.statTroops.textContent = `${fmt(human.troops)} / ${fmt(cap)}`;
     const theoreticalGrowth = stored * (this.world.config.interestPerTick - 1)
@@ -166,4 +166,3 @@ export class Hud {
     document.getElementById("hud")?.remove();
   }
 }
-

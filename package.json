@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:browser": "node scripts/browser-test.mjs",
+    "test:admin": "node scripts/admin-test.mjs",
     "test:maps": "node scripts/maps-test.mjs",
     "test:visual": "node scripts/visual-test.mjs",
     "test:menu": "node scripts/menu-test.mjs",

@@ -12,6 +12,8 @@ export interface Player {
   committed: number;
   /** Last computed territory tile count (updated per tick). */
   tiles: number;
+  /** Extra troop capacity from developed provinces. */
+  capBonus: number;
   /** Set when the player eliminated another player this match. */
   kills: number;
 }
@@ -50,6 +52,7 @@ export function createPlayer(
     troops: config.startingTroops,
     committed: 0,
     tiles: 0,
+    capBonus: 0,
     kills: 0,
   };
 }
@@ -57,7 +60,7 @@ export function createPlayer(
 /** Troops generated this tick from territory + interest, subject to cap. */
 export function tickEconomy(player: Player, config: WorldConfig, maxTroopsForTiles: number, unit = 1): number {
   const fromTerritory = (player.tiles / unit / 1000) * config.growthPerThousandTiles;
-  const cap = Math.max(config.startingTroops, Math.min(config.maxTroops, maxTroopsForTiles));
+  const cap = Math.max(config.startingTroops, Math.min(config.maxTroops + player.capBonus, maxTroopsForTiles));
   const stored = player.troops + player.committed;
   const growth = stored * (config.interestPerTick - 1) + fromTerritory;
   const gained = Math.max(0, Math.min(growth, cap - stored));

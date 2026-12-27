@@ -3,6 +3,8 @@
 import "./styles.css";
 import { createWorld, findReachableTargetTile, playerAttack, tickWorld } from "./sim/world";
 import type { World } from "./sim/world";
+import { foundSettlement } from "./sim/admin";
+import { AdminPanel } from "./ui/admin.ts";
 import { Terrain } from "./sim/grid";
 import { Renderer } from "./render/renderer.ts";
 import type { Camera } from "./render/renderer.ts";
@@ -66,8 +68,17 @@ function startMatch(options: StartOptions): void {
     (window as unknown as Record<string, unknown>).__frontline = { world, camera, canvas };
   }
 
+  const panel = new AdminPanel(world);
+
   const controls = setupInput(canvas, camera, world.grid, {
     onTileClick: (_x, _y, ownerId, tileIndex) => {
+      if (panel.placing) {
+        const error = foundSettlement(world, 0, tileIndex);
+        hud.setMessage(error ?? "Settlement founded.");
+        panel.placing = error !== null;
+        panel.update();
+        return;
+      }
       if (world.grid.terrain.get(tileIndex) === Terrain.Ocean) {
         hud.setMessage("Open water blocks land expansion. Select a land sector.");
         return;
@@ -91,6 +102,7 @@ function startMatch(options: StartOptions): void {
 
   hud.setPlayAgainHandler(() => {
     hud.dispose();
+    panel.dispose();
     controls.dispose();
     canvas.remove();
     window.removeEventListener("resize", resize);
@@ -117,6 +129,7 @@ function startMatch(options: StartOptions): void {
     clampCameraToView(camera, world.grid, canvas.width, canvas.height);
     renderer.render(camera);
     hud.update();
+    panel.update();
 
     if (!endShown && world.phase !== "running") {
       endShown = true;

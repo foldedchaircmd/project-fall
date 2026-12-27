@@ -8,6 +8,8 @@ import { DEFAULT_CONFIG, createPlayer, tickEconomy } from "./player";
 import type { Player, WorldConfig } from "./player";
 import { launchAttack, recountTiles, tickAttack } from "./expansion";
 import type { Attack } from "./expansion";
+import { createAdmin, foundSettlement, tickAdmin } from "./admin";
+import type { Admin } from "./admin";
 import { createAIState, tickAI } from "./ai";
 import type { AIState } from "./ai";
 
@@ -49,6 +51,7 @@ export interface MatchOptions {
 
 export interface World {
   grid: Grid;
+  admin: Admin;
   /** Base-resolution geography used for rendering and spawn selection. */
   base: Grid;
   players: Player[];
@@ -99,6 +102,7 @@ export function createWorld(options: MatchOptions): World {
   const world: World = {
     grid,
     base,
+    admin: createAdmin(grid.width, grid.height, players.length),
     players,
     aiStates,
     attacks: [],
@@ -111,6 +115,11 @@ export function createWorld(options: MatchOptions): World {
   };
 
   recountTiles(grid, players);
+  // Rival countries start organised around a capital; the player chooses theirs.
+  for (let i = 1; i < players.length; i++) {
+    const tile = [spawns[i], ...(grid.owner.borders[i] ?? [])].find((t) => grid.owner.get(t) === i && grid.terrain.get(t) !== Terrain.Mountain);
+    if (tile !== undefined) foundSettlement(world, i, tile);
+  }
   return world;
 }
 
@@ -225,7 +234,6 @@ export function findReachableTargetTile(world: World, targetId: number): number 
   return null;
 }
 
-/** Neutral land selects a sector; enemy targets still require a shared border. */
 export function canSelectAttackTarget(world: World, targetTile: number): boolean {
   const { grid } = world;
   if (!Number.isInteger(targetTile) || targetTile < 0 || targetTile >= grid.owner.length) return false;
@@ -258,7 +266,7 @@ export function tickWorld(world: World): void {
   // 1. Economy: troops grow from territory and interest, capped by size.
   for (const p of players) {
     if (!p.alive) continue;
-    const maxTroopsForTiles = Math.max(config.startingTroops * 2, (p.tiles / grid.unit) * 30);
+    const maxTroopsForTiles = Math.max(config.startingTroops * 2, (p.tiles / grid.unit) * 30) + p.capBonus;
     tickEconomy(p, config, maxTroopsForTiles, grid.unit);
   }
 
@@ -279,6 +287,7 @@ export function tickWorld(world: World): void {
   recountTiles(grid, players);
   checkEliminations(world);
   checkVictory(world);
+  if (world.tick % 10 === 0) tickAdmin(world);
 }
 
 function resolveAttacks(world: World): void {
