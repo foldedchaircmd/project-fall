@@ -1,3 +1,4 @@
+import { projection } from "../geo/regions";
 /** Match/world simulation: composes grid, players, expansion, AI into a ticking world. */
 
 import { Terrain, createGrid, makeRng, idx, inBounds, countLandInRadius } from "./grid";
@@ -29,13 +30,16 @@ export const PLAYER_COLORS = [
   "#8c4a4a", // muted maroon
 ];
 
-const MINOR_COLORS = ["#8d8674", "#7d8a7a", "#948072", "#787f8c"];
+/** Forty well-separated hues, muted so majors stand out. */
+const MINOR_COLORS = Array.from({ length: 40 }, (_, i) => "#" + [0, 8, 4].map((n) => {
+  const k = (n + (i * 137.5) / 30) % 12, l = i % 2 ? 0.42 : 0.58;
+  return Math.round(255 * (l - 0.35 * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0");
+}).join(""));
 
-const AI_NAMES = [
-  "Ashfall", "Bryndel", "Corvinia", "Duskmoor", "Erenmark",
-  "Faelith", "Grimsby", "Hollowmere", "Ironvale", "Jorunn",
-  "Kelthara", "Lorvane",
-];
+type Home = [string, number, number];
+const homes = (list: string): Home[] => list.split(";").map((e) => { const [n, lon, lat] = e.split(","); return [n, +lon, +lat]; });
+const MAJORS = homes("Rome,12.5,41.9;Carthage,10.3,36.9;Egypt,31.2,30;Macedon,22.5,40.7;Parthia,57,36;Seleucids,44.5,33.1;Maurya,85,25.6;Han,109,34.3;Athens,23.7,38;Pontus,36,40.6;Armenia,44.5,40");
+const MINORS = homes("Epirus,20.8,39.6;Nabataea,35.4,30.3;Saba,45.3,15.4;Numidia,6.6,36.4;Sparta,22.4,37.1;Syracuse,15.3,37.1;Massalia,5.4,43.3;Iberians,-1,39;Lusitanians,-7.5,39.5;Arverni,3,45.7;Belgae,4,50;Britons,-1,52;Caledonians,-4,57;Cherusci,9,52;Suebi,12,50;Boii,15,49.5;Dacians,24,45.6;Thracians,25.5,42;Illyrians,18,43;Scythians,34,47;Sarmatians,44,48;Colchis,42,42.2;Galatia,32.8,39.9;Bithynia,30,40.7;Pergamon,27.2,39.1;Rhodes,28,36.3;Judea,35.2,31.8;Tyre,35.2,33.3;Kush,33.7,16.9;Axum,38.7,14.1;Garamantes,13,26.5;Mauretania,-5,34;Gerrha,50,25.5;Media,48.5,34.8;Bactria,66.9,36.8;Sogdia,67,39.7;Kalinga,85.8,20.3;Pandya,78,10;Cyrene,21.9,32.8;Etruria,11.5,43");
 
 export type MatchPhase = "running" | "won" | "lost";
 
@@ -90,14 +94,35 @@ export function createWorld(options: MatchOptions): World {
     .map((t) => (t === wanted ? options.startTile! : toWorld(t)));
   if (spawns.length < 2) throw new Error("Generated map does not contain enough connected land for a match.");
 
+  // Nations take real names; on real maps each starts near its historical home.
+  const region = options.region ?? "procedural";
+  const project = region === "procedural" ? null : projection(region, base.width, base.height);
+  const names: string[] = [];
+  for (let i = 1; i < spawns.length; i++) for (const [name, lon, lat] of i <= majors ? MAJORS : MINORS) {
+    if (names.includes(name)) continue;
+    if (project) {
+      const [px, py] = project(lon, lat);
+      let best = -1, near = 145;
+      for (let dy = -12; dy <= 12; dy++) for (let dx = -12; dx <= 12; dx++) {
+        const x = Math.round(px) + dx, y = Math.round(py) + dy, t = y * base.width + x, d = dx * dx + dy * dy;
+        if (d >= near || x < 0 || x >= base.width || !playable[t] || base.terrain.get(t) === Terrain.Mountain) continue;
+        if (spawns.every((o, j) => j === i || Math.hypot((toBase(o) % base.width) - x, Math.floor(toBase(o) / base.width) - y) >= 9)) { best = t; near = d; }
+      }
+      if (best < 0) continue;
+      spawns[i] = toWorld(best);
+    }
+    names[i] = name;
+    break;
+  }
+
   // The selected player start is fixed; AI positions are picked deterministically
   // from the same landmass so every opponent can eventually reach the mainland.
   const players: Player[] = [];
   for (let i = 0; i < spawns.length; i++) {
     const isAI = i !== 0;
-    const name = isAI ? AI_NAMES[(i - 1) % AI_NAMES.length] : options.playerName;
+    const name = isAI ? names[i] ?? `Clan ${i}` : options.playerName;
     const minor = i > majors;
-    players.push(createPlayer(i, minor ? `Clan ${i - majors}` : name, minor ? MINOR_COLORS[i % MINOR_COLORS.length] : PLAYER_COLORS[i], isAI, DEFAULT_CONFIG));
+    players.push(createPlayer(i, name, minor ? MINOR_COLORS[i % MINOR_COLORS.length] : PLAYER_COLORS[i], isAI, DEFAULT_CONFIG));
     if (minor) { players[i].minor = true; players[i].troops = 1200; }
     claimStarterTerritory(grid, players[i], spawns[i], radius);
   }

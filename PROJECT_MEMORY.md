@@ -178,3 +178,7 @@ Do not change the accepted broad-front expansion mechanic without a concrete reg
 ## 2026-12-27: towns and land
 - Done: per-town population, slower building, no growth/road notices, AI and player towns kept 16 tiles apart, rivers (visual, never a barrier), plank bridges, wheel ruts, forest/rock towns get lumber huts/mines.
 - Not done: fishing docks, separate quarry/hill mine art, farm specialisation, building variants, city walls/temple/market art, ox carts, market stalls, ships and jetties.
+
+## 2026-12-27: land rush and living towns
+- Done: terrain stable across zoom; all AI expand from the start (minors cautiously); villagers, ox ploughing, staged construction; classical nation names, historical homes on real maps, distinct minor colours.
+- Not done: gold-gated capital, rare resources, neutral villages, truces/alliances, mercenaries, countdown; quarry-specific workers; performance with 40 AI unmeasured.
