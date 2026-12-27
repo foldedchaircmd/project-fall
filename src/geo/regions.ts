@@ -102,6 +102,28 @@ export function buildMap(grid: Grid, id: MapId, seed: number): Uint8Array {
   }
   const { width, height, terrain } = grid;
   terrain.set(rasterize(id, width, height));
+
+  // Add deterministic inland biomes to real-world land polygons.
+  const mountainField = valueNoise2D((seed ^ 0x4d3c2b1a) >>> 0);
+  const mountainDetail = valueNoise2D((seed ^ 0x19a7e35d) >>> 0);
+  const forestField = valueNoise2D((seed ^ 0x68bc21eb) >>> 0);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = y * width + x;
+      if (terrain[i] === Terrain.Ocean) continue;
+      const u = x / width;
+      const v = y / height;
+      const ridge = 1 - Math.abs(mountainField(u * 5.2 + 1.7, v * 5.2 + 3.1) - 0.5) * 2;
+      const detail = mountainDetail(u * 11.5, v * 11.5);
+      if (ridge * 0.78 + detail * 0.22 > 0.79) {
+        terrain[i] = Terrain.Mountain;
+      } else {
+        terrain[i] = forestField(u * 8.5 + 4.2, v * 8.5 + 2.6) > 0.48
+          ? Terrain.Forest : Terrain.Land;
+      }
+    }
+  }
+
   const region: Region = REGIONS[id];
   if (!region.anchor) return largestLandmassMask(grid);
   const [x, y] = projection(id, width, height)(region.anchor[0], region.anchor[1]);

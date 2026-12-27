@@ -78,8 +78,8 @@ export class Renderer {
     this.ctx = ctx;
 
     this.terrainCanvas = document.createElement("canvas");
-    this.terrainCanvas.width = world.grid.width;
-    this.terrainCanvas.height = world.grid.height;
+    this.terrainCanvas.width = world.grid.width * 4;
+    this.terrainCanvas.height = world.grid.height * 4;
     const terrainCtx = this.terrainCanvas.getContext("2d");
     if (!terrainCtx) throw new Error("2D canvas unsupported");
     this.terrainCtx = terrainCtx;
@@ -98,38 +98,51 @@ export class Renderer {
     this.selectedTile = tile;
   }
 
-  /** Bake terrain once. Broad deterministic colour fields form coherent land and sea regions. */
+  /** Bake detailed landscape pixels at four visual pixels per simulation tile. */
   private buildTerrainImage(): void {
     const { grid } = this.world;
-    const image = this.terrainCtx.createImageData(grid.width, grid.height);
+    const scale = 4;
+    const width = grid.width * scale;
+    const height = grid.height * scale;
+    const image = this.terrainCtx.createImageData(width, height);
     const pixels = image.data;
-    for (let y = 0; y < grid.height; y++) {
-      for (let x = 0; x < grid.width; x++) {
-        const i = y * grid.width + x;
+    for (let py = 0; py < height; py++) {
+      const ty = Math.floor(py / scale);
+      for (let px = 0; px < width; px++) {
+        const tx = Math.floor(px / scale);
+        const i = ty * grid.width + tx;
         const tile = grid.terrain[i];
-        const broad = valueNoise(x, y, 19, 0x51f15e);
-        const detail = valueNoise(x, y, 6, 0x2c9277);
-        const relief = (broad - 0.5) * 13 + (detail - 0.5) * 5;
+        const broad = valueNoise(px, py, 47, 0x51f15e);
+        const medium = valueNoise(px, py, 17, 0x2c9277);
+        const fine = hash(px, py, 0x4e71a9);
+        const grain = (broad - 0.5) * 19 + (medium - 0.5) * 13 + (fine - 0.5) * 7;
         let base: readonly number[];
         if (tile === Terrain.Ocean) {
-          const depth = valueNoise(x, y, 27, 0x7a31d5);
-          base = depth > 0.62 ? COLORS.deepWater : COLORS.water;
+          const depth = valueNoise(px, py, 75, 0x7a31d5);
+          base = depth > 0.58 ? [17, 48, 70] : [38, 82, 103];
         } else {
-          const coastal = (x > 0 && grid.terrain[i - 1] === Terrain.Ocean)
-            || (x < grid.width - 1 && grid.terrain[i + 1] === Terrain.Ocean)
-            || (y > 0 && grid.terrain[i - grid.width] === Terrain.Ocean)
-            || (y < grid.height - 1 && grid.terrain[i + grid.width] === Terrain.Ocean);
-          if (coastal) base = COLORS.coast;
-          else if (tile === Terrain.Mountain) base = COLORS.mountain;
-          else if (tile === Terrain.Forest) base = COLORS.forest;
-          else base = COLORS.lowland;
+          const coast = (tx > 0 && grid.terrain[i - 1] === Terrain.Ocean)
+            || (tx < grid.width - 1 && grid.terrain[i + 1] === Terrain.Ocean)
+            || (ty > 0 && grid.terrain[i - grid.width] === Terrain.Ocean)
+            || (ty < grid.height - 1 && grid.terrain[i + grid.width] === Terrain.Ocean);
+          if (coast) {
+            base = [190, 174, 126];
+          } else if (tile === Terrain.Mountain) {
+            const ridge = valueNoise(px, py, 23, 0x6a09e667);
+            const facet = (ridge - 0.5) * 66 + (valueNoise(px + 9, py - 7, 11, 0xbb67ae85) - 0.5) * 28;
+            base = [139 + facet, 135 + facet, 119 + facet];
+          } else if (tile === Terrain.Forest) {
+            const canopy = valueNoise(px, py, 10, 0x3c6ef372);
+            const shade = canopy > 0.56 ? -22 : canopy < 0.38 ? 12 : 0;
+            base = [76 + shade, 111 + shade, 72 + shade * 0.55];
+          } else {
+            const field = valueNoise(px, py, 34, 0x510e527f);
+            base = field > 0.62 ? [151, 151, 105] : field < 0.34 ? [127, 145, 105] : [145, 153, 116];
+          }
         }
-        const [r, g, b] = colorAt(base, relief);
-        const p = i * 4;
-        pixels[p] = r;
-        pixels[p + 1] = g;
-        pixels[p + 2] = b;
-        pixels[p + 3] = 255;
+        const [r, g, b] = colorAt(base, grain);
+        const p = (py * width + px) * 4;
+        pixels[p] = r; pixels[p + 1] = g; pixels[p + 2] = b; pixels[p + 3] = 255;
       }
     }
     this.terrainCtx.putImageData(image, 0, 0);
