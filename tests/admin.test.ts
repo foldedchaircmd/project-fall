@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { foundSettlement, invest, tickAdmin } from "../src/sim/admin";
-import { createWorld } from "../src/sim/world";
+import { foundSettlement, invest, mergeProvince, splitProvince, tickAdmin } from "../src/sim/admin";
+import { createWorld, tickWorld } from "../src/sim/world";
 import { DEFAULT_CONFIG, createPlayer, tickEconomy } from "../src/sim/player";
 import { Terrain } from "../src/sim/grid";
 
@@ -40,7 +40,7 @@ describe("administration", () => {
     expect(p.development).toBe(0);
     for (let i = 0; i < 40; i++) tickAdmin(world);
     expect(p.development).toBeGreaterThan(0);
-    expect(world.players[0].capBonus).toBe(p.development * 1000);
+    expect(world.players[0].capBonus).toBe(Math.round(p.population) * 50);
   });
   it("follows ownership without ever changing it", () => {
     const { world, at, a } = setup();
@@ -76,5 +76,65 @@ describe("troop capacity", () => {
     player.tiles = 10_000_000;
     player.capBonus = 3000;
     expect(tickEconomy(player, DEFAULT_CONFIG, DEFAULT_CONFIG.maxTroops + 3000)).toBeGreaterThan(0);
+  });
+});
+
+describe("regions, reorganisation, economy and rivals", () => {
+  function wide() {
+    const world = createWorld({ seed: 7, playerName: "You", opponents: 2, width: 800, height: 200 });
+    const g = world.grid;
+    g.terrain.fill(Terrain.Land);
+    for (let y = 10; y < 190; y++) for (let x = 10; x < 790; x++) g.owner.set(y * 800 + x, 0);
+    world.players[0].tiles = 180 * 780;
+    world.admin.countries[0].treasury = 100_000;
+    const at = (x: number, y = 100) => y * 800 + x;
+    const mine = () => world.admin.provinces.filter((p) => p.country === 0);
+    return { world, at, mine, a: world.admin };
+  }
+  it("groups distant provinces into separate regions, capital region first", () => {
+    const { world, at, mine, a } = wide();
+    for (const x of [60, 160, 500, 720]) expect(foundSettlement(world, 0, at(x))).toBeNull();
+    expect(new Set(mine().map((p) => p.region)).size).toBeGreaterThan(1);
+    expect(a.provinces[a.settlements[a.countries[0].capital!].province].region).toBe(0);
+  });
+  it("splits a town into its own province and merges it back", () => {
+    const { world, at, mine, a } = wide();
+    foundSettlement(world, 0, at(60));
+    foundSettlement(world, 0, at(90));
+    const town = a.settlements.at(-1)!, before = mine().length;
+    expect(splitProvince(world, 0, town.id)).toBe(true);
+    expect(mine()).toHaveLength(before + 1);
+    expect(mergeProvince(world, 0, town.province)).toBe(true);
+    expect(mine()).toHaveLength(before);
+    expect(town.province).toBe(a.settlements[town.id - 1].province);
+  });
+  it("makes undeveloped sprawl cost more than it earns, and development pay", () => {
+    const { world, at, mine, a } = wide();
+    foundSettlement(world, 0, at(60));
+    world.players[0].tiles = 2_000_000; // huge holdings, one young town
+    tickAdmin(world);
+    const share = a.countries[0].upkeep / a.countries[0].income;
+    expect(share).toBeGreaterThan(0.65);
+    expect(share).toBeLessThan(1); // painful, never a lock
+    world.players[0].tiles = 10_000;
+    const p = mine()[0];
+    const run = () => { for (let i = 0; i < 400; i++) tickAdmin(world); return a.countries[0].income - a.countries[0].upkeep; };
+    const young = run();
+    p.development = 8;
+    expect(run()).toBeGreaterThan(young);
+    expect(p.population).toBeLessThanOrEqual(p.capacity + 1);
+  });
+  it("lets rivals develop and pay their own way in a real match", () => {
+    const world = createWorld({ seed: 11, playerName: "You", opponents: 5, width: 1000, height: 500 });
+    for (let i = 0; i < 6000; i++) tickWorld(world);
+    const rows = world.players.slice(1).filter((p) => p.alive).map((p) => {
+      const c = world.admin.countries[p.id], own = world.admin.provinces.filter((x) => x.country === p.id);
+      return { tiles: p.tiles, towns: world.admin.settlements.filter((s) => s.country === p.id).length, provinces: own.length,
+        dev: own.map((x) => x.development).join("/"), pop: Math.round(own.reduce((n, x) => n + x.population, 0)),
+        net: +(c.income - c.upkeep).toFixed(1), treasury: Math.round(c.treasury) };
+    });
+    console.table(rows);
+    expect(rows.some((r) => r.towns > 1)).toBe(true);
+    expect(rows.some((r) => /[1-9]/.test(r.dev))).toBe(true);
   });
 });

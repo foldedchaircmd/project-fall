@@ -3,7 +3,9 @@
 #admin-panel button { font: inherit; cursor: pointer; border: 1px solid #6b4a24; background: #f3e6c2; color: inherit; padding: 3px 8px; }
 #admin-panel button:disabled { opacity: .5; cursor: default; }
 #admin-panel .title { width: 100%; text-align: left; font-size: 19px; font-weight: 700; background: none; border: 0; padding: 0; }
+#admin-panel .title { position: sticky; top: -10px; background: #e7d6ac; z-index: 1; }
 #admin-panel .found, #admin-panel .row { width: 100%; }
+#admin-panel dl + label ~ button { margin-right: 4px; }
 #admin-panel .row { display: flex; justify-content: space-between; margin-top: 3px; }
 #admin-panel .row[aria-pressed="true"] { background: #8e2a1c; color: #f6e8c4; }
 #admin-panel h4 { display: flex; justify-content: space-between; margin: 8px 0 0; }
@@ -11,3 +13,11 @@
 #admin-panel dt { color: #8e2a1c; } #admin-panel dd { margin: 0; }
 #admin-panel label, #admin-panel input { display: block; width: 100%; }
 #admin-panel input { accent-color: #8e2a1c; }
+/* The message bar had no position of its own and sat underneath the stat boxes. */
+#game-message { position: absolute; left: 290px; bottom: 10px; max-width: calc(100% - 300px); }
+@media (max-width: 700px) {
+  #admin-panel { max-height: 42vh; }
+  #hud .hud-top { right: 12px; flex-wrap: wrap; }
+  #game-message { left: 10px; bottom: auto; top: 145px; max-width: calc(100% - 20px); box-sizing: border-box; }
+  #hud .leaderboard-panel { top: 260px; }
+}

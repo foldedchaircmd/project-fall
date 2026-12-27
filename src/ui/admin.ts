@@ -1,6 +1,6 @@
 /** Administration panel for the human player. */
 import "./admin.css";
-import { cityCost, focusOf, invest, levelCost, provinceTiles } from "../sim/admin";
+import { canSplit, cityCost, focusOf, invest, levelCost, mergeProvince, mergeTarget, provinceTiles, splitProvince } from "../sim/admin";
 import type { World } from "../sim/world";
 
 export class AdminPanel {
@@ -30,6 +30,8 @@ export class AdminPanel {
       if (act === "select") this.selected = Number(id);
       if (act === "invest") invest(this.world, 0, [Number(id)], 25);
       if (act === "region") invest(this.world, 0, provinces.filter((p) => p.country === 0 && p.region === Number(id)).map((p) => p.id), 50);
+      if (act === "split") splitProvince(this.world, 0, Number(id));
+      if (act === "merge") mergeProvince(this.world, 0, Number(id));
       this.update();
     });
     this.root.addEventListener("input", (e) => {
@@ -52,15 +54,18 @@ export class AdminPanel {
       return `${head}<button class="row" data-act="select" data-id="${x.id}" aria-pressed="${x === p}">${x.name}<span>level ${x.development}</span></button>`;
     }).join("");
     const towns = p ? a.settlements.filter((s) => s.province === p.id && s.country === 0).map((s) => s.name + (s === capital ? " (capital)" : "")).join(", ") : "";
+    const splits = p ? a.settlements.filter((s) => s.province === p.id && canSplit(w, 0, s.id)).map((s) => `<button data-act="split" data-id="${s.id}" ${state.treasury < 40 ? "disabled" : ""}>Give ${s.name} its own province (40)</button>`).join("") : "";
+    const into = p ? mergeTarget(w, p) : undefined;
+    const reorganise = splits + (into ? `<button data-act="merge" data-id="${p!.id}">Merge into ${into.name}</button>` : "");
     const html = `<button class="title" data-act="toggle" aria-expanded="${this.open}">Administration ${this.open ? "▾" : "▸"}</button>` + (!this.open ? "" : `
-      <p>Treasury <b>${Math.floor(state.treasury)}</b> (+${state.income.toFixed(1)}/s)<br>Capital <b>${capital?.name ?? "none"}</b></p>
+      <p>Treasury <b>${Math.floor(state.treasury)}</b> (${(state.income - state.upkeep >= 0 ? "+" : "") + (state.income - state.upkeep).toFixed(1)}/s)<br>Tax ${state.income.toFixed(1)}, upkeep ${state.upkeep.toFixed(1)}<br>${state.unorganised >= 1 ? `Unorganised land ${Math.round(state.unorganised * w.grid.unit).toLocaleString("en")} tiles<br>` : ""}Capital <b>${capital?.name ?? "none"}</b></p>
       <button data-act="found" class="found">${this.placing ? "Cancel: click your land to place" : capital ? `Found city (${cityCost(w, 0)})` : "Establish capital"}</button>
       ${list}
       ${p ? `<dl><dt>Settlements</dt><dd>${towns}</dd><dt>Land</dt><dd>${provinceTiles(w, p).toLocaleString("en")} tiles, ${focusOf(p)}</dd>
-        <dt>Output</dt><dd>${p.income.toFixed(1)}/s</dd><dt>Development</dt><dd>level ${p.development}, ${Math.floor((p.progress / levelCost(p)) * 100)}% to next</dd>
-        <dt>Local funds</dt><dd>${Math.floor(p.funds)}</dd><dt>Troop capacity</dt><dd>+${(p.development * 1000).toLocaleString("en")}</dd></dl>
+        <dt>Population</dt><dd>${Math.round(p.population)}k of ${Math.round(p.capacity)}k</dd><dt>Output</dt><dd>${p.income.toFixed(1)}/s, upkeep ${p.upkeep.toFixed(1)}/s</dd><dt>Development</dt><dd>level ${p.development}, ${Math.floor((p.progress / levelCost(p)) * 100)}% to next</dd>
+        <dt>Local funds</dt><dd>${Math.floor(p.funds)}</dd><dt>Troop capacity</dt><dd>+${(Math.round(p.population) * 50).toLocaleString("en")}</dd></dl>
         <label>Autonomy: ${Math.round(p.autonomy * 100)}% of output stays local<input type="range" min="0" max="80" step="10" value="${Math.round(p.autonomy * 100)}"></label>
-        <button data-act="invest" data-id="${p.id}" ${state.treasury < 25 ? "disabled" : ""}>Invest 25 in province</button>` : ""}`);
+        <button data-act="invest" data-id="${p.id}" ${state.treasury < 25 ? "disabled" : ""}>Invest 25 in province</button>${reorganise}` : ""}`);
     if (html !== this.drawn) this.root.innerHTML = this.drawn = html;
   }
 
