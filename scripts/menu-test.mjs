@@ -16,14 +16,14 @@ await open();
 const seen = new Set();
 for (const region of ["world", "asia", "southeast-asia", "europe", "british-isles", "russia", "middle-east"]) {
   await page.selectOption("#in-region", region);
-  for (const size of ["small", "medium", "big", "large"]) {
+  for (const size of ["very-small", "small", "medium", "large", "extra-large"]) {
     await page.selectOption("#in-size", size);
     seen.add(await map());
   }
 }
-assert.equal(seen.size, 28);
-console.log("28 distinct previews");
-await page.locator("#in-region option[value=europe]").click(); // real mouse click on the list
+assert.equal(seen.size, 7); // sizes share geography, theatres differ
+console.log("7 distinct theatre previews");
+await page.locator('[data-value="europe"]').click(); // real mouse click on the list
 await page.selectOption("#in-size", "medium");
 await page.screenshot({ path: "test-output/menu-desktop.png" });
 for (const [region, size] of [["europe", "medium"], ["world", "small"]]) {

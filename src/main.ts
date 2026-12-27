@@ -34,7 +34,7 @@ function startMatch(options: StartOptions): void {
   function resize(): void {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
-    camera.scale = Math.max(1, Math.min(6, window.innerWidth / world.grid.width));
+    camera.scale = Math.min(6, window.innerWidth / Math.min(world.grid.width, 320 * Math.sqrt(world.grid.unit)));
     clampCameraToView(camera, world.grid, canvas.width, canvas.height);
   }
 
@@ -68,7 +68,7 @@ function startMatch(options: StartOptions): void {
 
   const controls = setupInput(canvas, camera, world.grid, {
     onTileClick: (_x, _y, ownerId, tileIndex) => {
-      if (world.grid.terrain[tileIndex] === Terrain.Ocean) {
+      if (world.grid.terrain.get(tileIndex) === Terrain.Ocean) {
         hud.setMessage("Open water blocks land expansion. Select a land sector.");
         return;
       }
@@ -134,16 +134,12 @@ function startMatch(options: StartOptions): void {
 }
 
 function centerOnPlayer(world: World, camera: Camera, canvas: HTMLCanvasElement): void {
-  const owned = world.grid.owner;
-  for (let i = 0; i < owned.length; i++) {
-    if (owned[i] !== 0) continue;
-    const x = i % world.grid.width;
-    const y = (i / world.grid.width) | 0;
-    camera.x = x - canvas.width / camera.scale / 2;
-    camera.y = y - canvas.height / camera.scale / 2;
-    clampCameraToView(camera, world.grid, canvas.width, canvas.height);
-    return;
-  }
+  const tiles = [...(world.grid.owner.borders[0] ?? [])];
+  if (!tiles.length) return;
+  const mean = (f: (t: number) => number) => tiles.reduce((n, t) => n + f(t), 0) / tiles.length;
+  camera.x = mean((t) => t % world.grid.width) - canvas.width / camera.scale / 2;
+  camera.y = mean((t) => Math.floor(t / world.grid.width)) - canvas.height / camera.scale / 2;
+  clampCameraToView(camera, world.grid, canvas.width, canvas.height);
 }
 
 showStartScreen(startMatch);

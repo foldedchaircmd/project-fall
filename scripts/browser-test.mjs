@@ -35,9 +35,12 @@ try {
   await page.fill("#in-seed", SEED);
   await page.selectOption("#in-opponents", { index: 1 });
   await page.selectOption("#in-region", "procedural");
+  await page.selectOption("#in-size", "very-small");
   await page.click("#btn-location");
   const box = await page.locator("#start-map").boundingBox();
-  await page.mouse.click(box.x + box.width * START.fx, box.y + box.height * START.fy);
+  for (let n = 0; n < 200 && !(await page.locator("#btn-confirm").isEnabled()); n++) {
+    await page.mouse.click(box.x + box.width * (0.3 + (n % 10) * 0.045), box.y + box.height * (0.3 + Math.floor(n / 10) * 0.022));
+  }
   await page.locator("#btn-confirm").waitFor({ state: "visible" });
   assert.ok(await page.locator("#btn-confirm").isEnabled(), "start site must be valid for the fixed seed");
   await page.click("#btn-confirm");
@@ -48,7 +51,7 @@ try {
   const landPct = async () => parseFloat(await page.locator("#stat-land").textContent());
   const rivalLand = () => page.evaluate(() => {
     const { world } = window.__frontline; let n = 0;
-    for (const o of world.grid.owner) if (o > 0) n++;
+    for (const o of world.grid.owner.toArray()) if (o > 0) n++;
     return n;
   });
   const message = () => page.locator("#game-message").textContent();
@@ -62,7 +65,7 @@ try {
   }, tile);
   const findTile = (kind) => page.evaluate(([kind, ocean]) => {
     const { world, camera, canvas } = window.__frontline;
-    const { width: w, height: h, owner, terrain } = world.grid;
+    const { width: w, height: h } = world.grid; const owner = world.grid.owner.toArray(), terrain = world.grid.terrain.toArray();
     const visible = (i) => {
       const sx = ((i % w) + 0.5 - camera.x) * camera.scale, sy = (((i / w) | 0) + 0.5 - camera.y) * camera.scale;
       return sx > 20 && sy > 20 && sx < canvas.width - 20 && sy < canvas.height - 20;
@@ -87,10 +90,10 @@ try {
 
   // A distant neutral tile selects a direction for a broad frontier wave, not a one-tile route.
   const rivalBefore = await rivalLand();
-  const startOwned = await page.evaluate(() => window.__frontline.world.grid.owner.filter((o) => o === 0).length);
+  const startOwned = await page.evaluate(() => window.__frontline.world.grid.owner.counts[0]);
   const far = await page.evaluate((ocean) => {
     const { world, camera, canvas } = window.__frontline;
-    const { width: w, owner, terrain } = world.grid;
+    const { width: w } = world.grid; const owner = world.grid.owner.toArray(), terrain = world.grid.terrain.toArray();
     const origin = owner.findIndex((o) => o === 0);
     const ox = origin % w, oy = (origin / w) | 0;
     for (let i = 0; i < owner.length; i++) {
@@ -109,18 +112,18 @@ try {
   await page.waitForFunction(() => document.querySelector("#game-message").textContent.includes("Frontier push ordered"));
   const order = await page.evaluate((tile) => {
     const attack = window.__frontline.world.attacks.find((a) => a.attackerId === 0 && a.targetId === -1);
-    return attack ? { targetTile: attack.targetTile, hasRoute: Array.isArray(attack.route), owner: window.__frontline.world.grid.owner[tile] } : null;
+    return attack ? { targetTile: attack.targetTile, hasRoute: Array.isArray(attack.route), owner: window.__frontline.world.grid.owner.get(tile) } : null;
   }, far);
   assert.ok(order, "a human frontier order was created");
   assert.equal(order.targetTile, far, "clicked sector directs the push");
   assert.equal(order.hasRoute, false, "the push is not a one-tile route");
   assert.equal(order.owner, -1, "the distant sector is not claimed instantly");
-  await page.waitForFunction((n) => window.__frontline.world.grid.owner.filter((o) => o === 0).length >= n + 3, startOwned, { timeout: 10000 });
+  await page.waitForFunction((n) => window.__frontline.world.grid.owner.counts[0] >= n + 3, startOwned, { timeout: 10000 });
   const pushed = await page.evaluate((tile) => ({
-    playerTiles: window.__frontline.world.grid.owner.filter((o) => o === 0).length,
-    targetOwner: window.__frontline.world.grid.owner[tile],
+    playerTiles: window.__frontline.world.grid.owner.counts[0],
+    targetOwner: window.__frontline.world.grid.owner.get(tile),
     connected: (() => {
-      const { owner, width, height } = window.__frontline.world.grid;
+      const { width, height } = window.__frontline.world.grid; const owner = window.__frontline.world.grid.owner.toArray();
       const start = owner.findIndex((o) => o === 0);
       const seen = new Uint8Array(owner.length), stack = [start];
       seen[start] = 1;
@@ -137,7 +140,7 @@ try {
   assert.equal(pushed.targetOwner, -1, "front advances as an area; it does not teleport to the clicked sector");
   log("broad frontier expanded from " + startOwned + " to " + pushed.playerTiles + " tiles toward the selected sector");
   await page.waitForFunction((n) => {
-    let c = 0; for (const o of window.__frontline.world.grid.owner) if (o > 0) c++; return c > n;
+    let c = 0; for (const o of window.__frontline.world.grid.owner.toArray()) if (o > 0) c++; return c > n;
   }, rivalBefore, { timeout: 30000 });
   log("AI nation expanded");
 

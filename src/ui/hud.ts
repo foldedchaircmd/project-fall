@@ -111,11 +111,11 @@ export class Hud {
     const stored = human.troops + human.committed;
     const cap = Math.max(this.world.config.startingTroops, Math.min(
       this.world.config.maxTroops,
-      Math.max(this.world.config.startingTroops * 2, human.tiles * 30),
+      Math.max(this.world.config.startingTroops * 2, (human.tiles / this.world.grid.unit) * 30),
     ));
     this.statTroops.textContent = `${fmt(human.troops)} / ${fmt(cap)}`;
     const theoreticalGrowth = stored * (this.world.config.interestPerTick - 1)
-      + (human.tiles / 1000) * this.world.config.growthPerThousandTiles;
+      + (human.tiles / this.world.grid.unit / 1000) * this.world.config.growthPerThousandTiles;
     const actualGrowthPerSecond = Math.max(0, Math.min(theoreticalGrowth, cap - stored)) * 10;
     this.statIncome.textContent = "+" + fmt(actualGrowthPerSecond) + "/s";
     const landPct = (human.tiles / this.world.landTiles) * 100;

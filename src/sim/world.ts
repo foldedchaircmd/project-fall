@@ -2,7 +2,7 @@
 
 import { Terrain, createGrid, makeRng, idx, inBounds, countLandInRadius } from "./grid";
 import type { Grid } from "./grid";
-import { buildMap } from "../geo/regions";
+import { BASE_MAX, buildMap, refineTerrain } from "../geo/regions";
 import type { MapId } from "../geo/regions";
 import { DEFAULT_CONFIG, createPlayer, tickEconomy } from "./player";
 import type { Player, WorldConfig } from "./player";
@@ -49,6 +49,8 @@ export interface MatchOptions {
 
 export interface World {
   grid: Grid;
+  /** Base-resolution geography used for rendering and spawn selection. */
+  base: Grid;
   players: Player[];
   aiStates: Map<number, AIState>;
   attacks: Attack[];
@@ -63,11 +65,20 @@ export interface World {
 export function createWorld(options: MatchOptions): World {
   const width = options.width ?? 480;
   const height = options.height ?? 270;
-  const grid = createGrid(width, height);
-  const playable = buildMap(grid, options.region ?? "procedural", options.seed);
+  const factor = Math.max(1, width / BASE_MAX);
+  const base = createGrid(Math.round(width / factor), Math.round(height / factor));
+  const playable = buildMap(base, options.region ?? "procedural", options.seed);
+  const grid = factor > 1 ? createGrid(width, height) : base;
+  if (factor > 1) refineTerrain(grid, base, options.seed);
+  const radius = Math.max(4, Math.round(width / 250));
+  grid.unit = (radius / 4) ** 2;
 
   const rng = makeRng((options.seed ^ 0x5f3759df) >>> 0);
-  const spawns = pickSpawns(grid, Math.min(1 + Math.max(1, options.opponents), PLAYER_COLORS.length), rng, playable, options.startTile);
+  const toBase = (t: number) => Math.floor(Math.floor(t / width) / factor) * base.width + Math.floor((t % width) / factor);
+  const toWorld = (t: number) => Math.floor((Math.floor(t / base.width) + 0.5) * factor) * width + Math.floor(((t % base.width) + 0.5) * factor);
+  const wanted = options.startTile === undefined ? undefined : toBase(options.startTile);
+  const spawns = pickSpawns(base, Math.min(1 + Math.max(1, options.opponents), PLAYER_COLORS.length), rng, playable, wanted)
+    .map((t) => (t === wanted ? options.startTile! : toWorld(t)));
   if (spawns.length < 2) throw new Error("Generated map does not contain enough connected land for a match.");
 
   // The selected player start is fixed; AI positions are picked deterministically
@@ -77,7 +88,7 @@ export function createWorld(options: MatchOptions): World {
     const isAI = i !== 0;
     const name = isAI ? AI_NAMES[(i - 1) % AI_NAMES.length] : options.playerName;
     players.push(createPlayer(i, name, PLAYER_COLORS[i], isAI, DEFAULT_CONFIG));
-    claimStarterTerritory(grid, players[i], spawns[i]);
+    claimStarterTerritory(grid, players[i], spawns[i], radius);
   }
 
   const aiStates = new Map<number, AIState>();
@@ -87,6 +98,7 @@ export function createWorld(options: MatchOptions): World {
 
   const world: World = {
     grid,
+    base,
     players,
     aiStates,
     attacks: [],
@@ -95,7 +107,7 @@ export function createWorld(options: MatchOptions): World {
     tick: 0,
     phase: "running",
     winnerId: null,
-    landTiles: countLand(grid),
+    landTiles: Math.round(countLand(base) * factor * factor),
   };
 
   recountTiles(grid, players);
@@ -104,7 +116,7 @@ export function createWorld(options: MatchOptions): World {
 
 function countLand(grid: Grid): number {
   let count = 0;
-  for (const tile of grid.terrain) if (tile !== Terrain.Ocean) count++;
+  for (let i = 0; i < grid.terrain.length; i++) if (grid.terrain.get(i) !== Terrain.Ocean) count++;
   return count;
 }
 
@@ -122,7 +134,7 @@ function pickSpawns(
   for (let i = 0; i < playable.length; i++) {
     if (!playable[i]) continue;
     anyLand.push(i);
-    if (grid.terrain[i] === Terrain.Mountain) continue;
+    if (grid.terrain.get(i) === Terrain.Mountain) continue;
     const nearbyLand = countLandInRadius(grid, i, 4);
     if (nearbyLand >= 38) strongSites.push(i);
     if (nearbyLand >= 30) usableSites.push(i);
@@ -132,7 +144,7 @@ function pickSpawns(
 
   let humanStart = requestedStart;
   if (humanStart === undefined || humanStart < 0 || humanStart >= playable.length || !playable[humanStart]
-      || grid.terrain[humanStart] === Terrain.Mountain || countLandInRadius(grid, humanStart, 4) < 30) {
+      || grid.terrain.get(humanStart) === Terrain.Mountain || countLandInRadius(grid, humanStart, 4) < 30) {
     humanStart = candidates[Math.floor(candidates.length / 2)];
   }
 
@@ -177,10 +189,9 @@ function pickSpawns(
 }
 
 /** Give a player a small circular starter territory around a spawn tile. */
-function claimStarterTerritory(grid: Grid, player: Player, spawn: number): void {
+function claimStarterTerritory(grid: Grid, player: Player, spawn: number, radius: number): void {
   const cx = spawn % grid.width;
   const cy = (spawn / grid.width) | 0;
-  const radius = 4;
   for (let dy = -radius; dy <= radius; dy++) {
     for (let dx = -radius; dx <= radius; dx++) {
       if (dx * dx + dy * dy > radius * radius) continue;
@@ -188,9 +199,9 @@ function claimStarterTerritory(grid: Grid, player: Player, spawn: number): void 
       const y = cy + dy;
       if (!inBounds(grid, x, y)) continue;
       const i = idx(grid, x, y);
-      if (grid.terrain[i] === Terrain.Ocean || grid.owner[i] !== -1) continue;
-      grid.owner[i] = player.id;
-      grid.density[i] = 256;
+      if (grid.terrain.get(i) === Terrain.Ocean || grid.owner.get(i) !== -1) continue;
+      grid.owner.set(i, player.id);
+      grid.density.set(i, 256);
     }
   }
 }
@@ -200,8 +211,7 @@ const ORTHOGONAL = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
 /** Find an exact border tile that represents a reachable target nation. */
 export function findReachableTargetTile(world: World, targetId: number): number | null {
   const { grid } = world;
-  for (let i = 0; i < grid.owner.length; i++) {
-    if (grid.owner[i] !== 0) continue;
+  for (const i of grid.owner.borders[0] ?? []) {
     const x = i % grid.width;
     const y = (i / grid.width) | 0;
     for (const [dx, dy] of ORTHOGONAL) {
@@ -209,7 +219,7 @@ export function findReachableTargetTile(world: World, targetId: number): number 
       const ny = y + dy;
       if (!inBounds(grid, nx, ny)) continue;
       const tile = idx(grid, nx, ny);
-      if (grid.owner[tile] === targetId && grid.terrain[tile] !== Terrain.Ocean) return tile;
+      if (grid.owner.get(tile) === targetId && grid.terrain.get(tile) !== Terrain.Ocean) return tile;
     }
   }
   return null;
@@ -219,19 +229,18 @@ export function findReachableTargetTile(world: World, targetId: number): number 
 export function canSelectAttackTarget(world: World, targetTile: number): boolean {
   const { grid } = world;
   if (!Number.isInteger(targetTile) || targetTile < 0 || targetTile >= grid.owner.length) return false;
-  const targetId = grid.owner[targetTile];
-  if (targetId === 0 || grid.terrain[targetTile] === Terrain.Ocean) return false;
+  const targetId = grid.owner.get(targetTile);
+  if (targetId === 0 || grid.terrain.get(targetTile) === Terrain.Ocean) return false;
   if (targetId === -1) return true; // Any land tile can direct the broad frontier push.
   // Clicking any tile in an enemy nation selects that nation, but the nation
   // must share a land border with the player. Water never creates adjacency.
-  for (let i = 0; i < grid.owner.length; i++) {
-    if (grid.owner[i] !== 0) continue;
+  for (const i of grid.owner.borders[0] ?? []) {
     const px = i % grid.width;
     const py = (i / grid.width) | 0;
     if (ORTHOGONAL.some(([dx, dy]) => {
       const nx = px + dx;
       const ny = py + dy;
-      return inBounds(grid, nx, ny) && grid.owner[idx(grid, nx, ny)] === targetId;
+      return inBounds(grid, nx, ny) && grid.owner.get(idx(grid, nx, ny)) === targetId;
     })) return true;
   }
   return false;
@@ -249,8 +258,8 @@ export function tickWorld(world: World): void {
   // 1. Economy: troops grow from territory and interest, capped by size.
   for (const p of players) {
     if (!p.alive) continue;
-    const maxTroopsForTiles = Math.max(config.startingTroops * 2, p.tiles * 30);
-    tickEconomy(p, config, maxTroopsForTiles);
+    const maxTroopsForTiles = Math.max(config.startingTroops * 2, (p.tiles / grid.unit) * 30);
+    tickEconomy(p, config, maxTroopsForTiles, grid.unit);
   }
 
   // 2. AI decisions (may launch attacks).
@@ -326,7 +335,7 @@ export function playerAttack(world: World, ratio: number, targetId: number, targ
   if (world.phase !== "running") return false;
   const human = world.players[0];
   if (!human.alive || !canSelectAttackTarget(world, targetTile)) return false;
-  if (world.grid.owner[targetTile] !== targetId) return false;
+  if (world.grid.owner.get(targetTile) !== targetId) return false;
 
   // Keep one human neutral expansion order active. A new click redirects the
   // broad front instead of stacking several independent attacks into tendrils.

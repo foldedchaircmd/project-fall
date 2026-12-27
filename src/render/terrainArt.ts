@@ -59,12 +59,13 @@ export class TerrainArt {
   constructor(grid: Grid, region: MapId, seed: number) {
     this.grid = grid;
     this.seed = seed;
-    const { width, height, terrain } = grid;
+    const { width, height } = grid;
+    const terrain = grid.terrain.toArray();
     this.land = Float32Array.from(terrain, (t) => (t === Terrain.Ocean ? 0 : 1));
     // Distance from land (two-pass), for shallow and deep water.
-    const d = (this.depth = Float32Array.from(this.land, (l) => (l ? 0 : 9)));
-    for (let i = 0; i < d.length; i++) d[i] = Math.min(d[i], (d[i - 1] ?? 9) + 1, (d[i - width] ?? 9) + 1);
-    for (let i = d.length - 1; i >= 0; i--) d[i] = Math.min(d[i], (d[i + 1] ?? 9) + 1, (d[i + width] ?? 9) + 1);
+    const d = (this.depth = Float32Array.from(this.land, (l) => (l ? 0 : 30)));
+    for (let i = 0; i < d.length; i++) d[i] = Math.min(d[i], (d[i - 1] ?? 30) + 1, (d[i - width] ?? 30) + 1);
+    for (let i = d.length - 1; i >= 0; i--) d[i] = Math.min(d[i], (d[i + 1] ?? 30) + 1, (d[i + width] ?? 30) + 1);
     this.biome = Uint8Array.from(terrain, (t) => (t === Terrain.Mountain ? 1 : 0));
     this.lat = new Float32Array(height).fill(45);
     if (region === "procedural") return;
@@ -133,7 +134,8 @@ export class TerrainArt {
         let color: number[];
         if (l <= 0.5) {
           const d = this.sample(this.depth, u - 0.5, v - 0.5) + (noise(ax, ay, 14, s) - 0.5) * 1.5;
-          color = l > 0.36 ? [170, 214, 208] : d < 1.4 ? [66, 141, 170] : d < 3.5 ? [48, 111, 151] : [37, 87, 130];
+          color = l > 0.36 ? [170, 214, 208] : d < 1.4 ? [66, 141, 170] : d < 3.5 ? [48, 111, 151] : d + noise(ax, ay, 90, s + 11) * 9 < 14 ? [39, 92, 135]
+            : noise(ax, ay, 130, s + 12) > 0.56 ? [29, 71, 112] : [33, 80, 123];
           if (hash(ax >> 2, ay, s) > 0.985) color = color.map((n) => n + 16);
         } else {
           const wobble = (noise(ax, ay, 9, s + 1) - 0.5) * 2.5;
@@ -179,7 +181,7 @@ export class TerrainArt {
           if (roll < 0.08) { box(c, "#e0c88e", x - 5, y, 9, 1); box(c, "#a98d55", x - 3, y + 1, 9, 1); }
         } else if (lat > 66) {
           if (roll < 0.04) sprite(c, SPRITES.bush, x, y, "#8a9a7c", "#66775f");
-        } else if (wood > 0.56 && roll < 0.9) {
+        } else if (wood > 0.53 && roll < 0.94) {
           const [a, b] = GREENS[Math.floor(hash(gx, gy, s + 7) * 3)];
           sprite(c, lat > 48 ? SPRITES.pine : lat < 23 && roll < 0.3 ? SPRITES.palm : SPRITES.oak, x, y, a, b);
         } else if (roll > 0.96) sprite(c, SPRITES.bush, x, y, "#5f8f43", "#41692f");

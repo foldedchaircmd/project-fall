@@ -5,9 +5,10 @@ import "./menu.css";
 import { TerrainArt } from "../render/terrainArt";
 /** Match setup and an actual map-based starting-location picker. */
 
+import { PLAYER_COLORS } from "../sim/world";
 import { countLandInRadius, createGrid, Terrain } from "../sim/grid";
 import type { Grid } from "../sim/grid";
-import { REGIONS, SIZES, buildMap, projection } from "../geo/regions";
+import { BASE_MAX, REGIONS, SIZES, buildMap, projection } from "../geo/regions";
 import type { MapId, RegionId, SizeId } from "../geo/regions";
 
 export interface StartOptions {
@@ -22,9 +23,9 @@ export interface StartOptions {
 
 function paintPreview(canvas: HTMLCanvasElement, art: TerrainArt, grid: Grid, playable: Uint8Array | null, chosen: number | null): void {
   const context = canvas.getContext("2d")!;
-  const { width, terrain } = grid;
-  canvas.width = 1280;
-  canvas.height = 720;
+  const { width } = grid;
+  const terrain = grid.terrain.toArray();
+  canvas.width = canvas.height = 1000;
   const k = canvas.width / width;
   art.draw(context, { x: 0, y: 0, scale: k }, canvas.width, canvas.height);
   if (playable) {
@@ -80,36 +81,55 @@ export function showStartScreen(onStart: (opts: StartOptions) => void): void {
   overlay.id = "start-screen";
   overlay.className = "warroom";
   const theatres: [string, string][] = [...Object.entries(REGIONS).map(([id, r]): [string, string] => [id, r.name]), ["procedural", "Fictional ground"]];
-  const sizes: [string, string][] = Object.entries(SIZES).map(([id, [w, h]]) => [id, `${id[0].toUpperCase() + id.slice(1)}, ${w} × ${h}`]);
+  
+  const cards = (target: string, entries: [string, string][]) =>
+    `<div class="cards" data-for="${target}">${entries.map(([value, label]) => `<button type="button" data-value="${value}">${label}</button>`).join("")}</div>`;
+  const sizeCards = Object.entries(SIZES).map(([id, [w]]): [string, string] =>
+    [id, `<b>${id.split("-").map((p) => p[0].toUpperCase() + p.slice(1)).join(" ")}</b><i>${w.toLocaleString("en")}²</i>`]);
   overlay.innerHTML = `
     <header><h1>Project Frontline</h1><p>Operations room</p></header>
     <nav>
-      <label for="in-region">Theatre</label>
-      <select id="in-region" size="${theatres.length}">${optionList(theatres, "europe")}</select>
-      <label for="in-size">Map size</label>
-      <select id="in-size" size="${sizes.length}">${optionList(sizes, "medium")}</select>
+      <label for="in-region">Theatre of war</label>
+      <select id="in-region" class="sr" tabindex="-1">${optionList(theatres, "europe")}</select>
+      ${cards("in-region", theatres)}
     </nav>
     <main>
-      <h2 id="map-title"></h2>
-      <div class="chart">
-        <canvas id="start-map" aria-label="Theatre map"></canvas>
-        <svg id="graticule" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <div class="sheet">
+        <h2 id="map-title"></h2>
+        <div class="chart">
+          <canvas id="start-map" aria-label="Theatre map"></canvas>
+          <svg id="graticule" preserveAspectRatio="none" aria-hidden="true"></svg>
+        </div>
+        <dl id="map-facts"></dl>
       </div>
-      <dl id="map-facts"></dl>
     </main>
     <aside>
       <label>Nation name <input id="in-name" maxlength="16" value="Commander" /></label>
       <label>Opponents <select id="in-opponents">${optionList([["3", "3, skirmish"], ["5", "5, standard"], ["7", "7, crowded"], ["11", "11, chaos"]], "5")}</select></label>
+      <div id="banners" aria-hidden="true"></div>
       <label>World seed <input id="in-seed" type="number" min="1" max="999999999" value="${1 + Math.floor(Math.random() * 999999998)}" /></label>
       <p id="start-status" role="status"></p>
       <button id="btn-location">Choose starting location</button>
       <button id="btn-back" hidden>Cancel selection</button>
-      <button id="btn-confirm" disabled>Deploy nation</button>
-    </aside>`;
+      <button id="btn-confirm" disabled>Deploy</button>
+    </aside>
+    <footer>
+      <label for="in-size">Map size</label>
+      <select id="in-size" class="sr" tabindex="-1">${optionList(Object.keys(SIZES).map((id) => [id, id]), "medium")}</select>
+      ${cards("in-size", sizeCards)}
+    </footer>`;
   document.body.appendChild(overlay);
 
   const el = <T extends Element = HTMLElement>(selector: string) => overlay.querySelector<T & HTMLElement>(selector)!;
   const canvas = el<HTMLCanvasElement>("#start-map");
+  const sync = (): void => {
+    overlay.querySelectorAll<HTMLElement>(".cards").forEach((group) => {
+      const value = el<HTMLSelectElement>(`#${group.dataset.for}`).value;
+      group.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.value === value)));
+    });
+    const count = Number(el<HTMLSelectElement>("#in-opponents").value);
+    el("#banners").innerHTML = PLAYER_COLORS.slice(1, count + 1).map((c) => `<span style="--c:${c}"></span>`).join("");
+  };
   const status = el("#start-status");
   const confirm = el<HTMLButtonElement>("#btn-confirm");
   let map!: Grid;
@@ -133,9 +153,10 @@ export function showStartScreen(onStart: (opts: StartOptions) => void): void {
   const rebuild = (): void => {
     const region = el<HTMLSelectElement>("#in-region").value as MapId;
     const size = el<HTMLSelectElement>("#in-size").value as SizeId;
-    const [width, height] = SIZES[size];
+    const [worldWidth, worldHeight] = SIZES[size];
+    const width = Math.min(BASE_MAX, worldWidth), height = Math.round(worldHeight * (width / worldWidth));
     const seed = Math.max(1, Math.min(999999999, Math.floor(Number(el<HTMLInputElement>("#in-seed").value)) || 1));
-    options = { playerName: "", opponents: 0, seed, region, width, height };
+    options = { playerName: "", opponents: 0, seed, region, width: worldWidth, height: worldHeight };
     map = createGrid(width, height);
     playable = buildMap(map, region, seed);
     art = new TerrainArt(map, region, seed);
@@ -144,17 +165,24 @@ export function showStartScreen(onStart: (opts: StartOptions) => void): void {
     el("#graticule").setAttribute("viewBox", `0 0 ${width} ${height}`);
     el("#graticule").style.fontSize = `${width / 70}px`;
     el("#graticule").innerHTML = graticule(region, width, height);
-    const land = map.terrain.reduce((n, t) => n + (t === Terrain.Ocean ? 0 : 1), 0);
+    const land = map.terrain.toArray().reduce((n, t) => n + (t === Terrain.Ocean ? 0 : 1), 0);
     let coverage = "Generated from the seed";
     if (region !== "procedural") {
       const [w, s, e, n] = REGIONS[region].bounds;
       coverage = `${degrees(s, "N", "S")} to ${degrees(n, "N", "S")}, ${w === -180 ? "all longitudes" : `${degrees(w, "E", "W")} to ${degrees(e, "E", "W")}`}`;
     }
-    el("#map-facts").innerHTML = [["Grid", `${width} × ${height}`], ["Land", `${Math.round((land / map.terrain.length) * 100)}%`], ["Core area", coverage]]
+    el("#map-facts").innerHTML = [["Grid", `${worldWidth} × ${worldHeight}`], ["Land", `${Math.round((land / map.terrain.length) * 100)}%`], ["Core area", coverage]]
       .map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join("");
+    sync();
     setPlacing(false);
   };
 
+  overlay.querySelectorAll<HTMLButtonElement>(".cards button").forEach((button) => button.addEventListener("click", () => {
+    const select = el<HTMLSelectElement>(`#${button.parentElement!.dataset.for}`);
+    select.value = button.dataset.value!;
+    select.dispatchEvent(new Event("input"));
+  }));
+  el("#in-opponents").addEventListener("input", sync);
   for (const selector of ["#in-region", "#in-size", "#in-seed"]) el(selector).addEventListener("input", rebuild);
   el("#btn-location").addEventListener("click", () => setPlacing(true));
   el("#btn-back").addEventListener("click", () => setPlacing(false));
@@ -165,7 +193,7 @@ export function showStartScreen(onStart: (opts: StartOptions) => void): void {
     const x = Math.max(0, Math.min(map.width - 1, Math.floor(((event.clientX - rect.left) / rect.width) * map.width)));
     const y = Math.max(0, Math.min(map.height - 1, Math.floor(((event.clientY - rect.top) / rect.height) * map.height)));
     const tile = y * map.width + x;
-    if (!playable[tile] || map.terrain[tile] === Terrain.Mountain || map.terrain[tile] === Terrain.Ocean) {
+    if (!playable[tile] || map.terrain.get(tile) === Terrain.Mountain || map.terrain.get(tile) === Terrain.Ocean) {
       status.textContent = "You cannot start there. Choose bright lowland or forest.";
       return;
     }
@@ -184,7 +212,9 @@ export function showStartScreen(onStart: (opts: StartOptions) => void): void {
     const playerName = el<HTMLInputElement>("#in-name").value.trim() || "Commander";
     const opponents = Number(el<HTMLSelectElement>("#in-opponents").value);
     overlay.remove();
-    onStart({ ...options, playerName, opponents, startTile: chosen });
+    const f = options.width / map.width;
+    const startTile = Math.floor((Math.floor(chosen / map.width) + 0.5) * f) * options.width + Math.floor(((chosen % map.width) + 0.5) * f);
+    onStart({ ...options, playerName, opponents, startTile });
   });
 
   rebuild();

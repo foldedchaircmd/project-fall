@@ -66,7 +66,7 @@ export function setupInput(
     const tileY = Math.floor(camera.y + screenY / camera.scale);
     if (!inBounds(grid, tileX, tileY)) return;
     const tile = idx(grid, tileX, tileY);
-    actions.onTileClick(tileX, tileY, grid.owner[tile], tile);
+    actions.onTileClick(tileX, tileY, grid.owner.get(tile), tile);
   };
 
   const onPointerCancel = (): void => {
@@ -81,7 +81,7 @@ export function setupInput(
     const worldX = camera.x + mouseX / camera.scale;
     const worldY = camera.y + mouseY / camera.scale;
     const factor = event.deltaY < 0 ? 1.2 : 1 / 1.2;
-    camera.scale = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, camera.scale * factor));
+    camera.scale = Math.max(Math.min(ZOOM_MIN, canvas.width / grid.width, canvas.height / grid.height), Math.min(ZOOM_MAX, camera.scale * factor));
     // Keep the point under the cursor stationary while zooming.
     camera.x = worldX - mouseX / camera.scale;
     camera.y = worldY - mouseY / camera.scale;

@@ -4,11 +4,14 @@ import type { Grid } from "../sim/grid";
 import land from "./land.json";
 
 export const SIZES = {
-  small: [320, 180],
-  medium: [480, 270],
-  big: [640, 360],
-  large: [960, 540],
+  "very-small": [1000, 1000],
+  small: [2000, 2000],
+  medium: [3000, 3000],
+  large: [4000, 4000],
+  "extra-large": [8000, 8000],
 } as const;
+/** Geography is rasterized at up to this width; larger worlds add detail per chunk. */
+export const BASE_MAX = 1000;
 export type SizeId = keyof typeof SIZES;
 
 interface Region {
@@ -91,6 +94,8 @@ export function rasterize(id: RegionId, width: number, height: number): Uint8Arr
       }
     }
   }
+  // A square world grid pads latitude; keep Antarctica outside the theatre.
+  if (id === "world") terrain.fill(Terrain.Ocean, Math.max(0, Math.floor(project(0, REGIONS.world.bounds[1])[1])) * width);
   return terrain;
 }
 
@@ -118,8 +123,8 @@ export function buildMap(grid: Grid, id: MapId, seed: number): Uint8Array {
     generateTerrain(grid, { seed });
     return largestLandmassMask(grid);
   }
-  const { width, height, terrain } = grid;
-  terrain.set(rasterize(id, width, height));
+  const { width, height } = grid;
+  const terrain = rasterize(id, width, height);
 
   // Add deterministic inland biomes to real-world land polygons.
   const mountainField = valueNoise2D((seed ^ 0x4d3c2b1a) >>> 0);
@@ -142,6 +147,7 @@ export function buildMap(grid: Grid, id: MapId, seed: number): Uint8Array {
     }
   }
 
+  grid.terrain.load(terrain);
   const region: Region = REGIONS[id];
   if (!region.anchor) return largestLandmassMask(grid);
   const [x, y] = projection(id, width, height)(region.anchor[0], region.anchor[1]);
@@ -156,4 +162,21 @@ export function buildMap(grid: Grid, id: MapId, seed: number): Uint8Array {
     if (tile % width < width - 1) stack.push(tile + 1);
   }
   return mask;
+}
+
+/** Lazily derive world chunks from the base geography, warping coasts and biome edges deterministically. */
+export function refineTerrain(world: Grid, base: Grid, seed: number): void {
+  const source = base.terrain.toArray();
+  const f = world.width / base.width;
+  const noise = valueNoise2D((seed ^ 0x2545f491) >>> 0);
+  world.terrain.gen = (data, x0, y0) => {
+    for (let ly = 0; ly < 256; ly++) {
+      for (let lx = 0; lx < 256; lx++) {
+        const x = x0 + lx, y = y0 + ly;
+        const bx = Math.floor((x + 0.5) / f + (noise(x / (f * 1.5), y / (f * 1.5)) - 0.5) * 0.9);
+        const by = Math.floor((y + 0.5) / f + (noise(y / (f * 1.5) + 31, x / (f * 1.5) + 17) - 0.5) * 0.9);
+        data[(ly << 8) | lx] = source[Math.max(0, Math.min(base.height - 1, by)) * base.width + Math.max(0, Math.min(base.width - 1, bx))];
+      }
+    }
+  };
 }

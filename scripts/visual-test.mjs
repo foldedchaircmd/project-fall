@@ -8,7 +8,7 @@ mkdirSync("test-output", { recursive: true });
 const server = await createServer({ server: { port: 4176 }, logLevel: "error" });
 await server.listen();
 const browser = await chromium.launch();
-for (const [region, size] of [["europe", "medium"], ["world", "large"], ["british-isles", "small"]]) {
+for (const [region, size] of [["europe", "medium"], ["world", "large"], ["british-isles", "extra-large"]]) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -30,7 +30,7 @@ for (const [region, size] of [["europe", "medium"], ["world", "large"], ["britis
   // Click beside the capital to start a broad expansion.
   const target = await page.evaluate(() => {
     const { world, camera } = window.__frontline;
-    const { owner, terrain, width } = world.grid;
+    const { width } = world.grid; const owner = world.grid.owner.toArray(), terrain = world.grid.terrain.toArray();
     const t = owner.findIndex((o, i) => o === -1 && terrain[i] !== 0 && (owner[i - 1] === 0 || owner[i - width] === 0));
     return { x: ((t % width) + 0.5 - camera.x) * camera.scale, y: (Math.floor(t / width) + 0.5 - camera.y) * camera.scale };
   });
@@ -47,7 +47,7 @@ for (const [region, size] of [["europe", "medium"], ["world", "large"], ["britis
   await shot("overview");
   const home = await page.evaluate(() => {
     const { world, camera } = window.__frontline;
-    const { owner, width } = world.grid;
+    const { width } = world.grid; const owner = world.grid.owner.toArray();
     const t = owner.indexOf(0);
     return { x: ((t % width) - camera.x) * camera.scale, y: (Math.floor(t / width) - camera.y) * camera.scale };
   });

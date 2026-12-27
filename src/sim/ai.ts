@@ -45,8 +45,7 @@ export function tickAI(
 
   // Survey borders: which targets are adjacent, and how much neutral land is reachable?
   const adjacent = new Set<number>(); // -1 included for neutral
-  for (let i = 0; i < grid.owner.length; i++) {
-    if (grid.owner[i] !== ai.id) continue;
+  for (const i of grid.owner.borders[ai.id] ?? []) {
     const x = i % grid.width;
     const y = (i / grid.width) | 0;
     for (const [dx, dy] of NEIGHBORS) {
@@ -54,8 +53,8 @@ export function tickAI(
       const ny = y + dy;
       if (!inBounds(grid, nx, ny)) continue;
       const ni = ny * grid.width + nx;
-      if (grid.terrain[ni] === Terrain.Ocean) continue;
-      adjacent.add(grid.owner[ni]);
+      if (grid.terrain.get(ni) === Terrain.Ocean) continue;
+      adjacent.add(grid.owner.get(ni));
     }
   }
 
@@ -72,12 +71,12 @@ export function tickAI(
   let bestScore = 0;
   let weakest: Player | null = null;
   let weakestStrength = Infinity;
-  const mine = ai.troops + ai.committed + ai.tiles * 2;
+  const mine = ai.troops + ai.committed + (ai.tiles / grid.unit) * 2;
   for (const id of adjacent) {
     if (id < 0) continue;
     const enemy = players[id];
     if (!enemy || !enemy.alive) continue;
-    const strength = enemy.troops + enemy.committed + enemy.tiles * 2;
+    const strength = enemy.troops + enemy.committed + (enemy.tiles / grid.unit) * 2;
     if (strength < weakestStrength) {
       weakestStrength = strength;
       weakest = enemy;
@@ -93,7 +92,7 @@ export function tickAI(
 
   // Escalation: a nation stockpiled to its cap must go to war even against
   // peers, or the map deadlocks in a stalemate.
-  const cap = Math.max(10_000, ai.tiles * 30);
+  const cap = Math.max(10_000, (ai.tiles / grid.unit) * 30);
   if (!bestTarget && weakest && ai.troops + ai.committed >= cap * 0.9) {
     bestTarget = weakest;
   }

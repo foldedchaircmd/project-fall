@@ -55,8 +55,8 @@ export function createPlayer(
 }
 
 /** Troops generated this tick from territory + interest, subject to cap. */
-export function tickEconomy(player: Player, config: WorldConfig, maxTroopsForTiles: number): number {
-  const fromTerritory = (player.tiles / 1000) * config.growthPerThousandTiles;
+export function tickEconomy(player: Player, config: WorldConfig, maxTroopsForTiles: number, unit = 1): number {
+  const fromTerritory = (player.tiles / unit / 1000) * config.growthPerThousandTiles;
   const cap = Math.max(config.startingTroops, Math.min(config.maxTroops, maxTroopsForTiles));
   const stored = player.troops + player.committed;
   const growth = stored * (config.interestPerTick - 1) + fromTerritory;

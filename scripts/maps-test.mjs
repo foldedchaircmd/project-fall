@@ -9,7 +9,7 @@ await server.listen();
 const browser = await chromium.launch();
 let failed = false;
 try {
-  for (const [region, size] of [["world", "medium"], ["europe", "medium"], ["world", "large"], ["british-isles", "big"]]) {
+  for (const [region, size] of [["world", "very-small"], ["europe", "small"], ["asia", "medium"], ["southeast-asia", "large"], ["russia", "medium"], ["middle-east", "small"], ["british-isles", "extra-large"]]) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     const problems = [];
     page.on("console", (message) => { if (message.type() === "error") problems.push(message.text()); });
@@ -23,12 +23,13 @@ try {
     const box = await canvas.boundingBox();
     assert.ok(box, "start map canvas is visible");
     let selected = false;
-    search: for (let fy = 0.3; fy < 0.8; fy += 0.04) {
-      for (let fx = 0.35; fx < 0.8; fx += 0.03) {
+    search: for (let fy = 0.3; fy < 0.75; fy += 0.015) {
+      for (let fx = 0.35; fx < 0.9; fx += 0.02) {
         await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
         if (await page.locator("#btn-confirm").isEnabled()) { selected = true; break search; }
       }
     }
+    if (!selected) await page.screenshot({ path: "/tmp/dbg.png" });
     assert.ok(selected, region + " " + size + " has a selectable start");
     await page.screenshot({ path: "test-output/" + region + "-" + size + "-picker.png" });
     await page.click("#btn-confirm");

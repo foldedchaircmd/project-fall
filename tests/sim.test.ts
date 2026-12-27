@@ -21,7 +21,7 @@ describe("grid generation", () => {
     const b = createGrid(120, 80);
     generateTerrain(a, { seed: 42 });
     generateTerrain(b, { seed: 42 });
-    expect(Array.from(a.terrain)).toEqual(Array.from(b.terrain));
+    expect(Array.from(a.terrain.toArray())).toEqual(Array.from(b.terrain.toArray()));
   });
 
   it("produces land within a sane ratio and ocean borders", () => {
@@ -31,8 +31,8 @@ describe("grid generation", () => {
     expect(ratio).toBeGreaterThan(0.25);
     expect(ratio).toBeLessThan(0.55);
     for (let x = 0; x < 200; x++) {
-      expect(grid.terrain[x]).toBe(Terrain.Ocean);
-      expect(grid.terrain[(120 - 1) * 200 + x]).toBe(Terrain.Ocean);
+      expect(grid.terrain.get(x)).toBe(Terrain.Ocean);
+      expect(grid.terrain.get((120 - 1) * 200 + x)).toBe(Terrain.Ocean);
     }
   });
 });
@@ -78,7 +78,7 @@ describe("expansion", () => {
       createPlayer(1, "B", "#00ff00", false, DEFAULT_CONFIG),
     ];
     for (let y = 0; y < 10; y++) {
-      for (let x = 0; x < 10; x++) grid.owner[y * 20 + x] = 0;
+      for (let x = 0; x < 10; x++) grid.owner.set(y * 20 + x, 0);
     }
     recountTiles(grid, players);
     return { grid, players };
@@ -101,7 +101,7 @@ describe("expansion", () => {
     const spent = tickAttack(grid, players, attack);
     expect(spent).toBeGreaterThan(0);
     expect(attack.troops).toBeLessThan(500);
-    const owned = grid.owner.filter((o) => o === 0).length;
+    const owned = grid.owner.toArray().filter((o) => o === 0).length;
     expect(owned).toBeGreaterThan(100);
   });
 
@@ -117,7 +117,7 @@ describe("expansion", () => {
   it("attacking an enemy bleeds the defender", () => {
     const { grid, players } = flatWorld();
     for (let y = 0; y < 10; y++) {
-      for (let x = 10; x < 20; x++) grid.owner[y * 20 + x] = 1;
+      for (let x = 10; x < 20; x++) grid.owner.set(y * 20 + x, 1);
     }
     recountTiles(grid, players);
     players[0].committed = 10_000;
@@ -144,7 +144,7 @@ describe("AI", () => {
       createPlayer(1, "AI", "#00ff00", true, DEFAULT_CONFIG),
     ];
     for (let y = 8; y < 12; y++) {
-      for (let x = 18; x < 22; x++) grid.owner[y * 40 + x] = 1;
+      for (let x = 18; x < 22; x++) grid.owner.set(y * 40 + x, 1);
     }
     recountTiles(grid, players);
     const state = createAIState(0.5);
@@ -165,8 +165,8 @@ describe("AI", () => {
       createPlayer(1, "AI", "#00ff00", true, DEFAULT_CONFIG),
     ];
     for (let y = 0; y < 20; y++) {
-      for (let x = 0; x < 20; x++) grid.owner[y * 40 + x] = 0;
-      for (let x = 20; x < 40; x++) grid.owner[y * 40 + x] = 1;
+      for (let x = 0; x < 20; x++) grid.owner.set(y * 40 + x, 0);
+      for (let x = 20; x < 40; x++) grid.owner.set(y * 40 + x, 1);
     }
     recountTiles(grid, players);
     players[0].troops = 5_000;
@@ -194,12 +194,12 @@ describe("world lifecycle", () => {
     const map = createGrid(200, 120);
     generateTerrain(map, { seed: 73 });
     const playable = largestLandmassMask(map);
-    const chosen = map.terrain.findIndex((terrain, tile) => playable[tile] === 1
+    const chosen = map.terrain.toArray().findIndex((terrain, tile) => playable[tile] === 1
       && (terrain === Terrain.Land || terrain === Terrain.Forest)
       && countLandInRadius(map, tile, 4) >= 30);
     expect(chosen).toBeGreaterThanOrEqual(0);
     const world = createWorld({ seed: 73, playerName: "Chosen", opponents: 3, width: 200, height: 120, startTile: chosen });
-    expect(world.grid.owner[chosen]).toBe(0);
+    expect(world.grid.owner.get(chosen)).toBe(0);
   });
 
   it("ticks without errors and AIs expand", () => {
@@ -225,11 +225,11 @@ describe("world lifecycle", () => {
 
   it("accepts a distant neutral sector and expands across a broad connected frontier", () => {
     const world = createWorld({ seed: 27, playerName: "Chosen", opponents: 3, width: 200, height: 120 });
-    const origin = world.grid.owner.findIndex((owner) => owner === 0);
+    const origin = world.grid.owner.toArray().findIndex((owner) => owner === 0);
     const ox = origin % world.grid.width;
     const oy = (origin / world.grid.width) | 0;
-    const remoteNeutral = world.grid.owner.findIndex((owner, tile) => {
-      if (owner !== -1 || world.grid.terrain[tile] === Terrain.Ocean) return false;
+    const remoteNeutral = world.grid.owner.toArray().findIndex((owner, tile) => {
+      if (owner !== -1 || world.grid.terrain.get(tile) === Terrain.Ocean) return false;
       const distance = Math.abs((tile % world.grid.width) - ox) + Math.abs(((tile / world.grid.width) | 0) - oy);
       return distance >= 16;
     });
@@ -241,17 +241,17 @@ describe("world lifecycle", () => {
     expect(attack.targetTile).toBe(remoteNeutral);
     expect(attack.route).toBeUndefined();
 
-    const before = world.grid.owner.filter((owner) => owner === 0).length;
+    const before = world.grid.owner.toArray().filter((owner) => owner === 0).length;
     tickAttack(world.grid, world.players, attack);
-    const after = world.grid.owner.filter((owner) => owner === 0).length;
+    const after = world.grid.owner.toArray().filter((owner) => owner === 0).length;
     expect(after - before).toBeGreaterThan(1);
-    expect(world.grid.owner[remoteNeutral]).toBe(-1);
+    expect(world.grid.owner.get(remoteNeutral)).toBe(-1);
   });
 
   it("replaces an existing neutral frontier order instead of creating parallel trails", () => {
     const world = createWorld({ seed: 63, playerName: "Chosen", opponents: 3, width: 200, height: 120 });
-    const neutrals = Array.from(world.grid.owner, (owner, tile) =>
-      owner === -1 && world.grid.terrain[tile] !== Terrain.Ocean ? tile : -1
+    const neutrals = Array.from(world.grid.owner.toArray(), (owner, tile) =>
+      owner === -1 && world.grid.terrain.get(tile) !== Terrain.Ocean ? tile : -1
     ).filter((tile) => tile >= 0);
     const first = neutrals[neutrals.length >> 2];
     const second = neutrals[(neutrals.length * 3) >> 2];

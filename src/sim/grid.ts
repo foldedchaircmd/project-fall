@@ -8,13 +8,109 @@ export const Terrain = {
 } as const;
 export type Terrain = (typeof Terrain)[keyof typeof Terrain];
 
+export const CHUNK = 256;
+type Data = Uint8Array | Int8Array | Uint16Array;
+
+/** Sparse 256x256-chunked tile layer. A chunk exists only once written or lazily generated. */
+export class Layer {
+  readonly chunks: (Data | undefined)[] = [];
+  readonly cols: number;
+  readonly length: number;
+  gen: ((data: Data, x0: number, y0: number) => void) | null = null;
+
+  readonly width: number;
+  readonly height: number;
+  private make: new (n: number) => Data;
+  private empty: number;
+
+  constructor(width: number, height: number, make: new (n: number) => Data, empty = 0) {
+    this.width = width;
+    this.height = height;
+    this.make = make;
+    this.empty = empty;
+    this.cols = Math.ceil(width / CHUNK);
+    this.length = width * height;
+  }
+  private alloc(k: number): Data {
+    const data = (this.chunks[k] = new this.make(CHUNK * CHUNK));
+    if (this.empty) data.fill(this.empty);
+    this.gen?.(data, (k % this.cols) * CHUNK, Math.floor(k / this.cols) * CHUNK);
+    return data;
+  }
+  get(i: number): number {
+    const x = i % this.width, y = (i - x) / this.width;
+    const k = (y >> 8) * this.cols + (x >> 8);
+    const data = this.chunks[k] ?? (this.gen ? this.alloc(k) : undefined);
+    return data ? data[((y & 255) << 8) | (x & 255)] : this.empty;
+  }
+  set(i: number, value: number): void {
+    const x = i % this.width, y = (i - x) / this.width;
+    const k = (y >> 8) * this.cols + (x >> 8);
+    (this.chunks[k] ?? this.alloc(k))[((y & 255) << 8) | (x & 255)] = value;
+  }
+  fill(value: number): void {
+    this.empty = value;
+    this.gen = null;
+    this.chunks.length = 0;
+  }
+  load(source: ArrayLike<number>): void {
+    for (let i = 0; i < this.length; i++) this.set(i, source[i]);
+  }
+  /** Dense copy. Only for base-resolution grids and tests. */
+  toArray(): Int16Array {
+    const out = new Int16Array(this.length);
+    for (let i = 0; i < out.length; i++) out[i] = this.get(i);
+    return out;
+  }
+}
+
+/** Ownership that keeps tile counts, border sets and dirty chunk versions current. */
+export class OwnerLayer extends Layer {
+  counts: number[] = [];
+  borders: Set<number>[] = [];
+  readonly versions: number[] = [];
+
+  override set(i: number, value: number): void {
+    const old = this.get(i);
+    if (old === value) return;
+    super.set(i, value);
+    if (old >= 0) { this.counts[old]--; this.borders[old]?.delete(i); }
+    if (value >= 0) this.counts[value] = (this.counts[value] ?? 0) + 1;
+    const x = i % this.width;
+    for (const n of [i, x > 0 ? i - 1 : -1, x < this.width - 1 ? i + 1 : -1, i - this.width, i + this.width]) {
+      if (n < 0 || n >= this.length) continue;
+      this.refresh(n);
+      const nx = n % this.width;
+      const k = (Math.floor(n / this.width) >> 8) * this.cols + (nx >> 8);
+      this.versions[k] = (this.versions[k] ?? 0) + 1;
+    }
+  }
+  private refresh(i: number): void {
+    const owner = this.get(i);
+    if (owner < 0) return;
+    const x = i % this.width, w = this.width;
+    const edge = (x > 0 && this.get(i - 1) !== owner) || (x < w - 1 && this.get(i + 1) !== owner)
+      || (i >= w && this.get(i - w) !== owner) || (i < this.length - w && this.get(i + w) !== owner);
+    const set = (this.borders[owner] ??= new Set());
+    if (edge) set.add(i); else set.delete(i);
+  }
+  override fill(value: number): void {
+    super.fill(value);
+    this.counts = [];
+    this.borders = [];
+    this.versions.length = 0;
+  }
+}
+
 export interface Grid {
   width: number;
   height: number;
-  terrain: Uint8Array;
-  owner: Int16Array; // player id per tile, -1 = neutral
+  terrain: Layer;
+  owner: OwnerLayer; // player id per tile, -1 = neutral
   /** Local garrison density (0..1023), used by rendering and combat. */
-  density: Uint16Array;
+  density: Layer;
+  /** Tiles per economic tile, so pacing holds on large worlds. */
+  unit: number;
 }
 
 export function createGrid(width: number, height: number): Grid {
@@ -24,9 +120,10 @@ export function createGrid(width: number, height: number): Grid {
   return {
     width,
     height,
-    terrain: new Uint8Array(width * height),
-    owner: new Int16Array(width * height).fill(-1),
-    density: new Uint16Array(width * height),
+    terrain: new Layer(width, height, Uint8Array),
+    owner: new OwnerLayer(width, height, Int8Array, -1),
+    density: new Layer(width, height, Uint16Array),
+    unit: 1,
   };
 }
 
@@ -39,12 +136,12 @@ export function inBounds(grid: Grid, x: number, y: number): boolean {
 }
 
 export function isLand(grid: Grid, x: number, y: number): boolean {
-  return inBounds(grid, x, y) && grid.terrain[idx(grid, x, y)] !== Terrain.Ocean;
+  return inBounds(grid, x, y) && grid.terrain.get(idx(grid, x, y)) !== Terrain.Ocean;
 }
 
 export function landTileCount(grid: Grid): number {
   let count = 0;
-  for (const tile of grid.terrain) if (tile !== Terrain.Ocean) count++;
+  for (let i = 0; i < grid.terrain.length; i++) if (grid.terrain.get(i) !== Terrain.Ocean) count++;
   return count;
 }
 
@@ -59,7 +156,7 @@ export function countLandInRadius(grid: Grid, centerTile: number, radius = 4): n
       if (dx * dx + dy * dy > radius * radius) continue;
       const x = cx + dx;
       const y = cy + dy;
-      if (inBounds(grid, x, y) && grid.terrain[idx(grid, x, y)] !== Terrain.Ocean) count++;
+      if (inBounds(grid, x, y) && grid.terrain.get(idx(grid, x, y)) !== Terrain.Ocean) count++;
     }
   }
   return count;
@@ -72,7 +169,8 @@ export function clearOwnership(grid: Grid): void {
 
 /** Return a mask for the largest 4-connected landmass. Small islands remain visible but are not valid starts. */
 export function largestLandmassMask(grid: Grid): Uint8Array {
-  const { width, height, terrain } = grid;
+  const { width, height } = grid;
+  const terrain = grid.terrain.toArray();
   const visited = new Uint8Array(terrain.length);
   const best = new Uint8Array(terrain.length);
   let bestTiles: number[] = [];
@@ -156,7 +254,8 @@ export interface MapOptions {
  * players start on the dominant landmass until naval travel exists.
  */
 export function generateTerrain(grid: Grid, options: MapOptions): void {
-  const { width, height, terrain } = grid;
+  const { width, height } = grid;
+  const terrain = new Uint8Array(width * height);
   const seed = options.seed >>> 0;
   const landRatio = Math.max(0.28, Math.min(0.52, options.landRatio ?? 0.39));
   const elevationNoise = [0, 1, 2, 3].map((octave) => valueNoise2D((seed + octave * 7919) >>> 0));
@@ -195,7 +294,8 @@ export function generateTerrain(grid: Grid, options: MapOptions): void {
     }
   }
 
-  removeTinyIslands(grid, Math.max(10, Math.floor(width * height * 0.00018)));
+  removeTinyIslands(terrain, width, height, Math.max(10, Math.floor(width * height * 0.00018)));
+  grid.terrain.load(terrain);
 }
 
 function elevationAt(
@@ -223,8 +323,7 @@ function elevationAt(
   return value * (0.62 + 0.38 * edge) - (1 - edge) * 0.28;
 }
 
-function removeTinyIslands(grid: Grid, minSize: number): void {
-  const { width, height, terrain } = grid;
+function removeTinyIslands(terrain: Uint8Array, width: number, height: number, minSize: number): void {
   const visited = new Uint8Array(terrain.length);
   const stack: number[] = [];
   for (let start = 0; start < terrain.length; start++) {

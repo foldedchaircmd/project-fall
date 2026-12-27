@@ -2,6 +2,7 @@
 
 import type { MapId } from "../geo/regions";
 import { TerrainArt } from "./terrainArt";
+import { CHUNK } from "../sim/grid";
 import type { World } from "../sim/world";
 
 export interface Camera {
@@ -20,9 +21,7 @@ export class Renderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly art: TerrainArt;
-  private readonly ownershipCanvas: HTMLCanvasElement;
-  private readonly ownershipCtx: CanvasRenderingContext2D;
-  private ownerImageData: ImageData | null = null;
+  private readonly layers = new Map<number, { canvas: HTMLCanvasElement; version: number; step: number }>();
   private selectedTile: number | null = null;
 
   constructor(world: World, canvas: HTMLCanvasElement, region: MapId = "procedural", seed = 1) {
@@ -32,75 +31,65 @@ export class Renderer {
     if (!ctx) throw new Error("2D canvas unsupported");
     this.ctx = ctx;
 
-    this.ownershipCanvas = document.createElement("canvas");
-    this.ownershipCanvas.width = world.grid.width;
-    this.ownershipCanvas.height = world.grid.height;
-    const ownershipCtx = this.ownershipCanvas.getContext("2d");
-    if (!ownershipCtx) throw new Error("2D canvas unsupported");
-    this.ownershipCtx = ownershipCtx;
-
-    this.art = new TerrainArt(world.grid, region, seed);
+    this.art = new TerrainArt(world.base, region, seed);
   }
 
   setSelectedTile(tile: number | null): void {
     this.selectedTile = tile;
   }
 
-  /** Rebuild the separate ownership image; transparent neutral tiles reveal terrain below. */
-  private buildOwnershipImage(): void {
-    const { grid } = this.world;
-    const width = grid.width;
-    const height = grid.height;
-    if (!this.ownerImageData) this.ownerImageData = this.ownershipCtx.createImageData(width, height);
-    const pixels = this.ownerImageData.data;
-    const colors = new Map<number, [number, number, number]>();
-
-    for (let i = 0; i < grid.owner.length; i++) {
-      const owner = grid.owner[i];
-      const p = i * 4;
-      if (owner < 0) {
-        pixels[p] = 0;
-        pixels[p + 1] = 0;
-        pixels[p + 2] = 0;
-        pixels[p + 3] = 0;
-        continue;
+  /** Draw ownership for visible claimed chunks, repainting at most a few dirty ones per frame. */
+  private drawOwnership(camera: Camera): void {
+    const { grid, players } = this.world;
+    const { owner, width, height } = grid;
+    const step = camera.scale < 0.6 ? 4 : 1, size = CHUNK / step;
+    const colors = players.map((p) => parseColor(p.color));
+    const sx = (u: number) => Math.round((u - camera.x) * camera.scale);
+    const sy = (v: number) => Math.round((v - camera.y) * camera.scale);
+    let budget = 12;
+    for (let cy = Math.max(0, Math.floor(camera.y / CHUNK)); cy * CHUNK < Math.min(height, camera.y + this.canvas.height / camera.scale); cy++) {
+      for (let cx = Math.max(0, Math.floor(camera.x / CHUNK)); cx * CHUNK < Math.min(width, camera.x + this.canvas.width / camera.scale); cx++) {
+        const k = cy * owner.cols + cx;
+        if (!owner.chunks[k]) continue;
+        let layer = this.layers.get(k);
+        if (!layer || layer.step !== step) {
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = size;
+          this.layers.set(k, (layer = { canvas, version: -1, step }));
+        }
+        const version = owner.versions[k] ?? 0;
+        if (layer.version !== version && (layer.version < 0 || budget-- > 0)) {
+          const c = layer.canvas.getContext("2d")!;
+          const image = c.createImageData(size, size);
+          for (let p = 0; p < size * size; p++) {
+            const x = cx * CHUNK + (p % size) * step, y = cy * CHUNK + Math.floor(p / size) * step;
+            if (x >= width || y >= height) continue;
+            const i = y * width + x, id = owner.get(i);
+            if (id < 0) continue;
+            const edge = (x >= step && owner.get(i - step) !== id) || (x < width - step && owner.get(i + step) !== id)
+              || (y >= step && owner.get(i - width * step) !== id) || (y < height - step && owner.get(i + width * step) !== id);
+            const bright = 0.62 + (Math.min(grid.density.get(i), 1023) / 1023) * 0.38;
+            const [r, g, b] = colors[id];
+            image.data.set([r * bright, g * bright, b * bright, edge ? 235 : 92], p * 4);
+          }
+          c.putImageData(image, 0, 0);
+          layer.version = version;
+        }
+        this.ctx.drawImage(layer.canvas, sx(cx * CHUNK), sy(cy * CHUNK), sx((cx + 1) * CHUNK) - sx(cx * CHUNK), sy((cy + 1) * CHUNK) - sy(cy * CHUNK));
       }
-      let color = colors.get(owner);
-      if (!color) {
-        color = parseColor(this.world.players[owner].color);
-        colors.set(owner, color);
-      }
-      const density = Math.min(grid.density[i], 1023) / 1023;
-      const brightness = 0.62 + density * 0.38;
-      pixels[p] = color[0] * brightness;
-      pixels[p + 1] = color[1] * brightness;
-      pixels[p + 2] = color[2] * brightness;
-      pixels[p + 3] = 92;
     }
-
-    // Frontiers: the nation's own colour at near-full strength, no black outline.
-    const { owner } = grid;
-    for (let i = 0; i < owner.length; i++) {
-      if (owner[i] < 0) continue;
-      const x = i % width;
-      if ((x > 0 && owner[i - 1] !== owner[i]) || (x < width - 1 && owner[i + 1] !== owner[i])
-        || (i >= width && owner[i - width] !== owner[i]) || (i < width * (height - 1) && owner[i + width] !== owner[i])) pixels[i * 4 + 3] = 235;
-    }
-    this.ownershipCtx.putImageData(this.ownerImageData, 0, 0);
   }
 
   render(camera: Camera): void {
-    this.buildOwnershipImage();
     const { ctx, canvas, world } = this;
     const x = Math.round(-camera.x * camera.scale);
     const y = Math.round(-camera.y * camera.scale);
-    const width = world.grid.width * camera.scale;
-    const height = world.grid.height * camera.scale;
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = "#102d43";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    this.art.draw(ctx, camera, canvas.width, canvas.height);
-    ctx.drawImage(this.ownershipCanvas, x, y, width, height);
+    const f = world.grid.width / world.base.width;
+    this.art.draw(ctx, { x: camera.x / f, y: camera.y / f, scale: camera.scale * f }, canvas.width, canvas.height);
+    this.drawOwnership(camera);
 
     if (this.selectedTile !== null && this.selectedTile >= 0 && this.selectedTile < world.grid.owner.length) {
       const sx = x + (this.selectedTile % world.grid.width) * camera.scale;

@@ -40,6 +40,13 @@ const NEIGHBOR_OFFSETS = [
  * Returns troops actually spent this tick.
  */
 export function tickAttack(grid: Grid, players: Player[], attack: Attack): number {
+  // Larger worlds advance several rings per tick.
+  let spent = 0;
+  for (let ring = Math.min(4, Math.round(Math.sqrt(grid.unit))); ring > 0 && !attack.finished; ring--) spent += advance(grid, players, attack);
+  return spent;
+}
+
+function advance(grid: Grid, players: Player[], attack: Attack): number {
   const attacker = players[attack.attackerId];
   if (!attacker || !attacker.alive || attack.troops <= 0) {
     attack.finished = true;
@@ -57,9 +64,8 @@ export function tickAttack(grid: Grid, players: Player[], attack: Attack): numbe
   // may expose two or more neutral neighbours; include all of them so the push
   // advances as a contiguous area instead of leaving one-tile tendrils.
   const frontier: number[] = [];
-  const frontierSeen = new Uint8Array(owner.length);
-  for (let i = 0; i < owner.length; i++) {
-    if (owner[i] !== attacker.id) continue;
+  const frontierSeen = new Set<number>();
+  for (const i of owner.borders[attacker.id] ?? []) {
     const x = i % width;
     const y = (i / width) | 0;
     for (const [dx, dy] of NEIGHBOR_OFFSETS) {
@@ -67,8 +73,8 @@ export function tickAttack(grid: Grid, players: Player[], attack: Attack): numbe
       const ny = y + dy;
       if (!inBounds(grid, nx, ny)) continue;
       const ni = ny * width + nx;
-      if (terrain[ni] === Terrain.Ocean || owner[ni] !== attack.targetId || frontierSeen[ni]) continue;
-      frontierSeen[ni] = 1;
+      if (terrain.get(ni) === Terrain.Ocean || owner.get(ni) !== attack.targetId || frontierSeen.has(ni)) continue;
+      frontierSeen.add(ni);
       frontier.push(ni);
     }
   }
@@ -104,22 +110,22 @@ export function tickAttack(grid: Grid, players: Player[], attack: Attack): numbe
 
   for (const tile of frontier) {
     if (claimed >= maxTilesThisTick) break;
-    if (owner[tile] !== attack.targetId) continue; // already taken by a parallel attack
+    if (owner.get(tile) !== attack.targetId) continue; // already taken by a parallel attack
 
     let cost: number;
     if (attack.targetId < 0) {
       // Neutral land: cheaper, mountains cost more.
       cost =
-        terrain[tile] === Terrain.Mountain
+        terrain.get(tile) === Terrain.Mountain
           ? ATTACK_COST_PER_TILE * 2
           : ATTACK_COST_PER_TILE;
     } else {
       // Enemy land: base combat loss scaled by local defender density (0..1023 => 1x..3x).
-      const densityScale = 1 + (target ? Math.min(grid.density[tile], 1023) / 1023 : 0) * 2;
+      const densityScale = 1 + (target ? Math.min(grid.density.get(tile), 1023) / 1023 : 0) * 2;
       cost = BASE_COMBAT_LOSS * densityScale;
       // Defenders lose troops when their territory is contested.
       if (target) {
-        const loss = Math.min(target.troops, DEFENSE_LOSS_PER_TILE);
+        const loss = Math.min(target.troops, DEFENSE_LOSS_PER_TILE / grid.unit);
         target.troops -= loss;
         if (target.troops <= 0 && target.tiles <= 1) {
           // Will be eliminated by world.ts when tiles hit 0.
@@ -127,6 +133,7 @@ export function tickAttack(grid: Grid, players: Player[], attack: Attack): numbe
       }
     }
 
+    cost /= grid.unit;
     if (attack.troops < cost) {
       // End the offensive; world.ts returns unaffordable leftovers to the player.
       attack.finished = true;
@@ -135,8 +142,8 @@ export function tickAttack(grid: Grid, players: Player[], attack: Attack): numbe
 
     attack.troops -= cost;
     spent += cost;
-    owner[tile] = attacker.id;
-    grid.density[tile] = 64; // fresh claims start thinly garrisoned
+    owner.set(tile, attacker.id);
+    grid.density.set(tile, 64); // fresh claims start thinly garrisoned
     claimed++;
   }
 
@@ -165,19 +172,11 @@ export function settleAttack(player: Player, attack: Attack): void {
 
 /** Recount territory tiles per player (cheap enough at 10 tps for our grid sizes). */
 export function recountTiles(grid: Grid, players: Player[]): void {
-  for (const p of players) p.tiles = 0;
-  for (let i = 0; i < grid.owner.length; i++) {
-    const o = grid.owner[i];
-    if (o >= 0 && players[o]) players[o].tiles++;
-  }
+  for (const p of players) p.tiles = grid.owner.counts[p.id] ?? 0;
 }
 
 /** True if the player still owns at least one land tile. */
 export function hasTerritory(grid: Grid, playerId: number): boolean {
-  const owner = grid.owner;
-  for (let i = 0; i < owner.length; i++) {
-    if (owner[i] === playerId) return true;
-  }
-  return false;
+  return (grid.owner.counts[playerId] ?? 0) > 0;
 }
 
