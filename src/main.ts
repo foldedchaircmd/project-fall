@@ -22,6 +22,7 @@ function startMatch(options: StartOptions): void {
     playerName: options.playerName,
     opponents: options.opponents,
     minors: options.minors,
+    goldRush: true,
     startTile: options.startTile,
     region: options.region,
     width: options.width,

@@ -1,3 +1,4 @@
+import { CAPITAL_PRICE, tickGold } from "./gold";
 import { projection } from "../geo/regions";
 /** Match/world simulation: composes grid, players, expansion, AI into a ticking world. */
 
@@ -50,6 +51,8 @@ export interface MatchOptions {
   opponents: number;
   /** Small defensive nations filling the empty land. */
   minors?: number;
+  /** Start with no gold; the first capital has to be earned. */
+  goldRush?: boolean;
   width?: number;
   height?: number;
   /** Player-selected tile on the main landmass. */
@@ -148,8 +151,12 @@ export function createWorld(options: MatchOptions): World {
   };
 
   recountTiles(grid, players);
+  if (options.goldRush) {
+    world.admin.capitalPrice = CAPITAL_PRICE;
+    for (const c of world.admin.countries) c.treasury = 0;
+  }
   // Rival countries start organised around a capital; the player chooses theirs.
-  for (let i = 1; i < players.length; i++) {
+  for (let i = 1; i < players.length && !options.goldRush; i++) {
     const tile = [spawns[i], ...(grid.owner.borders[i] ?? [])].find((t) => grid.owner.get(t) === i && grid.terrain.get(t) !== Terrain.Mountain);
     if (tile !== undefined) foundSettlement(world, i, tile);
   }
@@ -320,7 +327,7 @@ export function tickWorld(world: World): void {
   recountTiles(grid, players);
   checkEliminations(world);
   checkVictory(world);
-  if (world.tick % 10 === 0) tickAdmin(world);
+  if (world.tick % 10 === 0) { tickAdmin(world); tickGold(world); }
   tickTowns(world);
 }
 

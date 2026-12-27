@@ -1,3 +1,4 @@
+import { hireMercenaries, MERC_PRICE, MERC_TROOPS } from "../sim/gold";
 /** Dock buttons, town card, national priority and short notices for the human player. */
 import "./admin.css";
 import { canSplit, cityCost, invest, mergeProvince, mergeTarget, splitProvince } from "../sim/admin";
@@ -50,6 +51,7 @@ export class AdminPanel {
     if (act === "found") { this.placing = !this.placing; this.selected = null; }
     if (act === "priority") this.priority = !this.priority;
     if (act === "focus") { this.world.admin.countries[0].eco.focus = id as Focus; this.priority = false; }
+    if (act === "merc") hireMercenaries(this.world, 0);
     if (act === "close") this.selected = null;
     if (act === "more") this.more = !this.more;
     if (act === "invest") invest(this.world, 0, [Number(id)], 25);
@@ -81,7 +83,7 @@ export class AdminPanel {
     if (this.held) return; // do not replace controls mid-click or mid-drag
 
     const founded = state.capital !== null;
-    this.paint(this.actions(), `<button data-act="found" class="main">${this.placing ? "Cancel" : founded ? `Found town (${cityCost(w, 0)} gold)` : "Found capital"}</button>`
+    this.paint(this.actions(), `<button data-act="merc" ${this.world.admin.countries[0].treasury < MERC_PRICE ? "disabled" : ""}>Mercenaries: ${MERC_TROOPS} troops (${MERC_PRICE} gold)</button><button data-act="found" class="main">${this.placing ? "Cancel" : founded ? `Found town (${cityCost(w, 0)} gold)` : `Found capital (${Math.floor(this.world.admin.countries[0].treasury)}/${cityCost(this.world, 0)} gold)`}</button>`
       + `<button data-act="priority" aria-expanded="${this.priority}">Priority</button>`
       + (this.priority ? `<div class="popover">${PRIORITY.map(([id, label]) => `<button data-act="focus" data-id="${id}" aria-pressed="${eco.focus === id}">${label}</button>`).join("")}</div>` : ""));
 
