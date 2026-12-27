@@ -14,7 +14,7 @@ export interface AIState {
 }
 
 export function createAIState(aggression: number): AIState {
-  return { cooldown: 20 + Math.floor(aggression * 40), aggression };
+  return { cooldown: 3 + Math.floor(aggression * 12), aggression };
 }
 
 const NEIGHBORS = [
@@ -38,10 +38,12 @@ export function tickAI(
   state: AIState,
   rng: () => number,
 ): Attack | null {
-  if (!ai.alive || ai.minor || ai.tiles === 0) return null;
+  if (!ai.alive || ai.tiles === 0) return null;
   state.cooldown--;
   if (state.cooldown > 0) return null;
-  state.cooldown = 25 + Math.floor(rng() * 45);
+  state.cooldown = ai.minor ? 40 + Math.floor(rng() * 40) : 10 + Math.floor(rng() * 15);
+  // Rest while low on soldiers.
+  if (ai.troops < (ai.minor ? 350 : 1000)) return null;
 
   // Survey borders: which targets are adjacent, and how much neutral land is reachable?
   const adjacent = new Set<number>(); // -1 included for neutral
@@ -62,7 +64,7 @@ export function tickAI(
 
   // Prefer expanding into neutral land early; attack when boxed in or clearly stronger.
   if (neutralReachable && rng() > 0.15 * state.aggression) {
-    const attack = launchAttack(ai, 0.3 + state.aggression * 0.2, -1);
+    const attack = launchAttack(ai, ai.minor ? 0.25 : 0.4 + state.aggression * 0.3, -1);
     if (attack) return attack;
   }
 
@@ -82,7 +84,7 @@ export function tickAI(
       weakest = enemy;
     }
     // Only attack if we outgun them by a factor; weaker enemies score higher.
-    if (mine < strength * 1.2) continue;
+    if (mine < strength * (ai.minor ? 2 : 1.2)) continue;
     const score = 1 / (strength + 1);
     if (score > bestScore) {
       bestScore = score;
