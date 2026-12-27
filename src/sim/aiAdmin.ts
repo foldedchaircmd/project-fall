@@ -1,4 +1,4 @@
-import { crowded } from "./towns";
+import { crowded as tooClose } from "./towns";
 /** Rival administration. Uses the same actions, prices and treasury rules as the player. */
 import { cityCost, foundSettlement, invest } from "./admin";
 import { Terrain } from "./grid";
@@ -41,7 +41,7 @@ export function tickAdminAI(w: World): void {
     if (deficit && state.treasury < 20 && ai) ai.cooldown = Math.max(ai.cooldown, 100);
     if (state.capital === null) {
       const site = findSite(w, c);
-      if (site !== null && !crowded(w, site)) foundSettlement(w, c, site);
+      if (site !== null && !tooClose(w, site)) foundSettlement(w, c, site);
       continue;
     }
     if (deficit) continue;
@@ -50,7 +50,7 @@ export function tickAdminAI(w: World): void {
     const sprawling = state.unorganised * w.grid.unit > player.tiles * 0.25;
     const site = crowded || sprawling ? findSite(w, c) : null;
     if (site !== null) {
-      if (state.treasury >= cityCost(w, c) + reserve && !crowded(w, site)) foundSettlement(w, c, site);
+      if (state.treasury >= cityCost(w, c) + reserve && !tooClose(w, site)) foundSettlement(w, c, site);
       continue; // otherwise save for it
     }
     const target = own.filter((p) => p.development < 10).sort((p, q) => q.population / q.capacity - p.population / p.capacity)[0];
