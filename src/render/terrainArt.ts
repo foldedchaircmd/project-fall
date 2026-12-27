@@ -1,0 +1,217 @@
+/** Deterministic pixel-art scenery drawn over the simulation grid. Visual only. */
+import features from "../geo/features.json";
+import { projection, REGIONS } from "../geo/regions";
+import type { MapId } from "../geo/regions";
+import { Terrain } from "../sim/grid";
+import type { Grid } from "../sim/grid";
+
+const CHUNK = 256;
+type Ctx = CanvasRenderingContext2D;
+const SPRITES = {
+  pine: ["...a...", "..aab..", ".aaabb.", "..aab..", ".aaabb.", "aaaabbb", "...t..."],
+  oak: ["..aaa..", ".aaaab.", "aaaabbb", "aaabbbb", ".abbbb.", "...t...", "...t..."],
+  palm: [".aa.bb.", "aaaabbb", "a..t..b", "...t...", "...t...", "..tt..."],
+  bush: [".aa.", "aabb", ".bb."],
+};
+const GREENS = [["#4f8a45", "#2f6236"], ["#3f7a4a", "#285540"], ["#6a9a45", "#47713a"]];
+
+function hash(x: number, y: number, s: number): number {
+  let v = (Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263) ^ s) | 0;
+  v = Math.imul(v ^ (v >>> 13), 1274126177);
+  return ((v ^ (v >>> 16)) >>> 0) / 4294967296;
+}
+function noise(x: number, y: number, cell: number, s: number): number {
+  const gx = Math.floor(x / cell), gy = Math.floor(y / cell);
+  const ease = (t: number) => t * t * (3 - 2 * t);
+  const tx = ease(x / cell - gx), ty = ease(y / cell - gy);
+  const top = hash(gx, gy, s) * (1 - tx) + hash(gx + 1, gy, s) * tx;
+  const low = hash(gx, gy + 1, s) * (1 - tx) + hash(gx + 1, gy + 1, s) * tx;
+  return top * (1 - ty) + low * ty;
+}
+const box = (c: Ctx, color: string, x: number, y: number, w: number, h: number) => {
+  c.fillStyle = color;
+  c.fillRect(x, y, w, h);
+};
+function sprite(c: Ctx, rows: string[], x: number, y: number, a: string, b: string): void {
+  box(c, "rgba(30,45,25,.3)", x - 1, y - 1, 6, 2);
+  rows.forEach((row, j) => [...row].forEach((k, i) => {
+    if (k !== ".") box(c, k === "a" ? a : k === "b" ? b : "#5b422b", x - 3 + i, y - rows.length + j, 1, 1);
+  }));
+}
+function peak(c: Ctx, x: number, y: number, h: number, snow: boolean): void {
+  for (let j = 0; j < h; j++) {
+    const half = Math.ceil((j + 1) * 0.8);
+    box(c, snow && j < h * 0.3 ? "#f1efe4" : "#b9a88a", x - half, y - h + j, half, 1);
+    box(c, snow && j < h * 0.3 ? "#c9d0d2" : "#79684f", x, y - h + j, half, 1);
+  }
+}
+export class TerrainArt {
+  private readonly cache = new Map<string, HTMLCanvasElement>();
+  private readonly land: Float32Array;
+  private readonly depth: Float32Array;
+  private readonly biome: Uint8Array;
+  private readonly lat: Float32Array;
+  private readonly rivers: [number, number][][] = [];
+
+  private readonly grid: Grid;
+  private readonly seed: number;
+
+  constructor(grid: Grid, region: MapId, seed: number) {
+    this.grid = grid;
+    this.seed = seed;
+    const { width, height, terrain } = grid;
+    this.land = Float32Array.from(terrain, (t) => (t === Terrain.Ocean ? 0 : 1));
+    // Distance from land (two-pass), for shallow and deep water.
+    const d = (this.depth = Float32Array.from(this.land, (l) => (l ? 0 : 9)));
+    for (let i = 0; i < d.length; i++) d[i] = Math.min(d[i], (d[i - 1] ?? 9) + 1, (d[i - width] ?? 9) + 1);
+    for (let i = d.length - 1; i >= 0; i--) d[i] = Math.min(d[i], (d[i + 1] ?? 9) + 1, (d[i + width] ?? 9) + 1);
+    this.biome = Uint8Array.from(terrain, (t) => (t === Terrain.Mountain ? 1 : 0));
+    this.lat = new Float32Array(height).fill(45);
+    if (region === "procedural") return;
+
+    const project = projection(region, width, height);
+    const [west, , east] = REGIONS[region].bounds;
+    for (let row = 0; row < height; row++) {
+      let lo = -89, hi = 89;
+      for (let n = 0; n < 20; n++) {
+        const mid = (lo + hi) / 2;
+        if (project((west + east) / 2, mid)[1] > row) lo = mid; else hi = mid;
+      }
+      this.lat[row] = lo;
+    }
+    const mask = document.createElement("canvas");
+    mask.width = width;
+    mask.height = height;
+    const m = mask.getContext("2d", { willReadFrequently: true })!;
+    for (const shift of [-360, 0, 360]) {
+      const to = ([lon, lat]: number[]) => project(lon + shift, lat);
+      for (const [rings, color] of [[features.deserts, "#0f0"], [features.mountains, "#f00"]] as const) {
+        for (const ring of rings) {
+          m.beginPath();
+          for (const p of ring) m.lineTo(...to(p));
+          m.fillStyle = color;
+          m.fill();
+        }
+      }
+      for (const line of features.rivers) {
+        const points = line.map(to);
+        if (points.some(([x, y]) => x >= 0 && x < width && y >= 0 && y < height)) this.rivers.push(points);
+      }
+    }
+    const pixels = m.getImageData(0, 0, width, height).data;
+    for (let i = 0; i < this.biome.length; i++) this.biome[i] = pixels[i * 4] > 128 ? 1 : pixels[i * 4 + 1] > 128 ? 2 : 0;
+
+  }
+
+  private sample(field: Float32Array, u: number, v: number): number {
+    const { width, height } = this.grid;
+    const x = Math.max(0, Math.min(width - 1.001, u)), y = Math.max(0, Math.min(height - 1.001, v));
+    const i = (y | 0) * width + (x | 0), tx = x % 1, ty = y % 1;
+    return (field[i] * (1 - tx) + field[i + 1] * tx) * (1 - ty) + (field[i + width] * (1 - tx) + field[i + width + 1] * tx) * ty;
+  }
+
+  private kind(u: number, v: number): number {
+    const { width, height } = this.grid;
+    const x = Math.max(0, Math.min(width - 1, u | 0)), y = Math.max(0, Math.min(height - 1, v | 0));
+    return this.biome[y * width + x];
+  }
+
+  private chunk(p: number, cx: number, cy: number): HTMLCanvasElement {
+    const key = `${p}:${cx}:${cy}`;
+    let canvas = this.cache.get(key);
+    if (canvas) return canvas;
+    canvas = document.createElement("canvas");
+    canvas.width = canvas.height = CHUNK;
+    const c = canvas.getContext("2d")!;
+    const image = c.createImageData(CHUNK, CHUNK);
+    const ox = cx * CHUNK, oy = cy * CHUNK, s = this.seed;
+    const latAt = (v: number) => Math.abs(this.lat[Math.max(0, Math.min(this.grid.height - 1, v | 0))]);
+    for (let y = 0; y < CHUNK; y++) {
+      for (let x = 0; x < CHUNK; x++) {
+        const ax = ox + x, ay = oy + y, u = ax / p, v = ay / p;
+        const l = this.sample(this.land, u - 0.5, v - 0.5) + (noise(ax, ay, 5, s) - 0.5) * 0.3;
+        let color: number[];
+        if (l <= 0.5) {
+          const d = this.sample(this.depth, u - 0.5, v - 0.5) + (noise(ax, ay, 14, s) - 0.5) * 1.5;
+          color = l > 0.36 ? [170, 214, 208] : d < 1.4 ? [66, 141, 170] : d < 3.5 ? [48, 111, 151] : [37, 87, 130];
+          if (hash(ax >> 2, ay, s) > 0.985) color = color.map((n) => n + 16);
+        } else {
+          const wobble = (noise(ax, ay, 9, s + 1) - 0.5) * 2.5;
+          const kind = this.kind(u + wobble, v + wobble), lat = latAt(v) + (noise(ax, ay, 40, s + 8) - 0.5) * 9;
+          const shade = noise(ax, ay, 22, s + 2) + (noise(ax, ay, 7, s + 3) - 0.5) * 0.5;
+          const tones = l < 0.66 ? [[213, 194, 138], [213, 194, 138]] : lat > 68 ? [[221, 226, 220], [205, 214, 211]]
+            : kind === 2 ? [[210, 183, 121], [199, 169, 108]] : kind === 1 ? [[143, 145, 92], [128, 130, 84]]
+            : lat > 59 ? [[137, 151, 109], [121, 138, 100]] : [[128, 166, 83], [112, 151, 76]];
+          color = tones[shade > 0.5 ? 0 : 1];
+          if (hash(ax, ay, s + 4) > 0.975) color = color.map((n) => n - 14);
+        }
+        image.data.set([...color, 255], (y * CHUNK + x) * 4);
+      }
+    }
+    c.putImageData(image, 0, 0);
+
+    const at = (u: number, v: number): [number, number] => [Math.round(u * p - ox), Math.round(v * p - oy)];
+    const stroke = (points: [number, number][], color: string, width: number, dash: number[] = []) => {
+      c.strokeStyle = color;
+      c.lineWidth = width;
+      c.setLineDash(dash);
+      c.lineJoin = "round";
+      c.beginPath();
+      for (const [u, v] of points) c.lineTo(...at(u, v));
+      c.stroke();
+    };
+    for (const river of this.rivers) stroke(river, "#3f86ad", p > 4 ? 4 : 2);
+    c.setLineDash([]);
+
+    const dry = (ax: number, ay: number, r: number) => [-r, r].every((o) => this.sample(this.land, (ax + o) / p - 0.5, ay / p - 0.5) > 0.85);
+    const step = 8;
+    for (let gy = Math.floor(oy / step) - 2; gy <= (oy + CHUNK) / step + 2; gy++) {
+      for (let gx = Math.floor(ox / step) - 2; gx <= (ox + CHUNK) / step + 2; gx++) {
+        const ax = gx * step + Math.floor(hash(gx, gy, s) * 6), ay = gy * step + Math.floor(hash(gy, gx, s) * 6);
+        if (!dry(ax, ay, 5)) continue;
+        const x = ax - ox, y = ay - oy, roll = hash(gx, gy, s + 5), lat = latAt(ay / p), kind = this.kind(ax / p, ay / p);
+        const wood = noise(ax, ay, 46, s + 6) + (lat > 50 && lat < 66 ? 0.12 : lat < 15 ? 0.1 : 0);
+        if (kind === 1) {
+          const h = 7 + Math.floor(noise(ax, ay, 34, s + 9) * 9 + roll * 3);
+          peak(c, x, y, h, lat > 40 && h > 13);
+          peak(c, x + 5, y + 3, Math.ceil(h * 0.6), false);
+        } else if (kind === 2) {
+          if (roll < 0.08) { box(c, "#e0c88e", x - 5, y, 9, 1); box(c, "#a98d55", x - 3, y + 1, 9, 1); }
+        } else if (lat > 66) {
+          if (roll < 0.04) sprite(c, SPRITES.bush, x, y, "#8a9a7c", "#66775f");
+        } else if (wood > 0.56 && roll < 0.9) {
+          const [a, b] = GREENS[Math.floor(hash(gx, gy, s + 7) * 3)];
+          sprite(c, lat > 48 ? SPRITES.pine : lat < 23 && roll < 0.3 ? SPRITES.palm : SPRITES.oak, x, y, a, b);
+        } else if (roll > 0.96) sprite(c, SPRITES.bush, x, y, "#5f8f43", "#41692f");
+        else if (roll > 0.945) { box(c, "#f0e3a0", x, y, 1, 1); box(c, "#e9b7a2", x + 3, y + 2, 1, 1); }
+      }
+    }
+
+    if (this.cache.size > 160) this.cache.delete(this.cache.keys().next().value!);
+    this.cache.set(key, canvas);
+    return canvas;
+  }
+
+  /** Draw the visible part of the map, at a detail level matched to the zoom. */
+  draw(c: Ctx, camera: { x: number; y: number; scale: number }, viewW: number, viewH: number): void {
+    const { width, height } = this.grid;
+    const p = 2 ** Math.max(0, Math.min(4, Math.round(Math.log2(camera.scale / 1.7))));
+    const span = CHUNK / p;
+    const sx = (u: number) => Math.floor((u - camera.x) * camera.scale);
+    const sy = (v: number) => Math.floor((v - camera.y) * camera.scale);
+    c.save();
+    c.imageSmoothingEnabled = false;
+    c.beginPath();
+    c.rect(sx(0), sy(0), sx(width) - sx(0), sy(height) - sy(0));
+    c.clip();
+    for (let cy = Math.max(0, Math.floor(camera.y / span)); cy * span < Math.min(height, camera.y + viewH / camera.scale); cy++) {
+      for (let cx = Math.max(0, Math.floor(camera.x / span)); cx * span < Math.min(width, camera.x + viewW / camera.scale); cx++) {
+        const x = sx(cx * span), y = sy(cy * span);
+        c.drawImage(this.chunk(p, cx, cy), x, y, sx((cx + 1) * span) - x, sy((cy + 1) * span) - y);
+      }
+    }
+    c.restore();
+  }
+
+
+}

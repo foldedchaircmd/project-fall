@@ -1,9 +1,14 @@
+import "@fontsource/barlow-condensed/500.css";
+import "@fontsource/barlow-condensed/700.css";
+import "@fontsource/libre-caslon-text/400.css";
+import "./menu.css";
+import { TerrainArt } from "../render/terrainArt";
 /** Match setup and an actual map-based starting-location picker. */
 
 import { countLandInRadius, createGrid, Terrain } from "../sim/grid";
 import type { Grid } from "../sim/grid";
-import { REGIONS, SIZES, buildMap } from "../geo/regions";
-import type { MapId, SizeId } from "../geo/regions";
+import { REGIONS, SIZES, buildMap, projection } from "../geo/regions";
+import type { MapId, RegionId, SizeId } from "../geo/regions";
 
 export interface StartOptions {
   playerName: string;
@@ -15,169 +20,172 @@ export interface StartOptions {
   height: number;
 }
 
-function paintPreview(canvas: HTMLCanvasElement, grid: Grid, playable: Uint8Array, selectedTile: number | null): void {
-  const context = canvas.getContext("2d");
-  if (!context) return;
-  canvas.width = grid.width;
-  canvas.height = grid.height;
-  const image = context.createImageData(grid.width, grid.height);
-  const colors: Record<number, [number, number, number]> = {
-    [Terrain.Ocean]: [31, 67, 89],
-    [Terrain.Land]: [143, 153, 113],
-    [Terrain.Mountain]: [143, 137, 121],
-    [Terrain.Forest]: [77, 111, 73],
-  };
-  for (let i = 0; i < grid.terrain.length; i++) {
-    const type = grid.terrain[i];
-    const color = colors[type] ?? colors[Terrain.Land];
-    const factor = playable[i] || type === Terrain.Ocean ? 1 : 0.48;
-    const noise = ((i * 19 + (i / grid.width | 0) * 7) % 11) - 5;
-    const p = i * 4;
-    image.data[p] = Math.max(0, Math.min(255, color[0] * factor + noise));
-    image.data[p + 1] = Math.max(0, Math.min(255, color[1] * factor + noise));
-    image.data[p + 2] = Math.max(0, Math.min(255, color[2] * factor + noise));
-    image.data[p + 3] = 255;
-  }
-  context.putImageData(image, 0, 0);
-
-  // Coast outlines and the chosen landing point make the selection legible.
-  context.strokeStyle = "rgba(224, 210, 158, .75)";
-  context.lineWidth = 1;
-  for (let y = 0; y < grid.height; y++) {
-    for (let x = 0; x < grid.width; x++) {
-      const i = y * grid.width + x;
-      if (grid.terrain[i] === Terrain.Ocean) continue;
-      const coast = (x > 0 && grid.terrain[i - 1] === Terrain.Ocean)
-        || (x < grid.width - 1 && grid.terrain[i + 1] === Terrain.Ocean)
-        || (y > 0 && grid.terrain[i - grid.width] === Terrain.Ocean)
-        || (y < grid.height - 1 && grid.terrain[i + grid.width] === Terrain.Ocean);
-      if (coast) context.fillStyle = "rgba(218, 199, 144, .26)", context.fillRect(x, y, 1, 1);
+function paintPreview(canvas: HTMLCanvasElement, art: TerrainArt, grid: Grid, playable: Uint8Array | null, chosen: number | null): void {
+  const context = canvas.getContext("2d")!;
+  const { width, terrain } = grid;
+  canvas.width = 1280;
+  canvas.height = 720;
+  const k = canvas.width / width;
+  art.draw(context, { x: 0, y: 0, scale: k }, canvas.width, canvas.height);
+  if (playable) {
+    context.fillStyle = "rgba(16, 22, 26, .55)";
+    for (let i = 0; i < terrain.length; i++) {
+      if (terrain[i] !== Terrain.Ocean && !playable[i]) context.fillRect((i % width) * k, Math.floor(i / width) * k, Math.ceil(k), Math.ceil(k));
     }
   }
-
-  if (selectedTile !== null) {
-    const x = selectedTile % grid.width;
-    const y = (selectedTile / grid.width) | 0;
-    context.strokeStyle = "#fff1a8";
-    context.lineWidth = 2;
-    context.beginPath();
-    context.arc(x + 0.5, y + 0.5, 5.5, 0, Math.PI * 2);
-    context.stroke();
-    context.fillStyle = "#fff1a8";
-    context.fillRect(x - 1, y - 1, 3, 3);
-  }
+  if (chosen === null) return;
+  const x = ((chosen % width) + 0.5) * k;
+  const y = (Math.floor(chosen / width) + 0.5) * k;
+  context.strokeStyle = "#e0432b";
+  context.lineWidth = 4;
+  context.beginPath();
+  context.arc(x, y, 14, 0, Math.PI * 2);
+  context.moveTo(x - 26, y);
+  context.lineTo(x + 26, y);
+  context.moveTo(x, y - 26);
+  context.lineTo(x, y + 26);
+  context.stroke();
 }
+
+const degrees = (value: number, positive: string, negative: string): string => {
+  const v = ((((value + 180) % 360) + 360) % 360) - 180;
+  return `${Math.abs(v)}°${v === 0 || Math.abs(v) === 180 ? "" : v > 0 ? positive : negative}`;
+};
+
+/** Latitude and longitude lines from the same projection that rasterizes the map. */
+function graticule(id: MapId, width: number, height: number): string {
+  if (id === "procedural") return "";
+  const [west, , east] = REGIONS[id].bounds;
+  const step = [5, 10, 20, 30, 60].find((s) => (east - west) / s <= 7) ?? 60;
+  const project = projection(id as RegionId, width, height);
+  let out = "";
+  for (let lon = -360; lon <= 360; lon += step) {
+    const x = project(lon, 0)[0];
+    if (x < width * 0.04 || x > width * 0.96) continue;
+    out += `<path d="M${x} 0V${height}"/><text x="${x + width / 200}" y="${height - width / 120}">${degrees(lon, "E", "W")}</text>`;
+  }
+  for (let lat = -60; lat <= 80; lat += step) {
+    const y = project(0, lat)[1];
+    if (y < height * 0.06 || y > height * 0.9) continue;
+    out += `<path d="M0 ${y}H${width}"/><text x="${width / 160}" y="${y - width / 240}">${degrees(lat, "N", "S")}</text>`;
+  }
+  return out;
+}
+
+const optionList = (entries: [string, string][], selected: string) =>
+  entries.map(([value, label]) => `<option value="${value}"${value === selected ? " selected" : ""}>${label}</option>`).join("");
 
 export function showStartScreen(onStart: (opts: StartOptions) => void): void {
   const overlay = document.createElement("div");
   overlay.id = "start-screen";
+  overlay.className = "warroom";
+  const theatres: [string, string][] = [...Object.entries(REGIONS).map(([id, r]): [string, string] => [id, r.name]), ["procedural", "Fictional ground"]];
+  const sizes: [string, string][] = Object.entries(SIZES).map(([id, [w, h]]) => [id, `${id[0].toUpperCase() + id.slice(1)}, ${w} × ${h}`]);
   overlay.innerHTML = `
-    <div class="start-card setup-card">
-      <section id="settings-stage">
-        <div class="eyebrow">REAL-TIME TERRITORIAL STRATEGY</div>
-        <h1>PROJECT FRONTLINE</h1>
-        <p class="subtitle">Choose your nation. Claim your place in the world.</p>
-        <label>Nation name
-          <input id="in-name" type="text" maxlength="16" value="Commander" />
-        </label>
-        <label>Theatre
-          <select id="in-region">
-            ${Object.entries(REGIONS).map(([id, r]) => `<option value="${id}"${id === "europe" ? " selected" : ""}>${r.name}</option>`).join("")}
-            <option value="procedural">Procedural (fictional)</option>
-          </select>
-        </label>
-        <label>Map size
-          <select id="in-size">
-            ${Object.entries(SIZES).map(([id, [w, h]]) => `<option value="${id}"${id === "medium" ? " selected" : ""}>${id[0].toUpperCase() + id.slice(1)} · ${w}×${h}</option>`).join("")}
-          </select>
-        </label>
-        <label>Opponents
-          <select id="in-opponents">
-            <option value="3">3 · Skirmish</option>
-            <option value="5" selected>5 · Standard</option>
-            <option value="7">7 · Crowded</option>
-            <option value="11">11 · Chaos</option>
-          </select>
-        </label>
-        <label>World seed
-          <input id="in-seed" type="number" min="0" max="999999999" value="${Math.floor(Math.random() * 999999999)}" />
-        </label>
-        <button id="btn-location">Choose starting location</button>
-        <p class="start-help">Next, click a valid mainland location. Your rivals will be placed around you.</p>
-      </section>
-      <section id="location-stage" class="location-stage" hidden>
-        <div class="eyebrow">DEPLOYMENT</div>
-        <h2>Choose your starting territory</h2>
-        <p class="subtitle">Select a land position on the main continent. Water and distant islands are unavailable until naval travel exists.</p>
-        <canvas id="start-map" class="start-map" aria-label="Choose a starting location on the map"></canvas>
-        <div class="map-legend"><span><i class="legend-land"></i> Available land</span><span><i class="legend-water"></i> Ocean</span><span><i class="legend-selected"></i> Your starting point</span></div>
-        <p id="start-status" class="start-status">Click any bright land tile to choose your starting location.</p>
-        <div class="location-actions">
-          <button id="btn-back" class="button-secondary">Back</button>
-          <button id="btn-confirm" disabled>Deploy nation</button>
-        </div>
-      </section>
-    </div>
-  `;
+    <header><h1>Project Frontline</h1><p>Operations room</p></header>
+    <nav>
+      <label for="in-region">Theatre</label>
+      <select id="in-region" size="${theatres.length}">${optionList(theatres, "europe")}</select>
+      <label for="in-size">Map size</label>
+      <select id="in-size" size="${sizes.length}">${optionList(sizes, "medium")}</select>
+    </nav>
+    <main>
+      <h2 id="map-title"></h2>
+      <div class="chart">
+        <canvas id="start-map" aria-label="Theatre map"></canvas>
+        <svg id="graticule" preserveAspectRatio="none" aria-hidden="true"></svg>
+      </div>
+      <dl id="map-facts"></dl>
+    </main>
+    <aside>
+      <label>Nation name <input id="in-name" maxlength="16" value="Commander" /></label>
+      <label>Opponents <select id="in-opponents">${optionList([["3", "3, skirmish"], ["5", "5, standard"], ["7", "7, crowded"], ["11", "11, chaos"]], "5")}</select></label>
+      <label>World seed <input id="in-seed" type="number" min="1" max="999999999" value="${1 + Math.floor(Math.random() * 999999998)}" /></label>
+      <p id="start-status" role="status"></p>
+      <button id="btn-location">Choose starting location</button>
+      <button id="btn-back" hidden>Cancel selection</button>
+      <button id="btn-confirm" disabled>Deploy nation</button>
+    </aside>`;
   document.body.appendChild(overlay);
 
-  const settingsStage = overlay.querySelector<HTMLElement>("#settings-stage")!;
-  const locationStage = overlay.querySelector<HTMLElement>("#location-stage")!;
-  const mapCanvas = overlay.querySelector<HTMLCanvasElement>("#start-map")!;
-  const status = overlay.querySelector<HTMLElement>("#start-status")!;
-  const confirmButton = overlay.querySelector<HTMLButtonElement>("#btn-confirm")!;
-  let map: Grid | null = null;
-  let playable: Uint8Array | null = null;
-  let chosenTile: number | null = null;
-  let options: Omit<StartOptions, "startTile"> | null = null;
+  const el = <T extends Element = HTMLElement>(selector: string) => overlay.querySelector<T & HTMLElement>(selector)!;
+  const canvas = el<HTMLCanvasElement>("#start-map");
+  const status = el("#start-status");
+  const confirm = el<HTMLButtonElement>("#btn-confirm");
+  let map!: Grid;
+  let playable!: Uint8Array;
+  let art!: TerrainArt;
+  let chosen: number | null = null;
+  let placing = false;
+  let options!: Omit<StartOptions, "startTile">;
 
-  const openLocationPicker = (): void => {
-    const playerName = (overlay.querySelector<HTMLInputElement>("#in-name")!.value.trim() || "Commander");
-    const opponents = Number(overlay.querySelector<HTMLSelectElement>("#in-opponents")!.value);
-    const seedInput = Number(overlay.querySelector<HTMLInputElement>("#in-seed")!.value);
-    const seed = Number.isFinite(seedInput) ? Math.max(1, Math.min(999999999, Math.floor(seedInput))) : 1;
-    const region = overlay.querySelector<HTMLSelectElement>("#in-region")!.value as MapId;
-    const [width, height] = SIZES[overlay.querySelector<HTMLSelectElement>("#in-size")!.value as SizeId];
-    options = { playerName, opponents, seed, region, width, height };
-    map = createGrid(width, height);
-    playable = buildMap(map, region, seed);
-    chosenTile = null;
-    confirmButton.disabled = true;
-    status.textContent = "Click any bright land tile on the main continent to choose your starting point.";
-    paintPreview(mapCanvas, map, playable, chosenTile);
-    settingsStage.hidden = true;
-    locationStage.hidden = false;
+  const setPlacing = (next: boolean): void => {
+    placing = next;
+    chosen = null;
+    confirm.disabled = true;
+    el("#btn-location").hidden = next;
+    el("#btn-back").hidden = !next;
+    canvas.classList.toggle("placing", next);
+    status.textContent = next ? "Click bright land on the map to mark your starting site." : "Set the theatre and map size, then choose where to begin.";
+    paintPreview(canvas, art, map, next ? playable : null, null);
   };
 
-  overlay.querySelector<HTMLButtonElement>("#btn-location")!.addEventListener("click", openLocationPicker);
-  overlay.querySelector<HTMLButtonElement>("#btn-back")!.addEventListener("click", () => {
-    locationStage.hidden = true;
-    settingsStage.hidden = false;
-  });
+  const rebuild = (): void => {
+    const region = el<HTMLSelectElement>("#in-region").value as MapId;
+    const size = el<HTMLSelectElement>("#in-size").value as SizeId;
+    const [width, height] = SIZES[size];
+    const seed = Math.max(1, Math.min(999999999, Math.floor(Number(el<HTMLInputElement>("#in-seed").value)) || 1));
+    options = { playerName: "", opponents: 0, seed, region, width, height };
+    map = createGrid(width, height);
+    playable = buildMap(map, region, seed);
+    art = new TerrainArt(map, region, seed);
+    const name = theatres.find(([id]) => id === region)![1];
+    el("#map-title").textContent = name;
+    el("#graticule").setAttribute("viewBox", `0 0 ${width} ${height}`);
+    el("#graticule").style.fontSize = `${width / 70}px`;
+    el("#graticule").innerHTML = graticule(region, width, height);
+    const land = map.terrain.reduce((n, t) => n + (t === Terrain.Ocean ? 0 : 1), 0);
+    let coverage = "Generated from the seed";
+    if (region !== "procedural") {
+      const [w, s, e, n] = REGIONS[region].bounds;
+      coverage = `${degrees(s, "N", "S")} to ${degrees(n, "N", "S")}, ${w === -180 ? "all longitudes" : `${degrees(w, "E", "W")} to ${degrees(e, "E", "W")}`}`;
+    }
+    el("#map-facts").innerHTML = [["Grid", `${width} × ${height}`], ["Land", `${Math.round((land / map.terrain.length) * 100)}%`], ["Core area", coverage]]
+      .map(([term, value]) => `<div><dt>${term}</dt><dd>${value}</dd></div>`).join("");
+    setPlacing(false);
+  };
 
-  mapCanvas.addEventListener("click", (event) => {
-    if (!map || !playable) return;
-    const rect = mapCanvas.getBoundingClientRect();
+  for (const selector of ["#in-region", "#in-size", "#in-seed"]) el(selector).addEventListener("input", rebuild);
+  el("#btn-location").addEventListener("click", () => setPlacing(true));
+  el("#btn-back").addEventListener("click", () => setPlacing(false));
+
+  canvas.addEventListener("click", (event) => {
+    if (!placing) return;
+    const rect = canvas.getBoundingClientRect();
     const x = Math.max(0, Math.min(map.width - 1, Math.floor(((event.clientX - rect.left) / rect.width) * map.width)));
     const y = Math.max(0, Math.min(map.height - 1, Math.floor(((event.clientY - rect.top) / rect.height) * map.height)));
     const tile = y * map.width + x;
     if (!playable[tile] || map.terrain[tile] === Terrain.Mountain || map.terrain[tile] === Terrain.Ocean) {
-      status.textContent = "That location is not a valid starting site. Choose lowland or forest on the main continent.";
+      status.textContent = "You cannot start there. Choose bright lowland or forest.";
       return;
     }
     if (countLandInRadius(map, tile, 4) < 30) {
-      status.textContent = "That site is too close to the coast. Choose a location with more connected land around it.";
+      status.textContent = "Too close to the coast. Choose a site further inland.";
       return;
     }
-    chosenTile = tile;
-    confirmButton.disabled = false;
-    status.textContent = `Starting site selected · ${x + 1}, ${y + 1}. Your capital territory will be established here.`;
-    paintPreview(mapCanvas, map, playable, chosenTile);
+    chosen = tile;
+    confirm.disabled = false;
+    status.textContent = "Starting site marked. Deploy when ready.";
+    paintPreview(canvas, art, map, playable, chosen);
   });
 
-  confirmButton.addEventListener("click", () => {
-    if (!options || chosenTile === null) return;
+  confirm.addEventListener("click", () => {
+    if (chosen === null) return;
+    const playerName = el<HTMLInputElement>("#in-name").value.trim() || "Commander";
+    const opponents = Number(el<HTMLSelectElement>("#in-opponents").value);
     overlay.remove();
-    onStart({ ...options, startTile: chosenTile });
+    onStart({ ...options, playerName, opponents, startTile: chosen });
   });
+
+  rebuild();
 }
