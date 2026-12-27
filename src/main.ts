@@ -33,10 +33,14 @@ function startMatch(options: StartOptions): void {
   const camera: Camera = { x: 0, y: 0, scale: 3 };
   const renderer = new Renderer(world, canvas, options.region, options.seed);
 
+  let sized: { w: number; h: number } | null = null;
   function resize(): void {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
-    camera.scale = Math.min(6, window.innerWidth / Math.min(world.grid.width, 320 * Math.sqrt(world.grid.unit)));
+    // Keep the same spot centred when the window or phone orientation changes.
+    camera.scale = sized ? camera.scale : Math.min(6, window.innerWidth / Math.min(world.grid.width, 320 * Math.sqrt(world.grid.unit)));
+    if (sized) { camera.x += (sized.w - canvas.width) / camera.scale / 2; camera.y += (sized.h - canvas.height) / camera.scale / 2; }
+    sized = { w: canvas.width, h: canvas.height };
     clampCameraToView(camera, world.grid, canvas.width, canvas.height);
   }
 

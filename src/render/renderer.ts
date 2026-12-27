@@ -30,6 +30,10 @@ export class Renderer {
   private regionLines: Outline[] = [];
   /** Province ids under the pointer and in the open card. */
   hover = -1;
+  private countryLines: Outline[] = [];
+  private viewStamp = "";
+  private viewChanges = -1;
+  private viewAt = 0;
   selected = -1;
   private selectedTile: number | null = null;
 
@@ -52,6 +56,7 @@ export class Renderer {
     const { grid, players } = this.world;
     const { owner, width, height } = grid;
     const step = camera.scale < 0.6 ? 4 : 1, size = CHUNK / step;
+    const close = detailAlpha(camera.scale) > 0, look = close ? step + 100 : step;
     const colors = players.map((p) => parseColor(p.color));
     const sx = (u: number) => Math.round((u - camera.x) * camera.scale);
     const sy = (v: number) => Math.round((v - camera.y) * camera.scale);
@@ -61,10 +66,10 @@ export class Renderer {
         const k = cy * owner.cols + cx;
         if (!owner.chunks[k]) continue;
         let layer = this.layers.get(k);
-        if (!layer || layer.step !== step) {
+        if (!layer || layer.step !== look) {
           const canvas = document.createElement("canvas");
           canvas.width = canvas.height = size;
-          this.layers.set(k, (layer = { canvas, version: -1, step }));
+          this.layers.set(k, (layer = { canvas, version: -1, step: look }));
         }
         const version = owner.versions[k] ?? 0;
         if (layer.version !== version && (layer.version < 0 || budget-- > 0)) {
@@ -79,7 +84,7 @@ export class Renderer {
               || (y >= step && owner.get(i - width * step) !== id) || (y < height - step && owner.get(i + width * step) !== id);
             const bright = 0.62 + (Math.min(grid.density.get(i), 1023) / 1023) * 0.38;
             const [r, g, b] = colors[id];
-            image.data.set([r * bright, g * bright, b * bright, edge ? 170 : 70], p * 4);
+            image.data.set([r * bright, g * bright, b * bright, edge && !close ? 170 : 70], p * 4);
           }
           c.putImageData(image, 0, 0);
           layer.version = version;
@@ -87,6 +92,30 @@ export class Renderer {
         this.ctx.drawImage(layer.canvas, sx(cx * CHUNK), sy(cy * CHUNK), sx((cx + 1) * CHUNK) - sx(cx * CHUNK), sy((cy + 1) * CHUNK) - sy(cy * CHUNK));
       }
     }
+  }
+
+  /** Smooth thin country lines for the tiles in view, refreshed only when the view or the land changes. */
+  private drawCountryLines(camera: Camera): void {
+    const { owner, width, height } = this.world.grid, s = camera.scale;
+    const x0 = Math.max(0, Math.floor(camera.x / 16) * 16 - 16), y0 = Math.max(0, Math.floor(camera.y / 16) * 16 - 16);
+    const cols = Math.min(width - x0, Math.ceil(this.canvas.width / s) + 48), rows = Math.min(height - y0, Math.ceil(this.canvas.height / s) + 48);
+    const stamp = `${x0},${y0},${cols},${rows}`;
+    let changes = 0;
+    for (const v of Object.values(owner.versions)) changes += v ?? 0;
+    const now = performance.now();
+    if (stamp !== this.viewStamp || (changes !== this.viewChanges && now - this.viewAt > 400)) {
+      this.viewStamp = stamp; this.viewChanges = changes; this.viewAt = now;
+      const ids = new Int32Array(cols * rows);
+      for (let i = 0; i < ids.length; i++) ids[i] = owner.get((y0 + Math.floor(i / cols)) * width + x0 + (i % cols)) + 1;
+      this.countryLines = outlines(cols, 1, ids, (id) => id);
+    }
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.setTransform(s, 0, 0, s, (x0 - camera.x) * s, (y0 - camera.y) * s);
+    ctx.lineWidth = 1.5 / s;
+    ctx.globalAlpha = 0.8;
+    for (const { key, path } of this.countryLines) { ctx.strokeStyle = this.world.players[key - 1].color; ctx.stroke(path); }
+    ctx.restore();
   }
 
   /** Areas first, then the living map, then names on top. */
@@ -128,7 +157,9 @@ export class Renderer {
     ctx.textAlign = "center";
     ctx.lineJoin = "round";
     const near = detailAlpha(s) > 0.5;
-    for (const town of admin.settlements) {
+    const taken: [number, number][] = [];
+    const isSeat = (t: { id: number; country: number }) => admin.countries[t.country]?.capital === t.id;
+    for (const town of [...admin.settlements].sort((p, q) => Number(q.country === 0) - Number(p.country === 0) || Number(isSeat(q)) - Number(isSeat(p)))) {
       if (town.country < 0) continue;
       const x = ((town.tile % grid.width) + 0.5 - camera.x) * s, y = (Math.floor(town.tile / grid.width) + 0.5 - camera.y) * s;
       if (x < -100 || y < -100 || x > this.canvas.width + 100 || y > this.canvas.height + 200) continue;
@@ -142,6 +173,8 @@ export class Renderer {
         else { ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
       }
       const top = near ? y - 5.8 * s : y - 20;
+      if (taken.some(([tx, ty]) => Math.abs(tx - x) < 80 && Math.abs(ty - top) < 30)) continue;
+      taken.push([x, top]);
       ctx.strokeStyle = "rgba(20,14,8,0.85)"; ctx.lineWidth = 3; ctx.fillStyle = "#fff4d6";
       const line = (text: string, font: string, at: number) => { ctx.font = font; ctx.strokeText(text, x, at); ctx.fillText(text, x, at); };
       line((isCapital ? "★ " : "") + town.name, "700 15px 'Barlow Condensed', sans-serif", top);
@@ -159,6 +192,7 @@ export class Renderer {
     const f = world.grid.width / world.base.width;
     this.art.draw(ctx, { x: camera.x / f, y: camera.y / f, scale: camera.scale * f }, canvas.width, canvas.height);
     this.drawOwnership(camera);
+    if (detailAlpha(camera.scale) > 0) this.drawCountryLines(camera);
     this.drawAdmin(camera);
 
     if (this.selectedTile !== null && this.selectedTile >= 0 && this.selectedTile < world.grid.owner.length) {

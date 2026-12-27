@@ -92,6 +92,9 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
       ctx.lineTo(X(c.x + Math.max(0, ...on.map((b) => b.x))), Y(c.y + street));
     }
     ctx.moveTo(X(c.x), Y(c.y + top)); ctx.lineTo(X(c.x), Y(c.y + bottom)); ctx.stroke();
+    // Trodden ground clears a space in the woods.
+    ctx.fillStyle = "#a9a866";
+    for (const b of town.buildings) ctx.fillRect(X(c.x + b.x - 0.75), Y(c.y + b.y - 0.5), 1.5 * s, 1.15 * s);
     const all: Built[] = [...town.works, ...town.buildings].sort((p, q) => p.y - q.y);
     for (const b of all) {
       const img = sprite(b.kind), big = b.kind === "hall" ? 3 : b.kind === "market" || b.kind === "workshop" ? 1.5 : 1.15;

@@ -90,7 +90,7 @@ try {
     const own = [];
     for (let t = 0; t < world.grid.owner.length; t++) if (world.grid.owner.get(t) === 0) own.push(t);
     const gap = (t) => Math.hypot((t % w) - (home % w), Math.floor(t / w) - Math.floor(home / w));
-    for (const t of own.sort((p, q) => Math.abs(gap(p) - 22) - Math.abs(gap(q) - 22))) if (foundSettlement(world, 0, t) === null) return gap(t);
+    for (const t of own.sort((p, q) => Math.abs(gap(p) - 24) - Math.abs(gap(q) - 24))) if (foundSettlement(world, 0, t) === null) return gap(t);
     return null;
   });
   if (second !== null) {
@@ -112,6 +112,33 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(500);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${SIZE}-phone.png` });
+
+  const phone = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  phone.on("pageerror", (e) => problems.push(e.message));
+  await phone.goto(URL);
+  await phone.fill("#in-seed", "7");
+  await phone.selectOption("#in-region", "procedural");
+  await phone.selectOption("#in-size", SIZE);
+  await phone.click("#btn-location");
+  const map = await phone.locator("#start-map").boundingBox();
+  for (let n = 0; n < 200 && !(await phone.locator("#btn-confirm").isEnabled()); n++) {
+    await phone.mouse.click(map.x + map.width * (0.3 + (n % 10) * 0.045), map.y + map.height * (0.3 + Math.floor(n / 10) * 0.022));
+  }
+  await phone.click("#btn-confirm");
+  await phone.waitForFunction(() => window.__frontline?.world?.tick > 5);
+  await phone.setViewportSize({ width: 390, height: 844 });
+  await phone.waitForTimeout(500);
+  await phone.getByRole("button", { name: "Found capital" }).click();
+  const at = await phone.evaluate(() => {
+    const { world, camera, canvas } = window.__frontline, w = world.grid.width;
+    for (const t of world.grid.owner.borders[0]) for (const i of [t + 1, t - 1, t + w, t - w, t]) {
+      const x = ((i % w) + 0.5 - camera.x) * camera.scale, y = (Math.floor(i / w) + 0.5 - camera.y) * camera.scale;
+      if (world.grid.owner.get(i) === 0 && world.grid.terrain.get(i) !== 3 && document.elementFromPoint(x, y) === canvas) return { x, y };
+    }
+  });
+  await phone.mouse.click(at.x, at.y);
+  await phone.waitForTimeout(20000);
+  if (SHOTS) await phone.screenshot({ path: `${SHOTS}/${SIZE}-phone-new.png` });
 
   assert.deepEqual(problems, []);
   console.log("PASS");

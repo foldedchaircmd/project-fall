@@ -43,6 +43,18 @@ function layout(w: World, s: Settlement, capital: boolean): Town {
   return { slots: slots.sort(byD), plots: plots.sort(byD), buildings: [], fields: [], works: [], tier: 0, next: w.tick + 5, nextField: w.tick + 20, target: 4 };
 }
 
+/** True if no building or field of any town already covers this spot (offsets from town s). */
+function open(w: World, s: Settlement, dx: number, dy: number): boolean {
+  const c = xy(w, s.tile), x = c.x + dx, y = c.y + dy;
+  return w.admin.settlements.every((o) => {
+    const town = w.admin.towns[o.id];
+    if (!town) return true;
+    const p = xy(w, o.tile);
+    return town.buildings.every((b) => Math.abs(p.x + b.x - x) >= 1 || Math.abs(p.y + b.y - y) >= 1)
+      && town.fields.every((f) => x < p.x + f.x - 0.5 || x > p.x + f.x + 2.5 || y < p.y + f.y - 0.5 || y > p.y + f.y + 1.5);
+  });
+}
+
 /** Nearest tiles of one terrain around a town, for lumber huts and mines. */
 function nearby(w: World, s: Settlement, terrain: number, count: number, kind: Kind): Built[] {
   const c = xy(w, s.tile), found: Built[] = [];
@@ -99,18 +111,24 @@ export function tickTowns(w: World): void {
     const tier = score < 14 ? 0 : score < 30 ? 1 : score < 60 ? 2 : 3;
     if (tier > town.tier) note(w, s.country, `${s.name} grew into a ${TIERS[tier]}`);
     town.tier = tier;
-    town.target = Math.min(town.slots.length, Math.round(4 + people * 0.6 + p.development * 6));
+    town.target = Math.min(town.slots.length, Math.round(4 + people * 1.5 + p.development * 6));
     if (w.tick >= town.next && town.buildings.length < town.target) {
       const n = town.buildings.length;
       const kind: Kind = n === 0 && capital ? "hall" : n === 5 ? "market" : n % 9 === 3 && (jobs?.farms ?? 0) > 0 ? "barn" : n % 7 === 6 && p.development > 0 ? "workshop" : "house";
-      const slot = kind === "hall" ? { x: 0, y: -1 } : town.slots[n];
+      // Neighbours never build on top of each other.
+      const slot = kind === "hall" ? { x: 0, y: -1 } : town.slots.find((q) => open(w, s, q.x, q.y));
+      if (!slot) { town.next = w.tick + 35; continue; }
       town.buildings.push({ x: slot.x, y: slot.y, kind, at: w.tick });
       town.next = w.tick + 35;
     }
-    const fields = Math.min(town.plots.length, Math.round(((jobs?.farms ?? 0) / share) * 4));
+    const fields = Math.min(town.plots.length, Math.round(((jobs?.farms ?? 0) / share) * 6));
     if (town.fields.length > fields) town.fields.length = fields;
     else if (w.tick >= town.nextField && town.fields.length < fields) {
-      town.fields.push({ ...town.plots[town.fields.length], kind: "barn", at: w.tick });
+      // Farm your own land first.
+      const free = town.plots.filter((q) => open(w, s, q.x, q.y) && open(w, s, q.x + 2, q.y + 1));
+      const home = xy(w, s.tile);
+      const plot = free.find((q) => w.grid.owner.get(tileAt(w, home.x + q.x + 1, home.y + q.y + 1)) === s.country) ?? free[0];
+      if (plot) town.fields.push({ x: plot.x, y: plot.y, kind: "barn", at: w.tick });
       town.nextField = w.tick + 22;
     }
     if (w.tick % 20 === 0) {
