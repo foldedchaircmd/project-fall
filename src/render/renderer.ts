@@ -1,6 +1,8 @@
 /** Canvas renderer: textured geography, transparent ownership overlay and borders. */
 
 import type { MapId } from "../geo/regions";
+import { capitalArea, outlines, type Outline } from "./borders";
+import { detailAlpha, drawTowns } from "./townArt";
 import { TerrainArt } from "./terrainArt";
 import { CHUNK } from "../sim/grid";
 import type { World } from "../sim/world";
@@ -22,8 +24,13 @@ export class Renderer {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly art: TerrainArt;
   private readonly layers = new Map<number, { canvas: HTMLCanvasElement; version: number; step: number }>();
-  private readonly adminCanvas = document.createElement("canvas");
   private adminVersion = -1;
+  private mapSum = 0;
+  private provinceLines: Outline[] = [];
+  private regionLines: Outline[] = [];
+  /** Province ids under the pointer and in the open card. */
+  hover = -1;
+  selected = -1;
   private selectedTile: number | null = null;
 
   constructor(world: World, canvas: HTMLCanvasElement, region: MapId = "procedural", seed = 1) {
@@ -72,7 +79,7 @@ export class Renderer {
               || (y >= step && owner.get(i - width * step) !== id) || (y < height - step && owner.get(i + width * step) !== id);
             const bright = 0.62 + (Math.min(grid.density.get(i), 1023) / 1023) * 0.38;
             const [r, g, b] = colors[id];
-            image.data.set([r * bright, g * bright, b * bright, edge ? 235 : 92], p * 4);
+            image.data.set([r * bright, g * bright, b * bright, edge ? 170 : 70], p * 4);
           }
           c.putImageData(image, 0, 0);
           layer.version = version;
@@ -82,41 +89,63 @@ export class Renderer {
     }
   }
 
-  /** Province borders (cached per reorganisation) and settlement markers. */
+  /** Areas first, then the living map, then names on top. */
   private drawAdmin(camera: Camera): void {
     const { admin, grid, players } = this.world;
-    const { cols, cell, map } = admin, rows = map.length / cols;
+    const s = camera.scale, ctx = this.ctx, own = admin.provinces;
     if (this.adminVersion !== admin.version) {
       this.adminVersion = admin.version;
-      this.adminCanvas.width = cols;
-      this.adminCanvas.height = rows;
-      const c = this.adminCanvas.getContext("2d")!, image = c.createImageData(cols, rows);
-      for (let i = 0; i < map.length; i++) {
-        const id = map[i];
-        if (!id || admin.provinces[id - 1].country !== 0) continue;
-        const edge = (i % cols < cols - 1 && map[i + 1] !== id) || (i % cols > 0 && map[i - 1] !== id) || map[i + cols] !== id || map[i - cols] !== id;
-        image.data.set(edge ? [255, 232, 160, 220] : [255, 232, 160, (id % 3) * 22], i * 4);
+      let sum = 0;
+      for (let i = 0; i < admin.map.length; i++) if (admin.map[i]) sum = (Math.imul(sum, 31) + i * 7 + admin.map[i]) | 0;
+      if (sum !== this.mapSum) {
+        this.mapSum = sum;
+        this.provinceLines = outlines(admin.cols, admin.cell, admin.map, (id) => id);
+        this.regionLines = outlines(admin.cols, admin.cell, admin.map, (id) => own[id - 1].country * 100 + own[id - 1].region + 1);
       }
-      c.putImageData(image, 0, 0);
     }
-    const s = camera.scale, ctx = this.ctx;
-    ctx.drawImage(this.adminCanvas, -camera.x * s, -camera.y * s, cols * cell * s, rows * cell * s);
-    ctx.font = "700 14px 'Barlow Condensed', sans-serif";
+    ctx.save();
+    ctx.setTransform(s, 0, 0, s, -camera.x * s, -camera.y * s);
+    ctx.lineJoin = "round";
+    const far = s < 2.5;
+    for (const { key, path } of far ? this.regionLines : this.provinceLines) {
+      const p = own[key - 1], country = far ? Math.floor(key / 100) : p.country;
+      if (country < 0) continue;
+      ctx.strokeStyle = ctx.fillStyle = players[country].color;
+      if (!far && (key - 1 === this.hover || key - 1 === this.selected)) { ctx.globalAlpha = 0.09; ctx.fill(path); }
+      ctx.globalAlpha = 0.35; ctx.lineWidth = 1 / s; ctx.stroke(path);
+    }
+    ctx.globalAlpha = 1;
+    const capital = admin.countries[0].capital;
+    if (capital !== null) {
+      const town = admin.settlements[capital];
+      const area = capitalArea(this.world, town.tile, 0, own[town.province]?.population ?? 10);
+      ctx.fillStyle = "rgba(245,200,80,0.10)"; ctx.fill(area);
+      ctx.strokeStyle = "rgba(255,224,138,0.7)"; ctx.lineWidth = 1 / s; ctx.setLineDash([5 / s, 4 / s]); ctx.stroke(area);
+    }
+    ctx.restore();
+    drawTowns(ctx, this.world, camera, this.canvas.width, this.canvas.height);
+
     ctx.textAlign = "center";
+    ctx.lineJoin = "round";
+    const near = detailAlpha(s) > 0.5;
     for (const town of admin.settlements) {
       if (town.country < 0) continue;
       const x = ((town.tile % grid.width) + 0.5 - camera.x) * s, y = (Math.floor(town.tile / grid.width) + 0.5 - camera.y) * s;
-      const capital = admin.countries[town.country].capital === town.id, r = capital ? 6 : 4;
-      ctx.fillStyle = "#f6e8c4";
-      ctx.fillRect(x - r, y - r, r * 2, r * 2);
-      ctx.fillStyle = players[town.country].color;
-      ctx.fillRect(x - r + 2, y - r + 2, r * 2 - 4, r * 2 - 4);
-      ctx.strokeStyle = "#20170c";
-      ctx.lineWidth = 3;
-      const label = (capital ? "★ " : "") + town.name;
-      ctx.strokeText(label, x, y - r - 4);
-      ctx.fillStyle = "#fff4d6";
-      ctx.fillText(label, x, y - r - 4);
+      if (x < -100 || y < -100 || x > this.canvas.width + 100 || y > this.canvas.height + 200) continue;
+      const isCapital = admin.countries[town.country].capital === town.id;
+      const share = admin.settlements.filter((o) => o.province === town.province).length || 1;
+      const people = Math.round((own[town.province]?.population ?? 0) / share);
+      if (!near) {
+        ctx.fillStyle = "#fff4d6"; ctx.strokeStyle = "#20170c"; ctx.lineWidth = 2;
+        ctx.font = "16px sans-serif";
+        if (isCapital) { ctx.strokeText("★", x, y + 6); ctx.fillText("★", x, y + 6); }
+        else { ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      }
+      const top = near ? y - 5.8 * s : y - 20;
+      ctx.strokeStyle = "rgba(20,14,8,0.85)"; ctx.lineWidth = 3; ctx.fillStyle = "#fff4d6";
+      const line = (text: string, font: string, at: number) => { ctx.font = font; ctx.strokeText(text, x, at); ctx.fillText(text, x, at); };
+      line((isCapital ? "★ " : "") + town.name, "700 15px 'Barlow Condensed', sans-serif", top);
+      line(`${people}k`, "600 11px 'Barlow Condensed', sans-serif", near ? top + 12 : y + 18);
     }
   }
 

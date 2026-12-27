@@ -22,8 +22,6 @@ export class Hud {
   private callbacks: HudCallbacks;
   private leaderboard: HTMLElement;
   private statTroops: HTMLElement;
-  private statCommitted: HTMLElement;
-  private statIncome: HTMLElement;
   private message: HTMLElement;
   private statLand: HTMLElement;
   private ratioLabel: HTMLElement;
@@ -42,18 +40,14 @@ export class Hud {
     const root = document.createElement("div");
     root.id = "hud";
     root.innerHTML = `
-      <div class="hud-top">
-        <div class="panel troop-panel">
-          <div class="stat"><span class="label">Ready / cap</span><span id="stat-troops">0</span></div>
-          <div class="stat"><span class="label">Committed</span><span id="stat-committed">0</span></div>
-          <div class="stat"><span class="label">Troop growth</span><span id="stat-income">0</span></div>
-          <div class="stat"><span class="label">Land</span><span id="stat-land">0%</span></div>
-        </div>
-        <div class="panel ratio-panel">
-          <span class="label">Attack</span>
-          <input id="ratio-slider" type="range" min="5" max="100" value="50" />
-          <span id="ratio-label">50%</span>
-        </div>
+      <div class="panel dock">
+        <div class="stat"><span class="label">Gold</span><span id="stat-gold">0</span></div>
+        <div class="stat"><span class="label">People</span><span id="stat-people">0</span></div>
+        <div class="stat"><span class="label">Food</span><span id="stat-food">-</span></div>
+        <div class="stat"><span class="label">Troops</span><span id="stat-troops">0</span></div>
+        <div class="stat land"><span class="label">Land</span><span id="stat-land">0%</span></div>
+        <div class="ratio-panel"><span class="label">Attack</span><input id="ratio-slider" type="range" min="5" max="100" value="50" /><span id="ratio-label">50%</span></div>
+        <div id="dock-actions"></div>
       </div>
       <div class="panel leaderboard-panel">
         <div class="leaderboard-title">Nations</div>
@@ -76,8 +70,6 @@ export class Hud {
 
     this.leaderboard = root.querySelector("#leaderboard")!;
     this.statTroops = root.querySelector("#stat-troops")!;
-    this.statCommitted = root.querySelector("#stat-committed")!;
-    this.statIncome = root.querySelector("#stat-income")!;
     this.message = root.querySelector("#game-message")!;
     this.statLand = root.querySelector("#stat-land")!;
     this.ratioLabel = root.querySelector("#ratio-label")!;
@@ -107,17 +99,11 @@ export class Hud {
   /** Refresh dynamic values; call once per animation frame (cheap DOM writes). */
   update(): void {
     const human = this.world.players[0];
-    this.statCommitted.textContent = fmt(human.committed);
-    const stored = human.troops + human.committed;
     const cap = Math.max(this.world.config.startingTroops, Math.min(
       this.world.config.maxTroops + human.capBonus,
       Math.max(this.world.config.startingTroops * 2, (human.tiles / this.world.grid.unit) * 30) + human.capBonus,
     ));
     this.statTroops.textContent = `${fmt(human.troops)} / ${fmt(cap)}`;
-    const theoreticalGrowth = stored * (this.world.config.interestPerTick - 1)
-      + (human.tiles / this.world.grid.unit / 1000) * this.world.config.growthPerThousandTiles;
-    const actualGrowthPerSecond = Math.max(0, Math.min(theoreticalGrowth, cap - stored)) * 10;
-    this.statIncome.textContent = "+" + fmt(actualGrowthPerSecond) + "/s";
     const landPct = (human.tiles / this.world.landTiles) * 100;
     this.statLand.textContent = landPct.toFixed(1) + "%";
 

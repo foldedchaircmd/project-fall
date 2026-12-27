@@ -27,7 +27,8 @@ try {
   }
   await page.click("#btn-confirm");
   await page.waitForFunction(() => window.__frontline?.world?.tick > 10);
-  const panel = page.locator("#admin-panel");
+  const dock = page.locator("#hud .dock");
+  const card = page.locator("#town-card");
   const admin = () => page.evaluate(() => {
     const { admin, players } = window.__frontline.world;
     return { ...admin.countries[0], rivals: admin.countries.slice(1).filter((c) => c.capital !== null).length,
@@ -35,7 +36,7 @@ try {
   });
 
   assert.ok((await admin()).rivals > 0, "rivals start with capitals");
-  await panel.getByRole("button", { name: "Establish capital" }).click();
+  await dock.getByRole("button", { name: "Found capital" }).click();
   // Click an owned, settleable tile through the real canvas input.
   const spot = await page.evaluate(() => {
     const { world, camera, canvas } = window.__frontline;
@@ -52,23 +53,63 @@ try {
   assert.notEqual(s.capital, null, "capital established");
   assert.equal(s.provinces.length, 1, "one province");
   console.log("  ok  capital and first province created");
+  const town = () => page.evaluate(() => { const a = window.__frontline.world.admin; const t = a.towns[a.countries[0].capital]; return { buildings: t?.buildings.length ?? 0, fields: t?.fields.length ?? 0 }; });
+  const shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${SIZE}-${name}.png` }); };
+  await page.waitForTimeout(1500);
+  assert.ok((await town()).buildings >= 1, "first building within 2 s");
+  await shot("0s");
+  await page.waitForTimeout(18500);
+  await shot("20s");
+  const at20 = await town();
+  await page.waitForTimeout(40000);
+  await shot("60s");
+  const at60 = await town();
+  assert.ok(at60.buildings > at20.buildings && at60.fields > 0, "town keeps growing");
+  console.log("  ok  growth", JSON.stringify({ at20, at60 }));
 
+  s = await admin();
   const before = s.treasury;
-  await panel.getByRole("button", { name: "Invest 25 in province" }).click();
+  await card.getByRole("button", { name: "Invest 25 gold" }).click();
   s = await admin();
   assert.ok(s.treasury < before - 20, "treasury spent");
-  console.log("  ok  provincial investment spends treasury");
+  console.log("  ok  investing from the town card spends gold");
 
-  await panel.locator("input[type=range]").fill("80");
+  await card.getByRole("button", { name: "More" }).click();
+  await card.locator("input[type=range]").fill("80");
   assert.equal((await admin()).provinces[0].autonomy, 0.8);
-  console.log("  ok  autonomy slider updates the province");
+  console.log("  ok  province share slider works");
+  await card.locator("input[type=range]").fill("40");
+
+  // A second town, a few cells away, gets a road to the capital.
+  await dock.getByRole("button", { name: /Found town|Cancel/ }).waitFor();
+  const second = await page.evaluate(async () => {
+    const { world } = window.__frontline;
+    const { foundSettlement } = await import("/src/sim/admin.ts");
+    world.admin.countries[0].treasury += 200;
+    const w = world.grid.width, home = world.admin.settlements[world.admin.countries[0].capital].tile;
+    const own = [];
+    for (let t = 0; t < world.grid.owner.length; t++) if (world.grid.owner.get(t) === 0) own.push(t);
+    const gap = (t) => Math.hypot((t % w) - (home % w), Math.floor(t / w) - Math.floor(home / w));
+    for (const t of own.sort((p, q) => Math.abs(gap(p) - 22) - Math.abs(gap(q) - 22))) if (foundSettlement(world, 0, t) === null) return gap(t);
+    return null;
+  });
+  if (second !== null) {
+    await page.waitForFunction(() => window.__frontline.world.admin.roads.some((r) => r?.finished && window.__frontline.world.admin.settlements[r.from].country === 0), null, { timeout: 60000 });
+    console.log(`  ok  road finished (town ${second.toFixed(0)} tiles away)`);
+    await page.waitForTimeout(3000);
+    await shot("road");
+    await page.mouse.move(640, 300);
+    for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 200);
+    await page.waitForTimeout(500);
+    await shot("zoomed-out");
+  } else console.log("  skip  no room for a second town");
 
   await page.waitForFunction(() => window.__frontline.world.players[0].capBonus > 0, null, { timeout: 90000 });
   s = await admin();
   console.log(`  ok  development level ${s.provinces[0].development}, troop capacity +${s.capBonus}, treasury ${s.treasury.toFixed(1)}`);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${SIZE}.png` });
 
-  await page.setViewportSize({ width: 390, height: 780 });
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(500);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${SIZE}-phone.png` });
 

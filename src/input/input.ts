@@ -14,7 +14,7 @@ export interface InputController {
 }
 
 const ZOOM_MIN = 1;
-const ZOOM_MAX = 24;
+const ZOOM_MAX = 32;
 const KEYBOARD_PAN_PIXELS_PER_SECOND = 680;
 const PAN_KEYS = new Set(["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"]);
 

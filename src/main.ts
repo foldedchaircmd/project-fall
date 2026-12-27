@@ -68,17 +68,39 @@ function startMatch(options: StartOptions): void {
     (window as unknown as Record<string, unknown>).__frontline = { world, camera, canvas };
   }
 
+  // Glide in on a newly founded town so it can be watched; any touch cancels.
+  let focus: { x: number; y: number } | null = null;
+  const cancelFocus = (): void => { focus = null; };
+  canvas.addEventListener("pointerdown", cancelFocus);
+  canvas.addEventListener("wheel", cancelFocus);
+  canvas.addEventListener("pointermove", (e) => {
+    const x = Math.floor(camera.x + e.clientX / camera.scale), y = Math.floor(camera.y + e.clientY / camera.scale);
+    const cell = Math.floor(y / world.admin.cell) * world.admin.cols + Math.floor(x / world.admin.cell);
+    renderer.hover = (world.admin.map[cell] ?? 0) - 1;
+  });
+
   const panel = new AdminPanel(world);
 
   const controls = setupInput(canvas, camera, world.grid, {
     onTileClick: (_x, _y, ownerId, tileIndex) => {
       if (panel.placing) {
         const error = foundSettlement(world, 0, tileIndex);
-        hud.setMessage(error ?? "Settlement founded.");
+        const town = world.admin.settlements[world.admin.settlements.length - 1];
+        hud.setMessage(error ?? `${town.name} founded.`);
         panel.placing = error !== null;
+        if (!error) {
+          panel.select(town.id);
+          focus = { x: (town.tile % world.grid.width) + 0.5, y: Math.floor(town.tile / world.grid.width) + 0.5 };
+        }
         panel.update();
         return;
       }
+      // A click on or near one of your towns opens its card.
+      const reach = camera.scale > 6 ? 6 : 16 / camera.scale;
+      const gap = (t: number) => Math.hypot((t % world.grid.width) - (tileIndex % world.grid.width), Math.floor(t / world.grid.width) - Math.floor(tileIndex / world.grid.width));
+      const town = world.admin.settlements.filter((s) => s.country === 0 && gap(s.tile) <= reach).sort((p, q) => gap(p.tile) - gap(q.tile))[0];
+      panel.select(town?.id ?? null);
+      if (town) return;
       if (world.grid.terrain.get(tileIndex) === Terrain.Ocean) {
         hud.setMessage("Open water blocks land expansion. Select a land sector.");
         return;
@@ -126,7 +148,16 @@ function startMatch(options: StartOptions): void {
       tickWorld(world);
       accumulator -= TICK_MS;
     }
+    if (focus) {
+      const ease = Math.min(1, delta / 220), goal = 15;
+      const cx = camera.x + canvas.width / camera.scale / 2, cy = camera.y + canvas.height / camera.scale / 2;
+      camera.scale += (goal - camera.scale) * ease;
+      camera.x = cx + (focus.x - cx) * ease - canvas.width / camera.scale / 2;
+      camera.y = cy + (focus.y - cy) * ease - canvas.height / camera.scale / 2;
+      if (Math.abs(goal - camera.scale) < 0.05) focus = null;
+    }
     clampCameraToView(camera, world.grid, canvas.width, canvas.height);
+    renderer.selected = panel.selectedProvince();
     renderer.render(camera);
     hud.update();
     panel.update();
