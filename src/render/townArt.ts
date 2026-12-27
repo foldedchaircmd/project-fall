@@ -125,9 +125,9 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
   if (s > 2) for (const road of a.roads) {
     if (!road?.finished) continue;
     for (const p of points(w, road)) {
-      if (!a.wet?.has(Math.floor(p.y) * w.grid.width + Math.floor(p.x))) continue;
-      ctx.fillStyle = "#4d3a24"; ctx.fillRect(X(p.x) - s * 0.7, Y(p.y) - s * 0.5, s * 1.4, s);
-      ctx.fillStyle = "#c79c63"; ctx.fillRect(X(p.x) - s * 0.6, Y(p.y) - s * 0.3, s * 1.2, s * 0.6);
+      if (!a.wet?.has(Math.floor(p[1]) * w.grid.width + Math.floor(p[0]))) continue;
+      ctx.fillStyle = "#4d3a24"; ctx.fillRect(X(p[0]) - s * 0.7, Y(p[1]) - s * 0.5, s * 1.4, s);
+      ctx.fillStyle = "#c79c63"; ctx.fillRect(X(p[0]) - s * 0.6, Y(p[1]) - s * 0.3, s * 1.2, s * 0.6);
     }
   }
 
