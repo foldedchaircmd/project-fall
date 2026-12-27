@@ -182,3 +182,7 @@ Do not change the accepted broad-front expansion mechanic without a concrete reg
 ## 2026-12-27: land rush and living towns
 - Done: terrain stable across zoom; all AI expand from the start (minors cautiously); villagers, ox ploughing, staged construction; classical nation names, historical homes on real maps, distinct minor colours.
 - Not done: gold-gated capital, rare resources, neutral villages, truces/alliances, mercenaries, countdown; quarry-specific workers; performance with 40 AI unmeasured.
+
+## 2026-12-27: gold, resources, villages
+- Done: capital costs 150 gold in matches (gold from land, captured towns, ruins, villages); gold/salt/horses/marble sites with pixel art and workers; neutral villages; mercenaries; countdown; chopping/stone-breaking worker.
+- Not done: truces and alliances; separate quarry animation at rock works; 46-AI performance unmeasured.

@@ -1,6 +1,7 @@
 /** Rare resources, ruins and neutral villages: fixed places worth fighting over. */
 import { foundSettlement, cityCost } from "./admin";
 import { Terrain } from "./grid";
+import { crowded } from "./towns";
 import type { World } from "./world";
 
 export type SiteKind = "gold" | "salt" | "horses" | "marble" | "ruin" | "village";
@@ -44,7 +45,7 @@ export function tickSites(w: World): void {
       if (c.capital === null) return true;
       const cost = cityCost(w, o);
       c.treasury += cost;
-      if (foundSettlement(w, o, site.tile) !== null) c.treasury -= cost;
+      if (crowded(w, site.tile) || foundSettlement(w, o, site.tile) !== null) c.treasury -= cost;
       return false;
     }
     return true;
