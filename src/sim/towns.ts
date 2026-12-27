@@ -50,7 +50,7 @@ function open(w: World, s: Settlement, dx: number, dy: number): boolean {
     const town = w.admin.towns[o.id];
     if (!town) return true;
     const p = xy(w, o.tile);
-    return town.buildings.every((b) => Math.abs(p.x + b.x - x) >= 1 || Math.abs(p.y + b.y - y) >= 1)
+    return town.buildings.every((b) => Math.abs(p.x + b.x - x) >= 1.8 || Math.abs(p.y + b.y - y) >= 1.5 || o.id === s.id && (p.x + b.x !== x || p.y + b.y !== y))
       && town.fields.every((f) => x < p.x + f.x - 0.5 || x > p.x + f.x + 2.5 || y < p.y + f.y - 0.5 || y > p.y + f.y + 1.5);
   });
 }
@@ -95,21 +95,34 @@ function findPath(w: World, from: number, to: number, country: number): number[]
   return null;
 }
 
+/** Each town's share of its province's people; the shares add up to the total. */
+function census(w: World): void {
+  const a = w.admin, weight = (s: Settlement) => (a.countries[s.country]?.capital === s.id ? 1.6 : 1) * (a.roads[s.id]?.finished ? 1.25 : 1) * (1 + (a.towns[s.id]?.buildings.length ?? 0) / 12);
+  for (const p of a.provinces) {
+    const towns = a.settlements.filter((s) => s.province === p.id && s.country === p.country && s.country >= 0);
+    const total = towns.reduce((n, s) => n + weight(s), 0);
+    for (const s of towns) s.people = (p.population * weight(s)) / total;
+  }
+}
+
+/** True if a new town here would sit on top of another. */
+export const crowded = (w: World, tile: number) => w.admin.settlements.some((s) => Math.hypot(xy(w, s.tile).x - xy(w, tile).x, xy(w, s.tile).y - xy(w, tile).y) < 16);
+
 const note = (w: World, country: number, text: string) => { if (country === 0) w.admin.notices.push(text); };
 
 /** Ten times a second: one more building, field or stretch of road when due. */
 export function tickTowns(w: World): void {
   const a = w.admin;
+  if (w.tick % 10 === 0) census(w);
   for (const s of a.settlements) {
     const p = a.provinces[s.province];
     if (s.country < 0 || !p) continue;
     const capital = a.countries[s.country].capital === s.id;
     const town = (a.towns[s.id] ??= layout(w, s, capital));
     const share = a.settlements.filter((o) => o.province === p.id && o.country === s.country).length || 1;
-    const people = p.population / share, jobs = p.eco?.jobs;
+    const people = s.people ?? p.population / share, jobs = p.eco?.jobs;
     const score = people + p.development * 12;
     const tier = score < 14 ? 0 : score < 30 ? 1 : score < 60 ? 2 : 3;
-    if (tier > town.tier) note(w, s.country, `${s.name} grew into a ${TIERS[tier]}`);
     town.tier = tier;
     town.target = Math.min(town.slots.length, Math.round(4 + people * 1.5 + p.development * 6));
     if (w.tick >= town.next && town.buildings.length < town.target) {
@@ -117,9 +130,9 @@ export function tickTowns(w: World): void {
       const kind: Kind = n === 0 && capital ? "hall" : n === 5 ? "market" : n % 9 === 3 && (jobs?.farms ?? 0) > 0 ? "barn" : n % 7 === 6 && p.development > 0 ? "workshop" : "house";
       // Neighbours never build on top of each other.
       const slot = kind === "hall" ? { x: 0, y: -1 } : town.slots.find((q) => open(w, s, q.x, q.y));
-      if (!slot) { town.next = w.tick + 35; continue; }
+      if (!slot) { town.next = w.tick + 90; continue; }
       town.buildings.push({ x: slot.x, y: slot.y, kind, at: w.tick });
-      town.next = w.tick + 35;
+      town.next = w.tick + 90;
     }
     const fields = Math.min(town.plots.length, Math.round(((jobs?.farms ?? 0) / share) * 6));
     // Fields never spill past the border.
@@ -132,7 +145,7 @@ export function tickTowns(w: World): void {
       const free = town.plots.filter((q) => open(w, s, q.x, q.y) && open(w, s, q.x + 2, q.y + 1) && inside(q));
       const plot = free[0];
       if (plot) town.fields.push({ x: plot.x, y: plot.y, kind: "barn", at: w.tick });
-      town.nextField = w.tick + 22;
+      town.nextField = w.tick + 60;
     }
     if (w.tick % 20 === 0) {
       for (const [kind, on, terrain] of [["hut", (jobs?.forestry ?? 0) > 0.05, Terrain.Forest], ["mine", (jobs?.mines ?? 0) > 0.05, Terrain.Mountain]] as const) {
@@ -164,10 +177,9 @@ function tickRoads(w: World): void {
       road.paved = Math.min(a.provinces[s.province]?.development ?? 0, a.provinces[end.province]?.development ?? 0) >= 2;
     }
     if (road.finished || !road.open) continue;
-    road.done = Math.min(road.path.length - 1, road.done + 0.15);
+    road.done = Math.min(road.path.length - 1, road.done + 0.08);
     if (road.done >= road.path.length - 1) {
       road.finished = true;
-      note(w, s.country, `Road to ${s.name} finished`);
       if (s.country === 0 && !a.caravan) { a.caravan = true; note(w, 0, "First caravan left"); }
     }
   }

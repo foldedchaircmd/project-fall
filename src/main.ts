@@ -3,6 +3,7 @@
 import "./styles.css";
 import { createWorld, findReachableTargetTile, playerAttack, tickWorld } from "./sim/world";
 import type { World } from "./sim/world";
+import { crowded } from "./sim/towns";
 import { foundSettlement } from "./sim/admin";
 import { AdminPanel } from "./ui/admin.ts";
 import { Terrain } from "./sim/grid";
@@ -89,7 +90,7 @@ function startMatch(options: StartOptions): void {
   const controls = setupInput(canvas, camera, world.grid, {
     onTileClick: (_x, _y, ownerId, tileIndex) => {
       if (panel.placing) {
-        const error = foundSettlement(world, 0, tileIndex);
+        const error = crowded(world, tileIndex) ? "Too close to another settlement." : foundSettlement(world, 0, tileIndex);
         const town = world.admin.settlements[world.admin.settlements.length - 1];
         hud.setMessage(error ?? `${town.name} founded.`);
         panel.placing = error !== null;

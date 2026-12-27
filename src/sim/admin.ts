@@ -5,7 +5,7 @@ import { Terrain } from "./grid";
 import type { Road, Town } from "./towns";
 import type { World } from "./world";
 
-export interface Settlement { id: number; name: string; tile: number; country: number; province: number }
+export interface Settlement { id: number; name: string; tile: number; country: number; province: number; people?: number }
 export interface Province {
   id: number; name: string; country: number; region: number; seat: number;
   cells: number; lowland: number; forest: number; mountain: number; coast: number;
