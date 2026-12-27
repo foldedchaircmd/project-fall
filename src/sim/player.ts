@@ -31,7 +31,7 @@ export interface WorldConfig {
 
 export const DEFAULT_CONFIG: WorldConfig = {
   growthPerThousandTiles: 1.0,
-  interestPerTick: 1.0005,
+  interestPerTick: 1.0017,
   startingTroops: 5000,
   maxTroops: 250_000,
 };
@@ -69,7 +69,7 @@ export function tickEconomy(player: Player, config: WorldConfig, maxTroopsForTil
 }
 
 /** Troops lost when a tile changes hands — attackers bleed a bit per tile claimed. */
-export const ATTACK_COST_PER_TILE = 8;
+export const ATTACK_COST_PER_TILE = 3;
 
 /** Defender losses when one of their tiles is taken. */
 export const DEFENSE_LOSS_PER_TILE = 12;

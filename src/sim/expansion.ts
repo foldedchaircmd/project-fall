@@ -113,16 +113,19 @@ function advance(grid: Grid, players: Player[], attack: Attack): number {
     if (owner.get(tile) !== attack.targetId) continue; // already taken by a parallel attack
 
     let cost: number;
+    // Bigger empires pay more for every tile.
+    const size = attacker.tiles / grid.unit;
     if (attack.targetId < 0) {
       // Neutral land: cheaper, mountains cost more.
       cost =
         terrain.get(tile) === Terrain.Mountain
           ? ATTACK_COST_PER_TILE * 2
           : ATTACK_COST_PER_TILE;
+      cost *= 1 + size / 4000;
     } else {
       // Enemy land: base combat loss scaled by local defender density (0..1023 => 1x..3x).
       const densityScale = 1 + (target ? Math.min(grid.density.get(tile), 1023) / 1023 : 0) * 2;
-      cost = BASE_COMBAT_LOSS * densityScale;
+      cost = BASE_COMBAT_LOSS * densityScale * (1 + size / 8000);
       // Defenders lose troops when their territory is contested.
       if (target) {
         const loss = Math.min(target.troops, DEFENSE_LOSS_PER_TILE / grid.unit);
