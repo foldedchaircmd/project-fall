@@ -26,12 +26,32 @@ function hash(x: number, y: number, seed: number): number {
   return (value >>> 0) / 4294967295;
 }
 
-function colorAt(base: readonly number[], variation: number): [number, number, number] {
-  const shade = Math.round((variation - 0.5) * 22);
+function smooth(t: number): number {
+  return t * t * (3 - 2 * t);
+}
+
+/** Smooth deterministic value noise creates broad terrain patches instead of tile speckle. */
+function valueNoise(x: number, y: number, scale: number, seed: number): number {
+  const px = x / scale;
+  const py = y / scale;
+  const x0 = Math.floor(px);
+  const y0 = Math.floor(py);
+  const u = smooth(px - x0);
+  const v = smooth(py - y0);
+  const a = hash(x0, y0, seed);
+  const b = hash(x0 + 1, y0, seed);
+  const c = hash(x0, y0 + 1, seed);
+  const d = hash(x0 + 1, y0 + 1, seed);
+  const top = a + (b - a) * u;
+  const bottom = c + (d - c) * u;
+  return top + (bottom - top) * v;
+}
+
+function colorAt(base: readonly number[], shade: number): [number, number, number] {
   return [
-    Math.max(0, Math.min(255, base[0] + shade)),
-    Math.max(0, Math.min(255, base[1] + shade)),
-    Math.max(0, Math.min(255, base[2] + shade)),
+    Math.max(0, Math.min(255, Math.round(base[0] + shade))),
+    Math.max(0, Math.min(255, Math.round(base[1] + shade))),
+    Math.max(0, Math.min(255, Math.round(base[2] + shade))),
   ];
 }
 
@@ -78,7 +98,7 @@ export class Renderer {
     this.selectedTile = tile;
   }
 
-  /** Bake terrain once. Ownership is drawn on a separate transparent canvas. */
+  /** Bake terrain once. Broad deterministic colour fields form coherent land and sea regions. */
   private buildTerrainImage(): void {
     const { grid } = this.world;
     const image = this.terrainCtx.createImageData(grid.width, grid.height);
@@ -87,10 +107,13 @@ export class Renderer {
       for (let x = 0; x < grid.width; x++) {
         const i = y * grid.width + x;
         const tile = grid.terrain[i];
-        const noise = hash(x, y, 0x51f15e);
+        const broad = valueNoise(x, y, 19, 0x51f15e);
+        const detail = valueNoise(x, y, 6, 0x2c9277);
+        const relief = (broad - 0.5) * 13 + (detail - 0.5) * 5;
         let base: readonly number[];
         if (tile === Terrain.Ocean) {
-          base = noise > 0.82 ? COLORS.deepWater : COLORS.water;
+          const depth = valueNoise(x, y, 27, 0x7a31d5);
+          base = depth > 0.62 ? COLORS.deepWater : COLORS.water;
         } else {
           const coastal = (x > 0 && grid.terrain[i - 1] === Terrain.Ocean)
             || (x < grid.width - 1 && grid.terrain[i + 1] === Terrain.Ocean)
@@ -101,7 +124,7 @@ export class Renderer {
           else if (tile === Terrain.Forest) base = COLORS.forest;
           else base = COLORS.lowland;
         }
-        const [r, g, b] = colorAt(base, noise);
+        const [r, g, b] = colorAt(base, relief);
         const p = i * 4;
         pixels[p] = r;
         pixels[p + 1] = g;
@@ -137,7 +160,7 @@ export class Renderer {
         colors.set(owner, color);
       }
       const density = Math.min(grid.density[i], 1023) / 1023;
-      const brightness = 0.62 + density * 0.38;
+      const brightness = 0.76 + density * 0.24;
       pixels[p] = color[0] * brightness;
       pixels[p + 1] = color[1] * brightness;
       pixels[p + 2] = color[2] * brightness;
@@ -156,9 +179,9 @@ export class Renderer {
           || (y < height - 1 && grid.owner[i + width] !== owner);
         if (!border) continue;
         const p = i * 4;
-        pixels[p] *= 0.43;
-        pixels[p + 1] *= 0.43;
-        pixels[p + 2] *= 0.43;
+        pixels[p] *= 0.78;
+        pixels[p + 1] *= 0.78;
+        pixels[p + 2] *= 0.78;
       }
     }
     this.ownershipCtx.putImageData(this.ownerImageData, 0, 0);
