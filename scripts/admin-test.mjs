@@ -68,6 +68,9 @@ try {
   console.log("  ok  growth", JSON.stringify({ at20, at60 }));
 
   s = await admin();
+  const rivals = await page.evaluate(() => { const a = window.__frontline.world.admin; return a.settlements.filter((t) => t.country > 0).map((t) => a.towns[t.id]?.buildings.length ?? 0); });
+  assert.ok(rivals.length && rivals.every((n) => n > 0), "rival towns grow too");
+  console.log("  ok  rival town buildings", rivals.join(","));
   const before = s.treasury;
   await card.getByRole("button", { name: "Invest 25 gold" }).click();
   s = await admin();

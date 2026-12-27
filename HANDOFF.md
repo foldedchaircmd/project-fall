@@ -97,3 +97,8 @@ The player has confirmed broad-front expansion works well and wants the next dev
 3. Terrain rendering polish to reduce gritty per-tile noise and overly dark ownership edges.
 
 The map selector must use real map previews from the chosen theatre/size, not placeholders. Region and size remain independent. See MAP_AND_UI_DESIGN.md and NEXT_SESSION.md.
+
+## Living Towns (2026-12-27)
+- `src/sim/towns.ts`: visible growth and roads. `src/render/{townArt,borders}.ts`: pixel towns, carts, smooth outlines.
+- The administration panel is replaced by the bottom dock and town card. Minimum town spacing is now 4 cells.
+- Unchecked: conquest cutting a road, mines, large maps, balance.

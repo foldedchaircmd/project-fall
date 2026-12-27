@@ -157,7 +157,9 @@ function startMatch(options: StartOptions): void {
       const cx = camera.x + canvas.width / camera.scale / 2, cy = camera.y + canvas.height / camera.scale / 2;
       camera.scale += (goal - camera.scale) * ease;
       camera.x = cx + (focus.x - cx) * ease - canvas.width / camera.scale / 2;
-      camera.y = cy + (focus.y - cy) * ease - canvas.height / camera.scale / 2;
+      // On a phone the town card covers the lower half, so aim the town higher.
+      const lift = canvas.width < 700 ? (canvas.height * 0.2) / camera.scale : 0;
+      camera.y = cy + (focus.y + lift - cy) * ease - canvas.height / camera.scale / 2;
       if (Math.abs(goal - camera.scale) < 0.05) focus = null;
     }
     clampCameraToView(camera, world.grid, canvas.width, canvas.height);
