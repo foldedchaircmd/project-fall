@@ -38,7 +38,7 @@ export function tickAI(
   state: AIState,
   rng: () => number,
 ): Attack | null {
-  if (!ai.alive || ai.tiles === 0) return null;
+  if (!ai.alive || ai.minor || ai.tiles === 0) return null;
   state.cooldown--;
   if (state.cooldown > 0) return null;
   state.cooldown = 25 + Math.floor(rng() * 45);

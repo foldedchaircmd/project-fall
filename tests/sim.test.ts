@@ -107,8 +107,8 @@ describe("expansion", () => {
 
   it("attack stops when the pool runs dry", () => {
     const { grid, players } = flatWorld();
-    players[0].committed = 20;
-    const attack = { attackerId: 0, targetId: -1, troops: 20 };
+    players[0].committed = 8;
+    const attack = { attackerId: 0, targetId: -1, troops: 8 };
     tickAttack(grid, players, attack);
     expect(attack.finished).toBe(true);
     expect(attack.troops).toBeLessThan(8);

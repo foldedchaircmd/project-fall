@@ -122,12 +122,15 @@ export function tickTowns(w: World): void {
       town.next = w.tick + 35;
     }
     const fields = Math.min(town.plots.length, Math.round(((jobs?.farms ?? 0) / share) * 6));
+    // Fields never spill past the border.
+    const at = xy(w, s.tile);
+    const inside = (f: Spot) => [[0, 0], [2.6, 0], [0, 1.6], [2.6, 1.6]].every(([ox, oy]) => w.grid.owner.get(tileAt(w, Math.floor(at.x + f.x + ox), Math.floor(at.y + f.y + oy))) === s.country);
+    town.fields = town.fields.filter(inside);
     if (town.fields.length > fields) town.fields.length = fields;
     else if (w.tick >= town.nextField && town.fields.length < fields) {
       // Farm your own land first.
-      const free = town.plots.filter((q) => open(w, s, q.x, q.y) && open(w, s, q.x + 2, q.y + 1));
-      const home = xy(w, s.tile);
-      const plot = free.find((q) => w.grid.owner.get(tileAt(w, home.x + q.x + 1, home.y + q.y + 1)) === s.country) ?? free[0];
+      const free = town.plots.filter((q) => open(w, s, q.x, q.y) && open(w, s, q.x + 2, q.y + 1) && inside(q));
+      const plot = free[0];
       if (plot) town.fields.push({ x: plot.x, y: plot.y, kind: "barn", at: w.tick });
       town.nextField = w.tick + 22;
     }

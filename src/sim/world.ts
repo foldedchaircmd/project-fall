@@ -29,6 +29,8 @@ export const PLAYER_COLORS = [
   "#8c4a4a", // muted maroon
 ];
 
+const MINOR_COLORS = ["#8d8674", "#7d8a7a", "#948072", "#787f8c"];
+
 const AI_NAMES = [
   "Ashfall", "Bryndel", "Corvinia", "Duskmoor", "Erenmark",
   "Faelith", "Grimsby", "Hollowmere", "Ironvale", "Jorunn",
@@ -42,6 +44,8 @@ export interface MatchOptions {
   playerName: string;
   /** Number of AI opponents (1..11). */
   opponents: number;
+  /** Small defensive nations filling the empty land. */
+  minors?: number;
   width?: number;
   height?: number;
   /** Player-selected tile on the main landmass. */
@@ -81,7 +85,8 @@ export function createWorld(options: MatchOptions): World {
   const toBase = (t: number) => Math.floor(Math.floor(t / width) / factor) * base.width + Math.floor((t % width) / factor);
   const toWorld = (t: number) => Math.floor((Math.floor(t / base.width) + 0.5) * factor) * width + Math.floor(((t % base.width) + 0.5) * factor);
   const wanted = options.startTile === undefined ? undefined : toBase(options.startTile);
-  const spawns = pickSpawns(base, Math.min(1 + Math.max(1, options.opponents), PLAYER_COLORS.length), rng, playable, wanted)
+  const majors = Math.min(Math.max(1, options.opponents), PLAYER_COLORS.length - 1);
+  const spawns = pickSpawns(base, 1 + majors + (options.minors ?? 0), rng, playable, wanted)
     .map((t) => (t === wanted ? options.startTile! : toWorld(t)));
   if (spawns.length < 2) throw new Error("Generated map does not contain enough connected land for a match.");
 
@@ -91,7 +96,9 @@ export function createWorld(options: MatchOptions): World {
   for (let i = 0; i < spawns.length; i++) {
     const isAI = i !== 0;
     const name = isAI ? AI_NAMES[(i - 1) % AI_NAMES.length] : options.playerName;
-    players.push(createPlayer(i, name, PLAYER_COLORS[i], isAI, DEFAULT_CONFIG));
+    const minor = i > majors;
+    players.push(createPlayer(i, minor ? `Clan ${i - majors}` : name, minor ? MINOR_COLORS[i % MINOR_COLORS.length] : PLAYER_COLORS[i], isAI, DEFAULT_CONFIG));
+    if (minor) { players[i].minor = true; players[i].troops = 1200; }
     claimStarterTerritory(grid, players[i], spawns[i], radius);
   }
 
@@ -267,7 +274,7 @@ export function tickWorld(world: World): void {
   // 1. Economy: troops grow from territory and interest, capped by size.
   for (const p of players) {
     if (!p.alive) continue;
-    const maxTroopsForTiles = Math.max(config.startingTroops * 2, (p.tiles / grid.unit) * 30) + p.capBonus;
+    const maxTroopsForTiles = p.minor ? 2500 : Math.max(config.startingTroops * 2, (p.tiles / grid.unit) * 30) + p.capBonus;
     tickEconomy(p, config, maxTroopsForTiles, grid.unit);
   }
 

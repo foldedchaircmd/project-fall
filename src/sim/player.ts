@@ -5,6 +5,8 @@ export interface Player {
   name: string;
   color: string;
   isAI: boolean;
+  /** Small, weak nation that only defends. */
+  minor?: boolean;
   alive: boolean;
   /** Troops immediately available for spending/attacks (the "balance"). */
   troops: number;
@@ -60,7 +62,7 @@ export function createPlayer(
 /** Troops generated this tick from territory + interest, subject to cap. */
 export function tickEconomy(player: Player, config: WorldConfig, maxTroopsForTiles: number, unit = 1): number {
   const fromTerritory = (player.tiles / unit / 1000) * config.growthPerThousandTiles;
-  const cap = Math.max(config.startingTroops, Math.min(config.maxTroops + player.capBonus, maxTroopsForTiles));
+  const cap = Math.max(player.minor ? 0 : config.startingTroops, Math.min(config.maxTroops + player.capBonus, maxTroopsForTiles));
   const stored = player.troops + player.committed;
   const growth = stored * (config.interestPerTick - 1) + fromTerritory;
   const gained = Math.max(0, Math.min(growth, cap - stored));

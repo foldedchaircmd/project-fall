@@ -117,7 +117,7 @@ export class Hud {
   private renderLeaderboard(): void {
     const players = [...this.world.players].sort((a, b) => b.tiles - a.tiles);
     let html = "";
-    for (const p of players) {
+    for (const p of players.filter((q) => !q.minor)) {
       const pct = ((p.tiles / this.world.landTiles) * 100).toFixed(1);
       const dead = !p.alive;
       html += `
