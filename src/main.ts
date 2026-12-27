@@ -29,7 +29,7 @@ function startMatch(options: StartOptions): void {
   document.body.appendChild(canvas);
 
   const camera: Camera = { x: 0, y: 0, scale: 3 };
-  const renderer = new Renderer(world, canvas);
+  const renderer = new Renderer(world, canvas, options.region, options.seed);
 
   function resize(): void {
     canvas.width = window.innerWidth;
@@ -147,4 +147,3 @@ function centerOnPlayer(world: World, camera: Camera, canvas: HTMLCanvasElement)
 }
 
 showStartScreen(startMatch);
-
