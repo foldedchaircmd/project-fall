@@ -33,6 +33,7 @@ const box = (c: Ctx, color: string, x: number, y: number, w: number, h: number) 
   c.fillRect(x, y, w, h);
 };
 function sprite(c: Ctx, rows: string[], x: number, y: number, a: string, b: string): void {
+  if (c.getTransform().a < 0.5) return box(c, a, x - 2, y - 5, 5, 5); // far out: one block
   box(c, "rgba(30,45,25,.3)", x - 1, y - 1, 6, 2);
   rows.forEach((row, j) => [...row].forEach((k, i) => {
     if (k !== ".") box(c, k === "a" ? a : k === "b" ? b : "#5b422b", x - 3 + i, y - rows.length + j, 1, 1);
@@ -129,7 +130,8 @@ export class TerrainArt {
     const latAt = (v: number) => Math.abs(this.lat[Math.max(0, Math.min(this.grid.height - 1, v | 0))]);
     for (let y = 0; y < CHUNK; y++) {
       for (let x = 0; x < CHUNK; x++) {
-        const ax = ox + x, ay = oy + y, u = ax / p, v = ay / p;
+        // Noise is sampled in map space, so nothing moves with zoom.
+        const u = (ox + x + 0.5) / p, v = (oy + y + 0.5) / p, ax = Math.floor(u * 4), ay = Math.floor(v * 4);
         const l = this.sample(this.land, u - 0.5, v - 0.5) + (noise(ax, ay, 5, s) - 0.5) * 0.3;
         let color: number[];
         if (l <= 0.5) {
@@ -162,16 +164,17 @@ export class TerrainArt {
       for (const [u, v] of points) c.lineTo(...at(u, v));
       c.stroke();
     };
-    for (const river of this.rivers) stroke(river, "#3f86ad", p > 4 ? 4 : 2);
+    for (const river of this.rivers) stroke(river, "#3f86ad", Math.max(1, p / 2));
     c.setLineDash([]);
 
-    const dry = (ax: number, ay: number, r: number) => [-r, r].every((o) => this.sample(this.land, (ax + o) / p - 0.5, ay / p - 0.5) > 0.85);
-    const step = 8;
-    for (let gy = Math.floor(oy / step) - 2; gy <= (oy + CHUNK) / step + 2; gy++) {
-      for (let gx = Math.floor(ox / step) - 2; gx <= (ox + CHUNK) / step + 2; gx++) {
+    const dry = (ax: number, ay: number, r: number) => [-r, r].every((o) => this.sample(this.land, (ax + o) / 4 - 0.5, ay / 4 - 0.5) > 0.85);
+    const step = 8, k = p / 4;
+    c.setTransform(k, 0, 0, k, -ox, -oy);
+    for (let gy = Math.floor(oy / k / step) - 2; gy <= (oy + CHUNK) / k / step + 2; gy++) {
+      for (let gx = Math.floor(ox / k / step) - 2; gx <= (ox + CHUNK) / k / step + 2; gx++) {
         const ax = gx * step + Math.floor(hash(gx, gy, s) * 6), ay = gy * step + Math.floor(hash(gy, gx, s) * 6);
         if (!dry(ax, ay, 5)) continue;
-        const x = ax - ox, y = ay - oy, roll = hash(gx, gy, s + 5), lat = latAt(ay / p), kind = this.kind(ax / p, ay / p);
+        const x = ax, y = ay, roll = hash(gx, gy, s + 5), lat = latAt(ay / 4), kind = this.kind(ax / 4, ay / 4);
         const wood = noise(ax, ay, 46, s + 6) + (lat > 50 && lat < 66 ? 0.12 : lat < 15 ? 0.1 : 0);
         if (kind === 1) {
           const h = 7 + Math.floor(noise(ax, ay, 34, s + 9) * 9 + roll * 3);
