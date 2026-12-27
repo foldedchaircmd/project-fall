@@ -17,6 +17,9 @@ import type { StartOptions } from "./ui/start.ts";
 const TICK_MS = 100;
 
 function startMatch(options: StartOptions): void {
+  let countdown = 3000;
+  const banner = document.body.appendChild(document.createElement("div"));
+  banner.style.cssText = "position:fixed;inset:0;display:grid;place-items:center;font:bold 96px serif;color:#fff;text-shadow:0 3px 12px #000;pointer-events:none;z-index:50";
   const world: World = createWorld({
     seed: options.seed,
     playerName: options.playerName,
@@ -146,11 +149,18 @@ function startMatch(options: StartOptions): void {
 
   function frame(now: number): void {
     if (!running) return;
-    const delta = Math.min(now - last, 100);
+    const delta = Math.max(0, Math.min(now - last, 100));
     last = now;
     accumulator = Math.min(accumulator + delta, 500);
     controls.update(delta);
 
+    // Opening countdown, so everyone starts together.
+    if (countdown > 0) {
+      countdown -= delta;
+      accumulator = 0;
+      banner.textContent = countdown > 0 ? String(Math.ceil(countdown / 1000)) : "";
+      if (countdown <= 0) banner.remove();
+    }
     while (accumulator >= TICK_MS) {
       tickWorld(world);
       accumulator -= TICK_MS;

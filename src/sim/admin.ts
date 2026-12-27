@@ -16,7 +16,7 @@ export interface Province {
 }
 export interface Country { capital: number | null; treasury: number; income: number; upkeep: number; unorganised: number; eco: National }
 export interface Admin {
-  capitalPrice?: number; peak?: number[]; held?: number[];
+  sites?: import("./sites").Site[]; capitalPrice?: number; peak?: number[]; held?: number[];
   rivers?: number[][]; wet?: Set<number>;
   /** Side of one administrative cell in tiles, and cell columns. */
   cell: number; cols: number;
@@ -44,7 +44,7 @@ const cellOf = (w: World, tile: number) =>
   Math.floor(Math.floor(tile / w.grid.width) / w.admin.cell) * w.admin.cols + Math.floor((tile % w.grid.width) / w.admin.cell);
 
 export const cityCost = (w: World, country: number) =>
-  w.admin.countries[country].capital === null ? (w.admin.capitalPrice ?? 0) : 80 * w.admin.settlements.filter((s) => s.country === country).length;
+  w.admin.countries[country].capital === null ? (w.admin.capitalPrice ?? 0) : Math.round(80 * w.admin.settlements.filter((s) => s.country === country).length * (w.admin.sites?.some((s) => s.kind === "marble" && s.owner === country) ? 0.75 : 1));
 
 /** Found a capital (first) or a city. Returns an error message, or null on success. */
 export function foundSettlement(w: World, country: number, tile: number): string | null {

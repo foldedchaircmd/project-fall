@@ -1,3 +1,4 @@
+import { tickSites } from "./sites";
 import { CAPITAL_PRICE, tickGold } from "./gold";
 import { projection } from "../geo/regions";
 /** Match/world simulation: composes grid, players, expansion, AI into a ticking world. */
@@ -327,7 +328,7 @@ export function tickWorld(world: World): void {
   recountTiles(grid, players);
   checkEliminations(world);
   checkVictory(world);
-  if (world.tick % 10 === 0) { tickAdmin(world); tickGold(world); }
+  if (world.tick % 10 === 0) { tickAdmin(world); tickGold(world); tickSites(world); }
   tickTowns(world);
 }
 

@@ -54,7 +54,19 @@ export function drawPeople(ctx: CanvasRenderingContext2D, w: World, town: Town, 
   // Woodcutters and miners haul loads home.
   town.works.forEach((work, j) => {
     const wood = work.kind === "hut", n = count(wood ? jobs?.forestry : jobs?.mines) || 1;
+    // Someone stays at the face, chopping or breaking stone.
+    const x = cx + work.x - 0.6, y = cy + work.y + 0.5, up = (t >> 2) & 1;
+    person(x, y, wood ? "#5d7a3e" : "#77706a", 0);
+    box("#7a5530", x + 0.08, y - 0.34 - up * 0.18, 0.3, 0.05);
+    box("#c4c8cc", x + 0.34, y - 0.42 - up * 0.18, 0.1, 0.14);
     for (let i = 0; i < Math.ceil(n / 2); i++) walk(homes[(i + j) % homes.length], work, i + j * 0.5, wood ? "#5d7a3e" : "#77706a", wood ? "#8a5a2b" : "#c4bfb4");
+  });
+
+  // Nearby resource sites send workers out; marble needs quarrymen.
+  (w.admin.sites ?? []).forEach((site, i) => {
+    const dx = (site.tile % w.grid.width) + 0.5 - cx, dy = Math.floor(site.tile / w.grid.width) + 0.5 - cy;
+    if (site.owner !== at.country || Math.hypot(dx, dy) > 18) return;
+    for (let n = 0; n < 2; n++) walk(homes[(i + n) % homes.length], { x: dx, y: dy }, n * 0.5, site.kind === "marble" ? "#77706a" : "#b5773a", site.kind === "marble" ? "#f2efe8" : site.kind === "gold" ? "#ffd23f" : "#e3edf0");
   });
 
   // Traders walk the market.

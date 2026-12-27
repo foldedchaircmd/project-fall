@@ -1,3 +1,4 @@
+import { drawSites } from "./siteArt";
 import { drawPeople } from "./peopleArt";
 /** Original pixel art for towns, fields, roads and carts. Sprites are drawn once, then scaled. */
 import { SCAFFOLD, type Built, type Kind, type Road } from "../sim/towns";
@@ -129,6 +130,8 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     }
     if (s > 4) drawPeople(ctx, w, town, at, c.x, c.y, X, Y, s);
   }
+
+  drawSites(ctx, w, X, Y, s);
 
   // Plank bridges where finished roads cross a river.
   if (s > 2) for (const road of a.roads) {
