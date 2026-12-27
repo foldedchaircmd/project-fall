@@ -10,7 +10,7 @@ export interface Town { slots: Spot[]; plots: Spot[]; buildings: Built[]; fields
 export interface Road { from: number; to: number; path: number[]; done: number; finished: boolean; open: boolean; paved: boolean }
 
 export const TIERS = ["camp", "village", "town", "city"];
-export const SCAFFOLD = 25;
+export const SCAFFOLD = 80;
 
 const hash = (a: number, b: number, c: number) => (Math.imul(Math.imul(a ^ 0x9e3779b9, 2654435761) ^ b, 2246822519) ^ Math.imul(c, 3266489917)) >>> 0;
 const xy = (w: World, t: number) => ({ x: t % w.grid.width, y: Math.floor(t / w.grid.width) });

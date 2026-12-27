@@ -1,3 +1,4 @@
+import { drawPeople } from "./peopleArt";
 /** Original pixel art for towns, fields, roads and carts. Sprites are drawn once, then scaled. */
 import { SCAFFOLD, type Built, type Kind, type Road } from "../sim/towns";
 import type { World } from "../sim/world";
@@ -113,12 +114,20 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
         ctx.drawImage(img, x, y, bw, bh);
         continue;
       }
-      const cut = Math.max(1, Math.ceil(img.height * t));
-      ctx.drawImage(img, 0, img.height - cut, img.width, cut, x, y + bh - (bh * cut) / img.height, bw, (bh * cut) / img.height);
-      ctx.strokeStyle = "#f0c56a"; ctx.lineWidth = Math.max(1, s * 0.09);
-      ctx.strokeRect(x, y, bw, bh);
-      ctx.beginPath(); ctx.moveTo(x, y + bh); ctx.lineTo(x + bw, y); ctx.stroke();
+      // Foundation, frame, walls, roof.
+      const stage = Math.floor(t * 4);
+      ctx.fillStyle = "#9a9283"; ctx.fillRect(x, y + bh - s * 0.2, bw, s * 0.2);
+      if (stage >= 2) {
+        const part = stage === 2 ? 0.6 : 1;
+        ctx.drawImage(img, 0, img.height * (1 - part), img.width, img.height * part, x, y + bh * (1 - part), bw, bh * part);
+      }
+      if (stage >= 1) {
+        ctx.strokeStyle = "#7a5530"; ctx.lineWidth = Math.max(1, s * 0.08);
+        ctx.strokeRect(x, y + bh * 0.35, bw, bh * 0.65);
+        ctx.beginPath(); ctx.moveTo(x, y + bh); ctx.lineTo(x + bw / 2, y + bh * 0.35); ctx.lineTo(x + bw, y + bh); ctx.stroke();
+      }
     }
+    if (s > 4) drawPeople(ctx, w, town, at, c.x, c.y, X, Y, s);
   }
 
   // Plank bridges where finished roads cross a river.
