@@ -10,6 +10,7 @@ import { launchAttack, recountTiles, tickAttack } from "./expansion";
 import type { Attack } from "./expansion";
 import { createAdmin, foundSettlement, tickAdmin } from "./admin";
 import type { Admin } from "./admin";
+import { tickTowns } from "./towns";
 import { createAIState, tickAI } from "./ai";
 import type { AIState } from "./ai";
 
@@ -102,7 +103,7 @@ export function createWorld(options: MatchOptions): World {
   const world: World = {
     grid,
     base,
-    admin: createAdmin(grid.width, grid.height, players.length),
+    admin: createAdmin(grid.width, grid.height, players.length, options.seed),
     players,
     aiStates,
     attacks: [],
@@ -288,6 +289,7 @@ export function tickWorld(world: World): void {
   checkEliminations(world);
   checkVictory(world);
   if (world.tick % 10 === 0) tickAdmin(world);
+  tickTowns(world);
 }
 
 function resolveAttacks(world: World): void {

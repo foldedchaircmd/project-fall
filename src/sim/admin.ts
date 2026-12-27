@@ -2,6 +2,7 @@
 import { tickAdminAI } from "./aiAdmin";
 import { aiFocus, national, produce, GOODS, type Economy, type National } from "./economy";
 import { Terrain } from "./grid";
+import type { Road, Town } from "./towns";
 import type { World } from "./world";
 
 export interface Settlement { id: number; name: string; tile: number; country: number; province: number }
@@ -20,19 +21,20 @@ export interface Admin {
   /** Province id + 1 per cell, 0 = unorganised. */
   map: Int32Array; version: number;
   countries: Country[]; settlements: Settlement[]; provinces: Province[];
+  seed: number; towns: Town[]; roads: (Road | undefined)[]; notices: string[]; caravan: boolean;
 }
 
 export const REACH = 40; // cells a province can administer from its seat
 const MAX_LEVEL = 10;
 const NAMES = ["Alder", "Brackwater", "Corran", "Dunmere", "Eastholm", "Falkreach", "Greyford", "Harrow", "Ivybridge", "Kestrel", "Larkfield", "Marrow", "Northam", "Oakhurst", "Pinewatch", "Redcliff", "Stonegate", "Thornby", "Westmarch", "Yarrow"];
 
-export function createAdmin(width: number, height: number, players: number): Admin {
+export function createAdmin(width: number, height: number, players: number, seed = 1): Admin {
   const cell = Math.max(2, Math.ceil(width / 500));
   const cols = Math.ceil(width / cell);
   return {
     cell, cols, map: new Int32Array(cols * Math.ceil(height / cell)), version: 0,
     countries: Array.from({ length: players }, () => ({ capital: null, treasury: 60, income: 0, upkeep: 0, unorganised: 0, eco: national() })),
-    settlements: [], provinces: [],
+    settlements: [], provinces: [], seed, towns: [], roads: [], notices: [], caravan: false,
   };
 }
 
@@ -228,7 +230,9 @@ export function tickAdmin(w: World): void {
     p.population = Math.max(1, p.population + 0.02 * (0.5 + p.autonomy) * p.population * Math.max(-1, 1 - p.population / p.capacity));
     p.income = p.population * 0.08 * quality * (1 + p.development * 0.08);
     const distance = state.capital === null ? 0 : cellsApart(w, a.settlements[state.capital].tile, a.settlements[p.seat].tile) / (REACH * 4);
-    const made = produce(p, state, a.settlements[p.seat].tile, distance);
+    const linked = a.roads.some((r) => r?.finished && r.open && (a.settlements[r.from].province === p.id || a.settlements[r.to].province === p.id));
+    // A finished road halves what is lost on the way.
+    const made = produce(p, state, a.settlements[p.seat].tile, linked ? distance * 0.5 : distance);
     p.income = p.income * 0.75 + made.value * 0.5;
     const tax = p.income * (1 - p.autonomy);
     const works = p.development * 0.4;

@@ -1,0 +1,153 @@
+/** Visible growth: buildings, fields and roads follow the simulation. Deterministic from seed + town id. */
+import { Terrain } from "./grid";
+import type { Settlement } from "./admin";
+import type { World } from "./world";
+
+export type Kind = "hall" | "house" | "market" | "workshop" | "barn" | "hut" | "mine";
+export interface Spot { x: number; y: number }
+export interface Built extends Spot { kind: Kind; at: number }
+export interface Town { slots: Spot[]; plots: Spot[]; buildings: Built[]; fields: Built[]; works: Built[]; tier: number; next: number; nextField: number; target: number }
+export interface Road { from: number; to: number; path: number[]; done: number; finished: boolean; open: boolean; paved: boolean }
+
+export const TIERS = ["camp", "village", "town", "city"];
+export const SCAFFOLD = 25;
+
+const hash = (a: number, b: number, c: number) => (Math.imul(Math.imul(a ^ 0x9e3779b9, 2654435761) ^ b, 2246822519) ^ Math.imul(c, 3266489917)) >>> 0;
+const xy = (w: World, t: number) => ({ x: t % w.grid.width, y: Math.floor(t / w.grid.width) });
+
+function tileAt(w: World, x: number, y: number): number {
+  return x < 0 || y < 0 || x >= w.grid.width || y >= w.grid.height ? -1 : y * w.grid.width + x;
+}
+const dry = (w: World, x: number, y: number) => {
+  const t = tileAt(w, Math.floor(x), Math.floor(y));
+  return t >= 0 && w.grid.terrain.get(t) !== Terrain.Ocean && w.grid.terrain.get(t) !== Terrain.Mountain;
+};
+
+function layout(w: World, s: Settlement, capital: boolean): Town {
+  const c = xy(w, s.tile), seed = w.admin.seed;
+  const others = w.admin.settlements.filter((o) => o.id !== s.id).map((o) => xy(w, o.tile));
+  const mine = (dx: number, dy: number) => others.every((o) => Math.hypot(o.x - c.x - dx, o.y - c.y - dy) >= Math.hypot(dx, dy));
+  const jitter = (dx: number, dy: number) => (hash(seed, s.id, Math.round(dx * 31 + dy * 977)) % 1000) / 1000;
+  const slots: (Spot & { d: number })[] = [], plots: (Spot & { d: number })[] = [];
+  // Rows line the short streets at y = -3, 0 and 3.
+  for (const dy of [-4, -2, -1, 1, 2, 4]) for (let dx = -6; dx <= 6; dx++) {
+    if (capital && Math.abs(dx) <= 1 && (dy === -1 || dy === -2)) continue;
+    if (dry(w, c.x + dx, c.y + dy) && mine(dx, dy)) slots.push({ x: dx, y: dy, d: Math.hypot(dx * 0.8, dy) + jitter(dx, dy) * 2 });
+  }
+  for (let dy = -11; dy <= 9; dy += 2) for (let dx = -15; dx <= 12; dx += 3) {
+    const r = Math.hypot((dx + 1.5) / 1.4, dy + 1);
+    if (r < 6 || r > 10.5 || !mine(dx, dy)) continue;
+    if ([[0, 0], [2.6, 0], [0, 1.6], [2.6, 1.6]].every(([ox, oy]) => dry(w, c.x + dx + ox, c.y + dy + oy))) plots.push({ x: dx, y: dy, d: r + jitter(dx, dy) * 3 });
+  }
+  const byD = (a: { d: number }, b: { d: number }) => a.d - b.d;
+  return { slots: slots.sort(byD), plots: plots.sort(byD), buildings: [], fields: [], works: [], tier: 0, next: w.tick + 5, nextField: w.tick + 20, target: 4 };
+}
+
+/** Nearest tiles of one terrain around a town, for lumber huts and mines. */
+function nearby(w: World, s: Settlement, terrain: number, count: number, kind: Kind): Built[] {
+  const c = xy(w, s.tile), found: Built[] = [];
+  for (let r = 4; r <= 18 && found.length < count; r++) for (let i = 0; i < r * 6 && found.length < count; i++) {
+    const a = ((i + (s.id % 7)) / (r * 6)) * Math.PI * 2;
+    const x = Math.round(Math.cos(a) * r), y = Math.round(Math.sin(a) * r);
+    const t = tileAt(w, c.x + x, c.y + y);
+    if (t >= 0 && w.grid.terrain.get(t) === terrain && found.every((f) => Math.hypot(f.x - x, f.y - y) > 3)) found.push({ x, y, kind, at: w.tick });
+  }
+  return found;
+}
+
+/** Path over admin cells inside the country, avoiding water and mountains. */
+function findPath(w: World, from: number, to: number, country: number): number[] | null {
+  const { cell, cols, map } = w.admin, rows = map.length / cols;
+  const cellOf = (t: number) => Math.floor(xy(w, t).y / cell) * cols + Math.floor(xy(w, t).x / cell);
+  const center = (c: number) => Math.min(w.grid.height - 1, Math.floor(c / cols) * cell + (cell >> 1)) * w.grid.width + Math.min(w.grid.width - 1, (c % cols) * cell + (cell >> 1));
+  const start = cellOf(from), goal = cellOf(to), prev = new Map<number, number>([[start, start]]);
+  const queue = [start];
+  for (let head = 0; head < queue.length && head < 20000; head++) {
+    const c = queue[head];
+    if (c === goal) {
+      const path = [to];
+      for (let n = prev.get(c)!; n !== start; n = prev.get(n)!) path.push(center(n));
+      path.push(from);
+      return path.reverse();
+    }
+    const x = c % cols, y = Math.floor(c / cols);
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+      const nx = x + dx, ny = y + dy, n = ny * cols + nx;
+      if (nx < 0 || ny < 0 || nx >= cols || ny >= rows || prev.has(n)) continue;
+      const t = center(n), p = xy(w, t);
+      if (n !== goal && (w.grid.owner.get(t) !== country || !dry(w, p.x, p.y))) continue;
+      prev.set(n, c);
+      queue.push(n);
+    }
+  }
+  return null;
+}
+
+const note = (w: World, country: number, text: string) => { if (country === 0) w.admin.notices.push(text); };
+
+/** Ten times a second: one more building, field or stretch of road when due. */
+export function tickTowns(w: World): void {
+  const a = w.admin;
+  for (const s of a.settlements) {
+    const p = a.provinces[s.province];
+    if (s.country < 0 || !p) continue;
+    const capital = a.countries[s.country].capital === s.id;
+    const town = (a.towns[s.id] ??= layout(w, s, capital));
+    const share = a.settlements.filter((o) => o.province === p.id && o.country === s.country).length || 1;
+    const people = p.population / share, jobs = p.eco?.jobs;
+    const score = people + p.development * 12;
+    const tier = score < 14 ? 0 : score < 30 ? 1 : score < 60 ? 2 : 3;
+    if (tier > town.tier) note(w, s.country, `${s.name} grew into a ${TIERS[tier]}`);
+    town.tier = tier;
+    town.target = Math.min(town.slots.length, Math.round(4 + people * 0.6 + p.development * 6));
+    if (w.tick >= town.next && town.buildings.length < town.target) {
+      const n = town.buildings.length;
+      const kind: Kind = n === 0 && capital ? "hall" : n === 5 ? "market" : n % 9 === 3 && (jobs?.farms ?? 0) > 0 ? "barn" : n % 7 === 6 && p.development > 0 ? "workshop" : "house";
+      const slot = kind === "hall" ? { x: 0, y: -1 } : town.slots[n];
+      town.buildings.push({ x: slot.x, y: slot.y, kind, at: w.tick });
+      town.next = w.tick + 35;
+    }
+    const fields = Math.min(town.plots.length, Math.round(((jobs?.farms ?? 0) / share) * 4));
+    if (town.fields.length > fields) town.fields.length = fields;
+    else if (w.tick >= town.nextField && town.fields.length < fields) {
+      town.fields.push({ ...town.plots[town.fields.length], kind: "barn", at: w.tick });
+      town.nextField = w.tick + 22;
+    }
+    if (w.tick % 20 === 0) {
+      for (const [kind, on, terrain] of [["hut", (jobs?.forestry ?? 0) > 0.05, Terrain.Forest], ["mine", (jobs?.mines ?? 0) > 0.05, Terrain.Mountain]] as const) {
+        const has = town.works.some((b) => b.kind === kind);
+        if (on && !has) town.works.push(...nearby(w, s, terrain, 2, kind));
+        else if (!on && has) town.works = town.works.filter((b) => b.kind !== kind);
+      }
+    }
+  }
+  tickRoads(w);
+}
+
+function tickRoads(w: World): void {
+  const a = w.admin;
+  for (const s of a.settlements) {
+    let road = a.roads[s.id];
+    if (road && a.settlements[road.to].country !== s.country && a.settlements[road.to].country >= 0 && w.tick % 10 === 0) road = a.roads[s.id] = undefined;
+    if (!road) {
+      if (s.country < 0 || (w.tick + s.id) % 30) continue;
+      const here = xy(w, s.tile), gap = (o: Settlement) => Math.hypot(xy(w, o.tile).x - here.x, xy(w, o.tile).y - here.y);
+      const near = a.settlements.filter((o) => o.id < s.id && o.country === s.country).sort((p, q) => gap(p) - gap(q))[0];
+      const path = near && findPath(w, s.tile, near.tile, s.country);
+      if (path) a.roads[s.id] = { from: s.id, to: near.id, path, done: 0, finished: false, open: true, paved: false };
+      continue;
+    }
+    const end = a.settlements[road.to];
+    if (w.tick % 10 === 0) {
+      road.open = s.country >= 0 && end.country === s.country && road.path.every((t) => w.grid.owner.get(t) === s.country);
+      road.paved = Math.min(a.provinces[s.province]?.development ?? 0, a.provinces[end.province]?.development ?? 0) >= 2;
+    }
+    if (road.finished || !road.open) continue;
+    road.done = Math.min(road.path.length - 1, road.done + 0.15);
+    if (road.done >= road.path.length - 1) {
+      road.finished = true;
+      note(w, s.country, `Road to ${s.name} finished`);
+      if (s.country === 0 && !a.caravan) { a.caravan = true; note(w, 0, "First caravan left"); }
+    }
+  }
+}
