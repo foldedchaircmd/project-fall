@@ -94,6 +94,24 @@ export function rasterize(id: RegionId, width: number, height: number): Uint8Arr
   return terrain;
 }
 
+/** Seeded smooth value noise for deterministic biome placement. */
+function valueNoise2D(seed: number): (x: number, y: number) => number {
+  const hash = (x: number, y: number): number => {
+    let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + seed) | 0;
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+  };
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+  return (x: number, y: number): number => {
+    const x0 = Math.floor(x), y0 = Math.floor(y);
+    const u = smooth(x - x0), v = smooth(y - y0);
+    const a = hash(x0, y0), b = hash(x0 + 1, y0);
+    const c = hash(x0, y0 + 1), d = hash(x0 + 1, y0 + 1);
+    const top = a + (b - a) * u, bottom = c + (d - c) * u;
+    return top + (bottom - top) * v;
+  };
+}
+
 /** Fill the game grid and return the connected land mask used for starting positions. */
 export function buildMap(grid: Grid, id: MapId, seed: number): Uint8Array {
   if (id === "procedural") {

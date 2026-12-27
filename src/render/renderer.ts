@@ -10,14 +10,7 @@ export interface Camera {
   scale: number;
 }
 
-const COLORS = {
-  deepWater: [19, 48, 70],
-  water: [37, 77, 99],
-  lowland: [142, 151, 111],
-  forest: [78, 112, 75],
-  mountain: [139, 135, 119],
-  coast: [190, 174, 126],
-} as const;
+;
 
 function hash(x: number, y: number, seed: number): number {
   let value = (Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263) ^ seed) | 0;
