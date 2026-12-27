@@ -16,6 +16,7 @@ export interface Province {
 }
 export interface Country { capital: number | null; treasury: number; income: number; upkeep: number; unorganised: number; eco: National }
 export interface Admin {
+  rivers?: number[][]; wet?: Set<number>;
   /** Side of one administrative cell in tiles, and cell columns. */
   cell: number; cols: number;
   /** Province id + 1 per cell, 0 = unorganised. */

@@ -52,6 +52,13 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
   ctx.save();
   ctx.lineCap = ctx.lineJoin = "round";
 
+  ctx.strokeStyle = "#4f86b0"; ctx.lineWidth = Math.max(1, s * 0.8);
+  for (const line of a.rivers ?? []) {
+    ctx.beginPath();
+    line.forEach((t, i) => { const c = center(t); if (i) ctx.lineTo(X(c.x), Y(c.y)); else ctx.moveTo(X(c.x), Y(c.y)); });
+    ctx.stroke();
+  }
+
   // Fields lie under everything else.
   if (detail) for (const [id, town] of a.towns.entries()) {
     const at = a.settlements[id], c = center(at.tile);
@@ -75,6 +82,7 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     for (let i = 0; i <= upTo; i++) i ? ctx.lineTo(X(p[i][0]), Y(p[i][1])) : ctx.moveTo(X(p[0][0]), Y(p[0][1]));
     ctx.strokeStyle = "#4d3a24"; ctx.lineWidth = Math.max(2, s * (r.paved ? 0.65 : 0.45)); ctx.stroke();
     ctx.strokeStyle = r.paved ? "#d5ccb4" : "#b59462"; ctx.lineWidth = Math.max(1, s * (r.paved ? 0.45 : 0.3)); ctx.stroke();
+    if (!r.paved) { ctx.strokeStyle = "#8a6c42"; ctx.lineWidth = s * 0.1; ctx.stroke(); } // wheel ruts
   }
 
   if (detail) for (const [id, town] of a.towns.entries()) {
@@ -110,6 +118,16 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
       ctx.strokeStyle = "#f0c56a"; ctx.lineWidth = Math.max(1, s * 0.09);
       ctx.strokeRect(x, y, bw, bh);
       ctx.beginPath(); ctx.moveTo(x, y + bh); ctx.lineTo(x + bw, y); ctx.stroke();
+    }
+  }
+
+  // Plank bridges where finished roads cross a river.
+  if (s > 2) for (const road of a.roads) {
+    if (!road?.finished) continue;
+    for (const p of points(w, road)) {
+      if (!a.wet?.has(Math.floor(p.y) * w.grid.width + Math.floor(p.x))) continue;
+      ctx.fillStyle = "#4d3a24"; ctx.fillRect(X(p.x) - s * 0.7, Y(p.y) - s * 0.5, s * 1.4, s);
+      ctx.fillStyle = "#c79c63"; ctx.fillRect(X(p.x) - s * 0.6, Y(p.y) - s * 0.3, s * 1.2, s * 0.6);
     }
   }
 

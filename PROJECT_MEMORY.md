@@ -174,3 +174,7 @@ Do not change the accepted broad-front expansion mechanic without a concrete reg
 - Done: empty land costs 3 (scales with empire size), interest 1.0017, costlier big-empire wars; minor/major nations with start-screen counts; fields kept inside borders (town overlap still open).
 - Not done: rivers/bridges and terrain-based towns, building variants and road/caravan art, cultures/religion/government.
 - Stage A (local folder project-fall-live) is not on GitHub; it still needs committing and merging with this work.
+
+## 2026-12-27: towns and land
+- Done: per-town population, slower building, no growth/road notices, AI and player towns kept 16 tiles apart, rivers (visual, never a barrier), plank bridges, wheel ruts, forest/rock towns get lumber huts/mines.
+- Not done: fishing docks, separate quarry/hill mine art, farm specialisation, building variants, city walls/temple/market art, ox carts, market stalls, ships and jetties.

@@ -105,6 +105,43 @@ function census(w: World): void {
   }
 }
 
+/** Rivers run from far inland down to the sea. Drawn and built on, never a barrier. */
+function rivers(w: World): void {
+  const a = w.admin, g = w.grid, W = g.width, n = W * g.height;
+  const down = new Int32Array(n).fill(-1), far = new Int32Array(n), queue: number[] = [];
+  for (let i = 0; i < n; i++) if (g.terrain.get(i) === Terrain.Ocean) { down[i] = i; queue.push(i); }
+  for (let h = 0; h < queue.length; h++) {
+    const c = queue[h];
+    for (const d of [c % W ? c - 1 : -1, c % W < W - 1 ? c + 1 : -1, c - W, c + W]) if (d >= 0 && d < n && down[d] < 0) { down[d] = c; far[d] = far[c] + 1; queue.push(d); }
+  }
+  a.rivers = []; a.wet = new Set();
+  for (let k = 0; k < 4000 && a.rivers.length < 14; k++) {
+    let c = hash(a.seed, k, 7) % n;
+    if (far[c] < 18 || a.wet.has(c)) continue;
+    const line: number[] = [];
+    for (let step = 0; g.terrain.get(c) !== Terrain.Ocean; step++, c = down[c]) {
+      const bend = Math.round(Math.sin(step / 5 + k) * 2), t = c + (down[c] === c - 1 || down[c] === c + 1 ? bend * W : bend);
+      line.push(t >= 0 && t < n && g.terrain.get(t) !== Terrain.Ocean ? t : c);
+      if (a.wet.has(c)) break;
+      a.wet.add(c); a.wet.add(line[line.length - 1]);
+    }
+    a.rivers.push(line);
+  }
+}
+
+/** What the surrounding land makes of a town. */
+function trade(w: World, s: Settlement): Kind {
+  const c = xy(w, s.tile);
+  let forest = 0, rock = 0, water = 0;
+  for (let dy = -10; dy <= 10; dy += 2) for (let dx = -10; dx <= 10; dx += 2) {
+    const i = tileAt(w, c.x + dx, c.y + dy);
+    if (i < 0) continue;
+    const kind = w.grid.terrain.get(i);
+    if (kind === Terrain.Forest) forest++; else if (kind === Terrain.Mountain) rock++; else if (kind === Terrain.Ocean || w.admin.wet?.has(i)) water++;
+  }
+  return water > 6 ? "barn" : rock > 8 ? "mine" : forest > 20 ? "hut" : "house";
+}
+
 /** True if a new town here would sit on top of another. */
 export const crowded = (w: World, tile: number) => w.admin.settlements.some((s) => Math.hypot(xy(w, s.tile).x - xy(w, tile).x, xy(w, s.tile).y - xy(w, tile).y) < 16);
 
@@ -113,6 +150,7 @@ const note = (w: World, country: number, text: string) => { if (country === 0) w
 /** Ten times a second: one more building, field or stretch of road when due. */
 export function tickTowns(w: World): void {
   const a = w.admin;
+  if (!a.rivers) rivers(w);
   if (w.tick % 10 === 0) census(w);
   for (const s of a.settlements) {
     const p = a.provinces[s.province];
@@ -148,7 +186,7 @@ export function tickTowns(w: World): void {
       town.nextField = w.tick + 60;
     }
     if (w.tick % 20 === 0) {
-      for (const [kind, on, terrain] of [["hut", (jobs?.forestry ?? 0) > 0.05, Terrain.Forest], ["mine", (jobs?.mines ?? 0) > 0.05, Terrain.Mountain]] as const) {
+      for (const [kind, on, terrain] of [["hut", trade(w, s) === "hut" || (jobs?.forestry ?? 0) > 0.05, Terrain.Forest], ["mine", trade(w, s) === "mine" || (jobs?.mines ?? 0) > 0.05, Terrain.Mountain]] as const) {
         const has = town.works.some((b) => b.kind === kind);
         if (on && !has) town.works.push(...nearby(w, s, terrain, 2, kind));
         else if (!on && has) town.works = town.works.filter((b) => b.kind !== kind);
