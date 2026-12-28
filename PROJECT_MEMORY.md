@@ -276,3 +276,8 @@ Unfinished / limits
 ## Building art (2026-12-28)
 - src/render/buildingArt.ts: three stages, one Iberian-style family; Built.stage upgrades one building at a time on its plot.
 - Next: market/granary/barracks construction and town panel, cultural families, road wear.
+
+## Building art (dimetric)
+- `src/render/buildingArt.ts` paints all buildings, huts and mines in a 2:1 dimetric view, lit from the upper left. Sprite canvas sizes are `ART_PX` in `townArt.ts`.
+- Streets stay square to the screen; building walls sit at an angle to them. Awaiting user approval of this look before adding new building types.
+- Not yet done: culture variants, barracks, granary, guild hall, port, walls, bridge art.
