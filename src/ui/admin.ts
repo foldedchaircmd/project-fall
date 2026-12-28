@@ -1,3 +1,4 @@
+import { populationLabel } from "../sim/admin";
 import { hireMercenaries, MERC_PRICE, MERC_TROOPS } from "../sim/gold";
 /** Dock buttons, town card, national priority and short notices for the human player. */
 import "./admin.css";
@@ -104,7 +105,7 @@ export class AdminPanel {
     const splits = a.settlements.filter((o) => o.province === p.id && canSplit(w, 0, o.id));
     this.paint(this.card, `<button data-act="close" class="close" aria-label="Close">×</button>
       <h3>${state.capital === s.id ? "★ " : ""}${s.name}</h3>
-      <p class="sub">${TIERS[town?.tier ?? 0]} · ${Math.round(s.people ?? p.population / share)}k people · ${((p.income * (1 - p.autonomy)) / share).toFixed(1)} gold/s</p>
+      <p class="sub">${TIERS[town?.tier ?? 0]} · ${populationLabel(s)} people · ${((p.income * (1 - p.autonomy)) / share).toFixed(1)} gold/s</p>
       <div class="bar">${work.map(([k, , color]) => `<i style="background:${color};width:${(jobs![k] / total) * 100}%"></i>`).join("")}</div>
       <p class="legend">${work.map(([, label, color]) => `<span><i style="background:${color}"></i>${label}</span>`).join("")}</p>
       <p>${building}<br>${road}</p>

@@ -51,7 +51,7 @@ export function tickAdminAI(w: World): void {
     const site = crowded || sprawling ? findSite(w, c) : null;
     if (site !== null) {
       if (state.treasury >= cityCost(w, c) + reserve && !tooClose(w, site)) foundSettlement(w, c, site);
-      continue; // otherwise save for it
+      if (state.treasury >= cityCost(w, c) * 0.6) continue; // close: save for it
     }
     const target = own.filter((p) => p.development < 10).sort((p, q) => q.population / q.capacity - p.population / p.capacity)[0];
     if (target && state.treasury >= 25 + reserve) invest(w, c, [target.id], 25);

@@ -244,3 +244,8 @@ Unfinished / limits
 - Triangular expansion not addressed in this milestone.
 - No naval movement. Coarse routing may cut corners on coasts of the largest maps.
 - Garrisons are not drawn on the map and do not defend. Unit sprites are one per type, not scaled by strength.
+
+## Settlement pass 1 (2026-12-28)
+- Settlement.population is per town (thousands); province total is their sum (`reconcile`).
+- Town price 750*n^2; new towns 500-650; slower growth; farmland scales with town count.
+- Open: gold income audit (AI cannot afford town 2 in 10 min), per-town growth/tiers, town panel, buildings, layouts, roads, sprites.

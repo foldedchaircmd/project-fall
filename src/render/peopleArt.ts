@@ -9,7 +9,7 @@ type Map1 = (v: number) => number;
 export function drawPeople(ctx: CanvasRenderingContext2D, w: World, town: Town, at: Settlement, cx: number, cy: number, X: Map1, Y: Map1, s: number): void {
   const homes = town.buildings, t = w.tick;
   if (!homes.length) return;
-  const jobs = w.admin.provinces[at.province]?.eco?.jobs, people = at.people ?? 4;
+  const jobs = w.admin.provinces[at.province]?.eco?.jobs, people = at.population;
   const count = (share = 0) => Math.min(5, Math.ceil((share * people) / 2));
   const box = (color: string, x: number, y: number, bw: number, bh: number) => { ctx.fillStyle = color; ctx.fillRect(X(x), Y(y), bw * s, bh * s); };
   const person = (x: number, y: number, shirt: string, step: number) => {

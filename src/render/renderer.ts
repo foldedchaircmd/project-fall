@@ -1,3 +1,4 @@
+import { populationLabel } from "../sim/admin";
 import { allied, truced } from "../sim/pacts";
 import { drawLabels, drawParchment, farness } from "./parchment";
 /** Canvas renderer: textured geography, transparent ownership overlay and borders. */
@@ -178,8 +179,6 @@ export class Renderer {
       const x = ((town.tile % grid.width) + 0.5 - camera.x) * s, y = (Math.floor(town.tile / grid.width) + 0.5 - camera.y) * s;
       if (x < -100 || y < -100 || x > this.canvas.width + 100 || y > this.canvas.height + 200) continue;
       const isCapital = admin.countries[town.country].capital === town.id;
-      const share = admin.settlements.filter((o) => o.province === town.province).length || 1;
-      const people = Math.round((own[town.province]?.population ?? 0) / share);
       if (!near) {
         ctx.fillStyle = "#fff4d6"; ctx.strokeStyle = "#20170c"; ctx.lineWidth = 2;
         ctx.font = "16px sans-serif";
@@ -192,7 +191,7 @@ export class Renderer {
       ctx.strokeStyle = "rgba(20,14,8,0.85)"; ctx.lineWidth = 3; ctx.fillStyle = "#fff4d6";
       const line = (text: string, font: string, at: number) => { ctx.font = font; ctx.strokeText(text, x, at); ctx.fillText(text, x, at); };
       line((isCapital ? "★ " : "") + town.name, "700 15px 'Barlow Condensed', sans-serif", top);
-      line(`${people}k`, "600 11px 'Barlow Condensed', sans-serif", near ? top + 12 : y + 18);
+      line(populationLabel(town), "600 11px 'Barlow Condensed', sans-serif", near ? top + 12 : y + 18);
     }
   }
 

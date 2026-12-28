@@ -19,7 +19,7 @@ export const national = (): National => ({ stock: { ...empty(), food: 40, timber
 export const ironShare = (seatTile: number) => (((seatTile * 2654435761) >>> 0) % 100) / 100;
 
 /** Thousands of thousand-worker units: thousands of people in, goods per second out. */
-export function produce(p: Province, state: Country, seatTile: number, distance: number): Economy {
+export function produce(p: Province, state: Country, seatTile: number, distance: number, towns = 1): Economy {
   const eco = state.eco, stock = eco.stock, n = Math.max(1, p.cells);
   const workforce = p.population * 0.65 * 0.92; // working age, then participation
   const iron = ironShare(seatTile);
@@ -27,7 +27,8 @@ export function produce(p: Province, state: Country, seatTile: number, distance:
   const boost = (s: Sector) => (eco.focus === s ? 1.35 : 1);
   const limit: Record<Sector, number> = {
     services: workforce * (0.12 + 0.01 * p.development),
-    farms: ((p.lowland + p.coast * 0.5 + p.forest * 0.25) / n) * (8 + p.development * 4) * boost("farms"),
+    farms: ((p.lowland + p.coast * 0.5 + p.forest * 0.25) / n) * (20 + p.development * 6) * Math.max(1, towns) * boost("farms") // each town works its own farmland
+     ,
     forestry: (p.forest / n) * (4 + p.development * 2),
     mines: reserve > 0 && p.development > 0 ? (p.mountain / n) * p.development * 8 * boost("mines") : 0,
     industry: Math.max(0, p.development - 1) * 3 * boost("industry"),

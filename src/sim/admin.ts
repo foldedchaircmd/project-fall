@@ -6,13 +6,13 @@ import { Terrain } from "./grid";
 import type { Road, Town } from "./towns";
 import type { World } from "./world";
 
-export interface Settlement { id: number; name: string; tile: number; country: number; province: number; people?: number }
+export interface Settlement { id: number; name: string; tile: number; country: number; province: number; /** Thousands. Authoritative per settlement. */ population: number }
 export interface Province {
   id: number; name: string; country: number; region: number; seat: number;
   cells: number; lowland: number; forest: number; mountain: number; coast: number;
   development: number; progress: number; funds: number; autonomy: number; income: number;
   /** Thousands of people, and how many the province can currently support. */
-  population: number; capacity: number; upkeep: number; merged?: boolean;
+  population: number; counted?: number; capacity: number; upkeep: number; merged?: boolean;
   eco?: Economy; mined?: number;
 }
 export interface Country { capital: number | null; treasury: number; income: number; upkeep: number; unorganised: number; eco: National }
@@ -44,8 +44,22 @@ export function createAdmin(width: number, height: number, players: number, seed
 const cellOf = (w: World, tile: number) =>
   Math.floor(Math.floor(tile / w.grid.width) / w.admin.cell) * w.admin.cols + Math.floor((tile % w.grid.width) / w.admin.cell);
 
+export const populationLabel = (s: Settlement) => Math.round(s.population * 1000).toLocaleString("en-US");
+
+/** Growth and recruiting change a province total; pass that change to its towns, then total them. */
+export function reconcile(a: Admin): void {
+  for (const p of a.provinces) {
+    const towns = a.settlements.filter((s) => s.province === p.id && s.country === p.country && s.country >= 0);
+    const sum = towns.reduce((n, s) => n + s.population, 0);
+    if (!sum) continue;
+    const change = p.population - (p.counted ?? p.population);
+    for (const s of towns) s.population = Math.max(0.1, s.population + (change * s.population) / sum);
+    p.population = p.counted = towns.reduce((n, s) => n + s.population, 0);
+  }
+}
+
 export const cityCost = (w: World, country: number) =>
-  w.admin.countries[country].capital === null ? (w.admin.capitalPrice ?? 0) : Math.round(80 * w.admin.settlements.filter((s) => s.country === country).length * (w.admin.sites?.some((s) => s.kind === "marble" && s.owner === country) ? 0.75 : 1));
+  w.admin.countries[country].capital === null ? (w.admin.capitalPrice ?? 0) : Math.round(750 * Math.max(1, w.admin.settlements.filter((s) => s.country === country).length) ** 2 * (w.admin.sites?.some((s) => s.kind === "marble" && s.owner === country) ? 0.75 : 1));
 
 /** Found a capital (first) or a city. Returns an error message, or null on success. */
 export function foundSettlement(w: World, country: number, tile: number): string | null {
@@ -63,13 +77,16 @@ export function foundSettlement(w: World, country: number, tile: number): string
   // Join the surrounding province unless it is far enough out to merit its own.
   const host = a.provinces[a.map[cellOf(w, tile)] - 1];
   const joins = host && host.country === country && near(a.settlements[host.seat].tile) < REACH * 0.6;
-  const settlement = { id, name, tile, country, province: joins ? host.id : a.provinces.length };
+  const settlement = { id, name, tile, country, province: joins ? host.id : a.provinces.length,
+    population: state.capital === null ? 10 : 0.5 + ((id * 37) % 150) / 1000 };
+  reconcile(a);
   a.settlements.push(settlement);
   if (!joins) {
-    addProvince(a, settlement, 10);
+    addProvince(a, settlement, settlement.population);
   }
   if (state.capital === null) state.capital = id;
   organise(w);
+  reconcile(a);
   return null;
 }
 
@@ -93,8 +110,9 @@ export function splitProvince(w: World, country: number, townId: number): boolea
   if (!canSplit(w, country, townId) || state.treasury < 40) return false;
   const town = a.settlements[townId], old = a.provinces[town.province];
   state.treasury -= 40;
-  addProvince(a, town, old.population * 0.4).development = old.development >> 1;
-  old.population *= 0.6;
+  addProvince(a, town, town.population).development = old.development >> 1;
+  old.population -= town.population;
+  if (old.counted !== undefined) old.counted -= town.population;
   organise(w);
   return true;
 }
@@ -110,7 +128,7 @@ export function mergeProvince(w: World, country: number, provinceId: number): bo
   if (!into) return false;
   const people = into.population + p.population;
   into.development = Math.floor((into.development * into.population + p.development * p.population) / people);
-  into.population = people;
+  into.population = into.counted = people;
   into.funds += p.funds;
   for (const s of a.settlements) if (s.province === p.id) s.province = into.id;
   p.merged = true;
@@ -171,6 +189,7 @@ export function organise(w: World): void {
   // A town cut off from every province of its new owner starts one of its own.
   for (const s of a.settlements) if (s.province < 0 && s.country >= 0) addProvince(a, s, 5);
 
+  reconcile(a);
   a.countries.forEach((state, country) => {
     // Empty granaries shrink what the land can support; recovery is gradual.
     state.eco.fed = Math.min(1, Math.max(0.6, state.eco.fed + (state.eco.stock.food > 0 ? 0.02 : -0.02)));
@@ -232,12 +251,15 @@ export function tickAdmin(w: World): void {
     p.capacity = Math.min(8 + land * quality * 0.5, 8 + 12 * Math.min(towns, 4) + 20 * p.development + Math.sqrt(land)) * state.eco.fed;
     // Soldiers still eat from this land, so they leave less room for civilians.
     p.capacity = Math.max(1, p.capacity - serving(w, p.id) / 1000);
-    p.population = Math.max(1, p.population + 0.02 * (0.5 + p.autonomy) * p.population * Math.max(-1, 1 - p.population / p.capacity));
+    // Slow growth; an empty granary stops it and slowly drives people away.
+    const room = Math.max(-1, 1 - p.population / p.capacity);
+    const rate = state.eco.stock.food > 0 ? room : Math.min(room, -0.1);
+    p.population = Math.max(0.5, p.population + 0.005 * (0.5 + p.autonomy) * p.population * rate);
     p.income = p.population * 0.08 * quality * (1 + p.development * 0.08);
     const distance = state.capital === null ? 0 : cellsApart(w, a.settlements[state.capital].tile, a.settlements[p.seat].tile) / (REACH * 4);
     const linked = a.roads.some((r) => r?.finished && r.open && (a.settlements[r.from].province === p.id || a.settlements[r.to].province === p.id));
     // A finished road halves what is lost on the way.
-    const made = produce(p, state, a.settlements[p.seat].tile, linked ? distance * 0.5 : distance);
+    const made = produce(p, state, a.settlements[p.seat].tile, linked ? distance * 0.5 : distance, towns);
     p.income = p.income * 0.75 + made.value * 0.5;
     const tax = p.income * (1 - p.autonomy);
     const works = p.development * 0.4;

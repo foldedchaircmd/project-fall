@@ -102,16 +102,6 @@ function findPath(w: World, from: number, to: number, country: number): number[]
   return null;
 }
 
-/** Each town's share of its province's people; the shares add up to the total. */
-function census(w: World): void {
-  const a = w.admin, weight = (s: Settlement) => (a.countries[s.country]?.capital === s.id ? 1.6 : 1) * (a.roads[s.id]?.finished ? 1.25 : 1) * (1 + (a.towns[s.id]?.buildings.length ?? 0) / 12);
-  for (const p of a.provinces) {
-    const towns = a.settlements.filter((s) => s.province === p.id && s.country === p.country && s.country >= 0);
-    const total = towns.reduce((n, s) => n + weight(s), 0);
-    for (const s of towns) s.people = (p.population * weight(s)) / total;
-  }
-}
-
 /** Rivers run from far inland down to the sea. Drawn and built on, never a barrier. */
 function rivers(w: World): void {
   const a = w.admin, g = w.grid, W = g.width, n = W * g.height;
@@ -158,14 +148,13 @@ const note = (w: World, country: number, text: string) => { if (country === 0) w
 export function tickTowns(w: World): void {
   const a = w.admin;
   if (!a.rivers) rivers(w);
-  if (w.tick % 10 === 0) census(w);
   for (const s of a.settlements) {
     const p = a.provinces[s.province];
     if (s.country < 0 || !p) continue;
     const capital = a.countries[s.country].capital === s.id;
     const town = (a.towns[s.id] ??= layout(w, s, capital));
     const share = a.settlements.filter((o) => o.province === p.id && o.country === s.country).length || 1;
-    const people = s.people ?? p.population / share, jobs = p.eco?.jobs;
+    const people = s.population, jobs = p.eco?.jobs;
     const score = people + p.development * 12;
     const tier = score < 14 ? 0 : score < 30 ? 1 : score < 60 ? 2 : 3;
     town.tier = tier;

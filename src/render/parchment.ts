@@ -67,7 +67,6 @@ export function drawLabels(ctx: CanvasRenderingContext2D, w: World, cam: Cam): v
     if (capital) for (let k = 0; k < 10; k++) ctx.lineTo(x + Math.sin((k * Math.PI) / 5) * (k % 2 ? 3 : 7), y - Math.cos((k * Math.PI) / 5) * (k % 2 ? 3 : 7));
     else ctx.arc(x, y, 3.5, 0, 7);
     ctx.fillStyle = "#fff6d8"; ctx.strokeStyle = "#1d150c"; ctx.lineWidth = 1.2; ctx.closePath(); ctx.fill(); ctx.stroke();
-    if (town.people) { ctx.font = "600 11px system-ui"; ctx.fillStyle = "#1d150c"; ctx.fillText(`${town.name} ${Math.round(town.people)}k`, x, y + 14); }
   }
   ctx.restore();
 }
