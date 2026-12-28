@@ -1,3 +1,4 @@
+import { drawLabels, drawParchment, farness } from "./parchment";
 /** Canvas renderer: textured geography, transparent ownership overlay and borders. */
 
 import type { MapId } from "../geo/regions";
@@ -110,10 +111,11 @@ export class Renderer {
       this.countryLines = outlines(cols, 1, ids, (id) => id);
     }
     const ctx = this.ctx;
+    drawParchment(ctx, this.world, camera);
     ctx.save();
     ctx.setTransform(s, 0, 0, s, (x0 - camera.x) * s, (y0 - camera.y) * s);
     ctx.lineWidth = 1.5 / s;
-    ctx.globalAlpha = 0.8;
+    ctx.globalAlpha = 1;
     for (const { key, path } of this.countryLines) { ctx.strokeStyle = this.world.players[key - 1].color; ctx.stroke(path); }
     ctx.restore();
   }
@@ -136,7 +138,7 @@ export class Renderer {
     ctx.setTransform(s, 0, 0, s, -camera.x * s, -camera.y * s);
     ctx.lineJoin = "round";
     const far = s < 2.5;
-    for (const { key, path } of far ? this.regionLines : this.provinceLines) {
+    for (const { key, path } of farness(s) > 0.5 ? [] : far ? this.regionLines : this.provinceLines) {
       const p = own[key - 1], country = far ? Math.floor(key / 100) : p.country;
       if (country < 0) continue;
       ctx.strokeStyle = ctx.fillStyle = players[country].color;
@@ -194,6 +196,7 @@ export class Renderer {
     this.drawOwnership(camera);
     if (detailAlpha(camera.scale) > 0) this.drawCountryLines(camera);
     this.drawAdmin(camera);
+    drawLabels(this.ctx, this.world, camera);
 
     if (this.selectedTile !== null && this.selectedTile >= 0 && this.selectedTile < world.grid.owner.length) {
       const sx = x + (this.selectedTile % world.grid.width) * camera.scale;

@@ -191,3 +191,7 @@ Do not change the accepted broad-front expansion mechanic without a concrete reg
 - Humped troop recovery, mild unrest above 30% of land, AI rests/defends/declares war on the thinnest beatable neighbour, front markers, strength in the leaderboard, up to 20 majors, capital 180 gold.
 - Balance runner: `npx vite-node scripts/balance.ts`.
 - Not done: roads worn by travel, villager street paths, bigger sprites, more ruins, truces and alliances.
+
+## 2026-12-28: fair wars and map look
+- Wars have reasons, warnings, per-target limits, truces, difficulty levels and a war list; enemy land priced the same for all. Parchment zoom-out with curved names, stars and towns; sword markers removed.
+- Open: passive human can lose over half on Standard; refill after 40% is ~7s (target 20-30s); ally-help and truce-break reasons need alliances; roads, street walkers, ruins, alliances.
