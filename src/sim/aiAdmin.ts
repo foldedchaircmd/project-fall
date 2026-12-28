@@ -5,7 +5,7 @@ import { Terrain } from "./grid";
 import type { World } from "./world";
 
 /** Best spot for a new town: unorganised land first, then far from existing towns. */
-function findSite(w: World, country: number): number | null {
+export function findSite(w: World, country: number): number | null {
   const { grid, admin } = w, width = grid.width;
   const towns = admin.settlements.filter((s) => s.country === country).map((s) => s.tile);
   const border = [...(grid.owner.borders[country] ?? [])];

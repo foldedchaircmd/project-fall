@@ -1,3 +1,4 @@
+import { populationLabel } from "../sim/admin";
 /** Recruitment and army panel for the human player. */
 import * as mil from "../sim/military";
 import { UNITS } from "../sim/units";
@@ -85,7 +86,7 @@ export class ArmyPanel {
     } else if (town && town.country === 0) {
       const queue = m.queue.filter((q) => q.town === town.id), garrison = m.garrisons[town.id] ?? [];
       const civilians = w.admin.provinces[town.province]?.population ?? 0;
-      html = `<b>Recruit at ${town.name}</b> ${btn("close", 0, "×")}<br>Province: ${civilians.toFixed(1)}k civilians · ${mil.serving(w, town.province)} serving<br>
+      html = `<b>Recruit at ${town.name}</b> ${btn("close", 0, "×")}<br>${town.name}: ${populationLabel(town)} civilians · ${mil.menOf(garrison)} in garrison<br>Province: ${Math.round(civilians * 1000).toLocaleString("en-US")} civilians · ${mil.serving(w, town.province).toLocaleString("en-US")} military<br>
         ${mil.roster(w, 0).map((t) => { const u = UNITS[t], why = mil.recruitBlock(w, town.id, t); return `${btn("train", t, `${mil.unitName(w, 0, t)} (${u.men})`, !!why)} <small>${u.gold}g${u.timber ? ` ${u.timber} timber` : ""}${u.iron ? ` ${u.iron} iron` : ""} ${u.seconds}s${why ? ` · ${why}` : ""}</small><br>`; }).join("")}
         ${queue.map((q, i) => `<div>${mil.unitName(w, 0, q.type)} ${i ? "waiting" : `${Math.round((q.done / q.need) * 100)}%`} ${btn("cancel", q.id, "Cancel")}</div>`).join("")}
         ${garrison.map((r) => `<p>${line(r)}<br>${btn("disband", r.id, "Disband")}</p>`).join("")}

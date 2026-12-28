@@ -1,3 +1,4 @@
+import { gold } from "./ledger";
 /** Rare resources, ruins and neutral villages: fixed places worth fighting over. */
 import { foundSettlement, cityCost } from "./admin";
 import { Terrain } from "./grid";
@@ -35,17 +36,17 @@ export function tickSites(w: World): void {
     if (o < 0) return true;
     const c = a.countries[o];
     if (o === 0 && taken) a.notices.push(`Took a ${site.kind} site: ${BONUS[site.kind]}`);
-    if (site.kind === "gold") c.treasury += 2;
-    else if (site.kind === "salt") c.treasury += 1;
+    if (site.kind === "gold") gold(c, "gold sites", 2);
+    else if (site.kind === "salt") gold(c, "salt sites", 1);
     else if (site.kind === "horses") w.players[o].troops += 15;
-    else if (site.kind === "ruin") { c.treasury += 40; return false; }
+    else if (site.kind === "ruin") { gold(c, "ruins", 40); return false; }
     else if (site.kind === "village") {
-      if (!site.paid) { c.treasury += 30; site.paid = true; }
+      if (!site.paid) { gold(c, "village tribute", 30); site.paid = true; }
       // It joins as a town once its captor has a capital to join.
       if (c.capital === null) return true;
       const cost = cityCost(w, o);
-      c.treasury += cost;
-      if (crowded(w, site.tile) || foundSettlement(w, o, site.tile) !== null) c.treasury -= cost;
+      gold(c, "village grant", cost);
+      if (crowded(w, site.tile) || foundSettlement(w, o, site.tile) !== null) gold(c, "village grant", -cost);
       return false;
     }
     return true;

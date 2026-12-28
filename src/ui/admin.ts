@@ -79,6 +79,8 @@ export class AdminPanel {
     const set = (id: string, text: string) => { const el = document.getElementById(id); if (el && el.textContent !== text) el.textContent = text; };
     const net = state.income - state.upkeep;
     set("stat-gold", `${Math.floor(state.treasury)} ${net >= 0 ? "+" : ""}${net.toFixed(1)}/s`);
+    const book = document.getElementById("stat-people")?.closest(".stat")?.parentElement;
+    if (book) book.title = "Gold so far\n" + Object.entries(a.countries[0].ledger ?? {}).map(([k, v]) => `${k}: ${v >= 0 ? "+" : ""}${Math.round(v)}`).join("\n");
     set("stat-people", `${Math.round(a.provinces.reduce((n, p) => n + (p.country === 0 ? p.population : 0), 0))}k`);
     set("stat-food", eco.stock.food <= 0 ? "None left!" : eco.flow.food < 0 ? (eco.stock.food < 20 ? "Running low" : "Dropping") : "Plenty");
     if (this.held) return; // do not replace controls mid-click or mid-drag
@@ -105,7 +107,7 @@ export class AdminPanel {
     const splits = a.settlements.filter((o) => o.province === p.id && canSplit(w, 0, o.id));
     this.paint(this.card, `<button data-act="close" class="close" aria-label="Close">×</button>
       <h3>${state.capital === s.id ? "★ " : ""}${s.name}</h3>
-      <p class="sub">${TIERS[town?.tier ?? 0]} · ${populationLabel(s)} people · ${((p.income * (1 - p.autonomy)) / share).toFixed(1)} gold/s</p>
+      <p class="sub">${TIERS[town?.tier ?? 0]} · ${populationLabel(s)} civilians · prosperity ${Math.round(s.prosperity ?? 0)}% · ${((p.income * (1 - p.autonomy)) / share).toFixed(1)} gold/s</p>
       <div class="bar">${work.map(([k, , color]) => `<i style="background:${color};width:${(jobs![k] / total) * 100}%"></i>`).join("")}</div>
       <p class="legend">${work.map(([, label, color]) => `<span><i style="background:${color}"></i>${label}</span>`).join("")}</p>
       <p>${building}<br>${road}</p>

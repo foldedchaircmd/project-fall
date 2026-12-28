@@ -249,3 +249,8 @@ Unfinished / limits
 - Settlement.population is per town (thousands); province total is their sum (`reconcile`).
 - Town price 750*n^2; new towns 500-650; slower growth; farmland scales with town count.
 - Open: gold income audit (AI cannot afford town 2 in 10 min), per-town growth/tiers, town panel, buildings, layouts, roads, sprites.
+
+## Settlement pass 2 (2026-12-28)
+- All gold goes through src/sim/ledger.ts. Towns grow from own housing/fields/road/prosperity.
+- tests/balance.test.ts: upkeep eats nearly all tax (surplus 0-7 gold/min), so 750 is out of reach; prices unchanged pending decision.
+- Next: upkeep/tax decision, town panel, buildings, layouts, roads, sprites.

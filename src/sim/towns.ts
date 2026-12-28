@@ -155,8 +155,9 @@ export function tickTowns(w: World): void {
     const town = (a.towns[s.id] ??= layout(w, s, capital));
     const share = a.settlements.filter((o) => o.province === p.id && o.country === s.country).length || 1;
     const people = s.population, jobs = p.eco?.jobs;
-    const score = people + p.development * 12;
-    const tier = score < 14 ? 0 : score < 30 ? 1 : score < 60 ? 2 : 3;
+    // A stage needs people, sustained prosperity and development together.
+    const pros = s.prosperity ?? 0;
+    const tier = people >= 25 && pros >= 80 && p.development >= 3 ? 3 : people >= 12 && pros >= 50 && p.development >= 2 ? 2 : people >= 4 && pros >= 20 ? 1 : 0;
     town.tier = tier;
     town.target = Math.min(town.slots.length, Math.round(4 + people * 1.5 + p.development * 6));
     if (w.tick >= town.next && town.buildings.length < town.target) {

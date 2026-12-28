@@ -1,3 +1,5 @@
+import { gold } from "./ledger";
+import { moveCivilians } from "./admin";
 /**
  * Campaign armies. Renderer-free.
  * Population model: province.population holds CIVILIANS only (thousands). Recruiting moves people
@@ -47,7 +49,7 @@ export const strength = (a: Army) => a.regiments.reduce((n, r) => n + r.men * UN
 
 const population = (w: World, town: number): { population: number; development: number } | undefined => w.admin.provinces[w.admin.settlements[town].province];
 /** Send people back to civilian life in their home province. */
-const release = (w: World, home: number, men: number) => { const p = w.admin.provinces[w.admin.settlements[home].province]; if (p) p.population += men / 1000; };
+const release = (w: World, home: number, men: number) => moveCivilians(w.admin, home, men / 1000);
 /** Soldiers currently drawn from a province, including those still training. */
 export function serving(w: World, province: number): number {
   const m = w.military, from = (home: number) => w.admin.settlements[home]?.province === province;
@@ -84,8 +86,8 @@ export function recruitBlock(w: World, town: number, type: UnitType): string | n
 export function recruit(w: World, town: number, type: UnitType): boolean {
   if (recruitBlock(w, town, type)) return false;
   const u = UNITS[type], country = w.admin.settlements[town].country, state = w.admin.countries[country];
-  state.treasury -= u.gold; state.eco.stock.timber -= u.timber; state.eco.stock.iron -= u.iron;
-  population(w, town)!.population -= u.men / 1000;
+  gold(state, "recruitment", -u.gold); state.eco.stock.timber -= u.timber; state.eco.stock.iron -= u.iron;
+  moveCivilians(w.admin, town, -u.men / 1000);
   w.military.queue.push({ id: w.military.next++, type, town, country, done: 0, need: u.seconds });
   return true;
 }
@@ -94,7 +96,7 @@ export function cancelRecruit(w: World, id: number): void {
   const q = w.military.queue.find((x) => x.id === id);
   if (!q) return;
   const u = UNITS[q.type], state = w.admin.countries[q.country];
-  state.treasury += u.gold; state.eco.stock.timber += u.timber; state.eco.stock.iron += u.iron;
+  gold(state, "recruitment", u.gold); state.eco.stock.timber += u.timber; state.eco.stock.iron += u.iron;
   release(w, q.town, u.men);
   w.military.queue = w.military.queue.filter((x) => x !== q);
 }
@@ -256,7 +258,7 @@ export function setStance(w: World, army: Army, stance: Stance): string | null {
   const state = w.admin.countries[army.country];
   if (stance === "camp") {
     if (state.treasury < M.campGold || state.eco.stock.timber < M.campTimber) return `A camp needs ${M.campGold} gold and ${M.campTimber} timber.`;
-    state.treasury -= M.campGold; state.eco.stock.timber -= M.campTimber;
+    gold(state, "army camps", -M.campGold); state.eco.stock.timber -= M.campTimber;
   }
   if (stance === "camp" || stance === "ambush") { army.path = []; army.goal = null; }
   army.stance = stance; army.setup = 0;
@@ -365,7 +367,7 @@ function upkeep(w: World): void {
     const men = menOf(army.regiments);
     const pay = men * M.pay;
     const paid = state.treasury >= pay;
-    state.treasury = Math.max(0, state.treasury - pay);
+    gold(state, "army wages", -Math.min(state.treasury, pay));
     if (supplied && state.eco.stock.food > 0) { army.supplies = Math.min(100, army.supplies + 4); state.eco.stock.food = Math.max(0, state.eco.stock.food - men / 4000); }
     else {
       const had = army.supplies;
