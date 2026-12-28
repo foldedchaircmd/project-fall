@@ -63,8 +63,8 @@ export function tickAI(
       const ny = y + dy;
       if (!inBounds(grid, nx, ny)) continue;
       const ni = ny * grid.width + nx;
-      if (grid.terrain.get(ni) === Terrain.Ocean) continue;
-      adjacent.add(grid.owner.get(ni));
+      const o = grid.owner.get(ni);
+      if (o !== ai.id && grid.terrain.get(ni) !== Terrain.Ocean) adjacent.add(o);
     }
   }
 

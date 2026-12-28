@@ -79,7 +79,9 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
 
   if (s > 2) for (const r of a.roads) {
     if (!r) continue;
-    const p = points(w, r), upTo = r.finished ? p.length - 1 : Math.floor((r.done / (r.path.length - 1)) * (p.length - 1));
+    const p = points(w, r);
+    if (!p.some(([u, q]) => onScreen(X(u), Y(q), 2 * s))) continue;
+    const upTo = r.finished ? p.length - 1 : Math.floor((r.done / (r.path.length - 1)) * (p.length - 1));
     if (upTo < 1) continue;
     ctx.globalAlpha = r.open ? 0.95 : 0.3;
     ctx.beginPath();

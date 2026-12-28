@@ -56,6 +56,7 @@ function open(w: World, s: Settlement, dx: number, dy: number): boolean {
     const town = w.admin.towns[o.id];
     if (!town) return true;
     const p = xy(w, o.tile);
+    if (Math.abs(p.x - x) > 40 || Math.abs(p.y - y) > 40) return true; // too far to overlap
     return town.buildings.every((b) => Math.abs(p.x + b.x - x) >= 1.8 || Math.abs(p.y + b.y - y) >= 1.5 || o.id === s.id && (p.x + b.x !== x || p.y + b.y !== y))
       && town.fields.every((f) => x < p.x + f.x - 0.5 || x > p.x + f.x + 2.5 || y < p.y + f.y - 0.5 || y > p.y + f.y + 1.5);
   });
@@ -186,8 +187,7 @@ export function tickTowns(w: World): void {
     if (town.fields.length > fields) town.fields.length = fields;
     else if (w.tick >= town.nextField && town.fields.length < fields) {
       // Farm your own land first.
-      const free = town.plots.filter((q) => open(w, s, q.x, q.y) && open(w, s, q.x + 2, q.y + 1) && inside(q));
-      const plot = free[0];
+      const plot = town.plots.find((q) => open(w, s, q.x, q.y) && open(w, s, q.x + 2, q.y + 1) && inside(q));
       if (plot) town.fields.push({ x: plot.x, y: plot.y, kind: "barn", at: w.tick });
       town.nextField = w.tick + 60;
     }
@@ -202,17 +202,19 @@ export function tickTowns(w: World): void {
   tickRoads(w);
 }
 
+const noPath = new WeakMap<Settlement, number>();
 function tickRoads(w: World): void {
   const a = w.admin;
   for (const s of a.settlements) {
     let road = a.roads[s.id];
     if (road && a.settlements[road.to].country !== s.country && a.settlements[road.to].country >= 0 && w.tick % 10 === 0) road = a.roads[s.id] = undefined;
     if (!road) {
-      if (s.country < 0 || (w.tick + s.id) % 30) continue;
+      if (s.country < 0 || (w.tick + s.id) % 30 || (noPath.get(s) ?? 0) > w.tick) continue;
       const here = xy(w, s.tile), gap = (o: Settlement) => Math.hypot(xy(w, o.tile).x - here.x, xy(w, o.tile).y - here.y);
       const near = a.settlements.filter((o) => o.id < s.id && o.country === s.country).sort((p, q) => gap(p) - gap(q))[0];
       const path = near && findPath(w, s.tile, near.tile, s.country);
       if (path) a.roads[s.id] = { from: s.id, to: near.id, path, done: 0, finished: false, open: true, wear: 0, level: 0 };
+      else if (near) noPath.set(s, w.tick + 600); // a failed search floods the whole country
       continue;
     }
     const end = a.settlements[road.to];
