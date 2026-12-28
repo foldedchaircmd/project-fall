@@ -1,6 +1,6 @@
 import { gold } from "./ledger";
 /** Rare resources, ruins and neutral villages: fixed places worth fighting over. */
-import { foundSettlement, cityCost } from "./admin";
+import { foundSettlement } from "./admin";
 import { Terrain } from "./grid";
 import { crowded } from "./towns";
 import type { World } from "./world";
@@ -44,9 +44,7 @@ export function tickSites(w: World): void {
       if (!site.paid) { gold(c, "village tribute", 30); site.paid = true; }
       // It joins as a town once its captor has a capital to join.
       if (c.capital === null) return true;
-      const cost = cityCost(w, o);
-      gold(c, "village grant", cost);
-      if (crowded(w, site.tile) || foundSettlement(w, o, site.tile) !== null) gold(c, "village grant", -cost);
+      if (!crowded(w, site.tile)) foundSettlement(w, o, site.tile, true);
       return false;
     }
     return true;

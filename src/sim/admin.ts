@@ -16,7 +16,7 @@ export interface Province {
   population: number; counted?: number; capacity: number; upkeep: number; merged?: boolean;
   eco?: Economy; mined?: number;
 }
-export interface Country { ledger?: Record<string, number>; capital: number | null; treasury: number; income: number; upkeep: number; unorganised: number; eco: National }
+export interface Country { ledger?: Record<string, number>; /** Towns ever bought (not the capital, villages or captures); sets the next price. */ paidTownFoundingCount?: number; capital: number | null; treasury: number; income: number; upkeep: number; unorganised: number; eco: National }
 export interface Admin {
   sites?: import("./sites").Site[]; capitalPrice?: number; peak?: number[]; held?: number[];
   rivers?: number[][]; wet?: Set<number>;
@@ -69,18 +69,19 @@ export function reconcile(a: Admin): void {
 }
 
 export const cityCost = (w: World, country: number) =>
-  w.admin.countries[country].capital === null ? (w.admin.capitalPrice ?? 0) : Math.round(750 * Math.max(1, w.admin.settlements.filter((s) => s.country === country).length) ** 2 * (w.admin.sites?.some((s) => s.kind === "marble" && s.owner === country) ? 0.75 : 1));
+  w.admin.countries[country].capital === null ? (w.admin.capitalPrice ?? 0) : Math.round(750 * ((w.admin.countries[country].paidTownFoundingCount ?? 0) + 1) ** 2 * (w.admin.sites?.some((s) => s.kind === "marble" && s.owner === country) ? 0.75 : 1));
 
 /** Found a capital (first) or a city. Returns an error message, or null on success. */
-export function foundSettlement(w: World, country: number, tile: number): string | null {
+export function foundSettlement(w: World, country: number, tile: number, free = false): string | null {
   const a = w.admin, g = w.grid, state = a.countries[country];
   if (g.terrain.get(tile) === Terrain.Ocean || g.owner.get(tile) !== country) return "Found settlements on your own land.";
   if (g.terrain.get(tile) === Terrain.Mountain) return "Mountains are too steep to settle.";
   const width = g.width, near = (t: number) => Math.hypot((t % width) - (tile % width), Math.floor(t / width) - Math.floor(tile / width)) / a.cell;
   if (a.settlements.some((s) => near(s.tile) < 4)) return "Too close to another settlement.";
-  const cost = cityCost(w, country);
+  const cost = free ? 0 : cityCost(w, country);
   if (state.treasury < cost) return `A new city costs ${cost}. Treasury: ${Math.floor(state.treasury)}.`;
   gold(state, "founding", -cost);
+  if (cost > 0 && state.capital !== null) state.paidTownFoundingCount = (state.paidTownFoundingCount ?? 0) + 1;
 
   const id = a.settlements.length;
   const name = NAMES[id % NAMES.length] + (id >= NAMES.length ? ` ${Math.floor(id / NAMES.length) + 1}` : "");

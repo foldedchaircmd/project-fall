@@ -254,3 +254,7 @@ Unfinished / limits
 - All gold goes through src/sim/ledger.ts. Towns grow from own housing/fields/road/prosperity.
 - Balance test: standard mode surplus 0-7 gold/min; gold rush (the real game) rivals end 10 min with 540-1000 gold and ~3.4 towns via free villages, which raise the next town price. Prices unchanged.
 - Next: upkeep/tax decision, town panel, buildings, layouts, roads, sprites.
+
+## Founding price fix (2026-12-28)
+- Price = 750*(Country.paidTownFoundingCount+1)^2, marble -25%. Villages join free (foundSettlement free=true); captures and capital do not count.
+- No save/load system exists yet; the counter must be included when one is added.
