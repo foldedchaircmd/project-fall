@@ -127,10 +127,10 @@ function advance(grid: Grid, players: Player[], attack: Attack): number {
     } else {
       // Enemy land: base combat loss scaled by local defender density (0..1023 => 1x..3x).
       const densityScale = 1 + (target ? Math.min(grid.density.get(tile), 1023) / 1023 : 0) * 2;
-      cost = BASE_COMBAT_LOSS * densityScale * (1 + size / 8000) * (target?.minor ? 0.4 : target?.isAI ? 1.4 : 1);
+      cost = BASE_COMBAT_LOSS * densityScale * (1 + size / 8000) * (target?.minor ? 0.8 : 2.4) * (1 + 0.2 * Math.max(0, (target?.besieged ?? 0) - 1));
       // Defenders lose troops when their territory is contested.
       if (target) {
-        const loss = Math.min(target.troops, DEFENSE_LOSS_PER_TILE / grid.unit);
+        const loss = Math.min(target.troops, DEFENSE_LOSS_PER_TILE / grid.unit, cost * 0.6);
         target.troops -= loss;
         if (target.troops <= 0 && target.tiles <= 1) {
           // Will be eliminated by world.ts when tiles hit 0.

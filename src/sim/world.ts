@@ -1,3 +1,5 @@
+import { declare, tickWars } from "./war";
+import type { Difficulty, War } from "./war";
 import { troopCap } from "./player";
 import { tickSites } from "./sites";
 import { CAPITAL_PRICE, tickGold } from "./gold";
@@ -55,6 +57,7 @@ export interface MatchOptions {
   opponents: number;
   /** Small defensive nations filling the empty land. */
   minors?: number;
+  difficulty?: Difficulty;
   /** Start with no gold; the first capital has to be earned. */
   goldRush?: boolean;
   width?: number;
@@ -66,6 +69,7 @@ export interface MatchOptions {
 }
 
 export interface World {
+  wars: War[]; truces: Map<string, number>; shaken: number[]; before: number[]; difficulty: Difficulty;
   grid: Grid;
   admin: Admin;
   /** Base-resolution geography used for rendering and spawn selection. */
@@ -140,6 +144,7 @@ export function createWorld(options: MatchOptions): World {
   }
 
   const world: World = {
+    wars: [], truces: new Map(), shaken: [], before: [], difficulty: options.difficulty ?? "standard",
     grid,
     base,
     admin: createAdmin(grid.width, grid.height, players.length, options.seed),
@@ -310,7 +315,9 @@ export function tickWorld(world: World): void {
   // 1. Economy: troops grow from territory and interest, capped by size.
   for (const p of players) {
     if (!p.alive) continue;
-    tickEconomy(p, config, troopCap(p, grid.unit), grid.unit, world.landTiles);
+    const gained = tickEconomy(p, config, troopCap(p, grid.unit), grid.unit, world.landTiles);
+    // Defenders rally: each extra enemy speeds the refill.
+    p.troops += Math.min(gained * 0.3 * (p.besieged ?? 0), Math.max(0, troopCap(p, grid.unit) - p.troops - p.committed));
   }
 
   // 2. AI decisions (may launch attacks).
@@ -318,9 +325,7 @@ export function tickWorld(world: World): void {
     if (!p.isAI || !p.alive) continue;
     const state = world.aiStates.get(p.id);
     if (!state) continue;
-    const before = state.war;
-    const attack = tickAI(grid, players, p, state, world.rng, world.attacks);
-    if (state.war === 0 && before !== 0) world.admin.notices.push(`${p.name} declared war on you`);
+    const attack = tickAI(grid, players, p, state, world.rng, world.attacks, world);
     if (attack) world.attacks.push(attack);
   }
 
@@ -334,6 +339,7 @@ export function tickWorld(world: World): void {
   checkVictory(world);
   if (world.tick % 10 === 0) { tickAdmin(world); tickGold(world); tickSites(world); }
   tickTowns(world);
+  tickWars(world);
 }
 
 function resolveAttacks(world: World): void {
@@ -391,6 +397,7 @@ export function playerAttack(world: World, ratio: number, targetId: number, targ
   const human = world.players[0];
   if (!human.alive || !canSelectAttackTarget(world, targetTile)) return false;
   if (world.grid.owner.get(targetTile) !== targetId) return false;
+  if (targetId >= 0) declare(world, 0, targetId, "you attacked them");
 
   // Keep one human neutral expansion order active. A new click redirects the
   // broad front instead of stacking several independent attacks into tendrils.

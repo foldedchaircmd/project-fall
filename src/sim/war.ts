@@ -1,0 +1,42 @@
+/** Declared wars: each has a reason, a warning, a limit and an end. */
+import type { World } from "./world";
+
+export interface War { by: number; on: number; reason: string; since: number; from: number; wave: number }
+export const DIFFICULTY = {
+  relaxed: { limit: 2, warning: 200, eager: 0.15 },
+  standard: { limit: 3, warning: 170, eager: 0.35 },
+  brutal: { limit: 5, warning: 80, eager: 0.9 },
+};
+export type Difficulty = keyof typeof DIFFICULTY;
+
+const pair = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
+export const warBetween = (w: World, a: number, b: number) => w.wars.find((x) => (x.by === a && x.on === b) || (x.by === b && x.on === a));
+export const warsOf = (w: World, i: number) => w.wars.filter((x) => x.by === i || x.on === i);
+/** The defender may strike back at once; the aggressor must wait out the warning. */
+export const mayAttack = (w: World, a: number, b: number) => { const x = warBetween(w, a, b); return !!x && (x.by !== a || (w.tick >= x.from && w.tick >= x.wave && !(w.shaken[b] > w.tick))); };
+
+export function declare(w: World, by: number, on: number, reason: string): boolean {
+  if (warBetween(w, by, on)) return false;
+  const d = DIFFICULTY[w.difficulty], human = by === 0;
+  if (!human && ((w.truces.get(pair(by, on)) ?? 0) > w.tick || w.shaken[on] > w.tick || w.wars.filter((x) => x.on === on).length >= d.limit)) return false;
+  w.wars.push({ by, on, reason, since: w.tick, from: w.tick + (human ? 0 : d.warning), wave: 0 });
+  if (on === 0) w.admin.notices.push(`${w.players[by].name} declares war on you: ${reason}`);
+  return true;
+}
+
+export function tickWars(w: World): void {
+  if (w.tick % 10) return;
+  // A nation that just lost much land gets breathing room.
+  if (w.tick % 150 === 0) w.players.forEach((p, i) => { if (p.tiles < (w.before[i] ?? 0) * 0.85) w.shaken[i] = w.tick + 300; w.before[i] = p.tiles; });
+  w.wars = w.wars.filter((x) => {
+    const by = w.players[x.by], on = w.players[x.on], age = w.tick - x.since;
+    if (!by.alive || !on.alive) return false;
+    // Losing or worn out after about 90 seconds, or three minutes at most: a truce.
+    const tired = x.by !== 0 && (age > 900);
+    if (!tired) return true;
+    w.truces.set(pair(x.by, x.on), w.tick + 1500);
+    if (x.on === 0) w.admin.notices.push(`${by.name} is worn out and offers a truce`);
+    return false;
+  });
+  for (const p of w.players) p.besieged = w.wars.filter((x) => x.on === p.id).length;
+}

@@ -2,6 +2,8 @@
 
 import { Terrain, inBounds } from "./grid";
 import type { Grid } from "./grid";
+import { DIFFICULTY, declare, mayAttack, warBetween, warsOf } from "./war";
+import type { World } from "./world";
 import { troopCap } from "./player";
 import type { Player } from "./player";
 import { launchAttack } from "./expansion";
@@ -12,8 +14,6 @@ export interface AIState {
   cooldown: number;
   /** Ratio of troops the AI likes to commit (varies per nation personality). */
   aggression: number;
-  /** Nation this AI is at war with. */
-  war?: number;
   resting?: boolean;
 }
 
@@ -42,6 +42,7 @@ export function tickAI(
   state: AIState,
   rng: () => number,
   attacks: Attack[] = [],
+  w?: World,
 ): Attack | null {
   if (!ai.alive || ai.tiles === 0) return null;
   state.cooldown--;
@@ -70,27 +71,34 @@ export function tickAI(
   const neutralReachable = adjacent.has(-1);
 
   const army = (p: Player) => p.troops + p.committed;
-  // Defend: hit back at whoever is attacking us, otherwise hold.
   const raid = attacks.find((a) => a.targetId === ai.id && !a.finished);
-  if (raid && adjacent.has(raid.attackerId)) {
-    state.war = raid.attackerId;
-    return army(ai) > army(players[raid.attackerId]) * 0.6 ? launchAttack(ai, 0.35, raid.attackerId) : null;
-  }
+  if (raid && adjacent.has(raid.attackerId)) return army(ai) > army(players[raid.attackerId]) * 0.5 ? launchAttack(ai, 0.3, raid.attackerId) : null;
   if (state.resting) return null;
-  // Rush free land while there is any.
   if (neutralReachable && rng() > 0.15) {
     const rush = launchAttack(ai, ai.minor ? 0.3 : 0.4 + state.aggression * 0.25, -1);
     if (rush) return rush;
   }
 
-  // Boxed in: declare war on the weakest neighbour we can beat, then attack in waves.
-  const margin = ai.minor ? 1.8 : 1.15;
-  let target = state.war !== undefined && adjacent.has(state.war) ? players[state.war] : undefined;
-  if (!target?.alive || army(target) > army(ai) * 1.4) {
-    const thin = (p: Player) => army(p) / Math.max(1, p.tiles);
-    target = [...adjacent].filter((id) => id >= 0 && players[id].alive && (army(ai) > army(players[id]) * margin || full > 0.9))
-      .map((id) => players[id]).sort((p, q) => thin(p) - thin(q))[0];
+  // Press the wars already declared, one wave at a time.
+  const thin = (p: Player) => army(p) / Math.max(1, p.tiles);
+  const near = [...adjacent].filter((id) => id >= 0 && players[id].alive).map((id) => players[id]).sort((p, q) => thin(p) - thin(q));
+  if (!w) return near[0] && army(ai) > army(near[0]) * 1.2 ? launchAttack(ai, 0.3, near[0].id) : null;
+  const foe = near.find((p) => mayAttack(w, ai.id, p.id));
+  if (foe && full > 0.5) {
+    const x = warBetween(w, ai.id, foe.id)!;
+    x.wave = w.tick + 120;
+    return launchAttack(ai, 0.2, foe.id);
   }
-  state.war = target?.id;
-  return target && full > 0.5 ? launchAttack(ai, Math.min(0.6, 0.3 + state.aggression * 0.3), target.id) : null;
+  if (foe) return null;
+
+  // A new war needs a reason.
+  if (warsOf(w, ai.id).length || full < 0.5 || rng() > DIFFICULTY[w.difficulty].eager) return null;
+  const leader = players.reduce((m, p) => (p.tiles > m.tiles ? p : m));
+  for (const p of near) {
+    const reason = army(ai) > army(p) * (ai.minor ? 1.8 : 1.2) ? "your border is weak"
+      : leader === p && p.tiles > ai.tiles * 1.5 ? "you are the largest nation"
+      : full > 0.9 && army(ai) >= army(p) ? "they have no room left to grow" : "";
+    if (reason && declare(w, ai.id, p.id, reason)) return null;
+  }
+  return null;
 }
