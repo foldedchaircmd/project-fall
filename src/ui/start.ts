@@ -107,7 +107,7 @@ export function showStartScreen(onStart: (opts: StartOptions) => void): void {
     <aside>
       <label>Nation name <input id="in-name" maxlength="16" value="Commander" /></label>
       <label>Minor nations <select id="in-minors">${optionList([["0", "none"], ["10", "10, few"], ["20", "20, many"], ["35", "35, crowded"]], "20")}</select></label>
-<label>Major nations <select id="in-opponents">${optionList([["3", "3, skirmish"], ["5", "5, standard"], ["7", "7, crowded"], ["11", "11, chaos"]], "5")}</select></label>
+<label>Major nations <select id="in-opponents">${optionList([["3", "3, skirmish"], ["5", "5, standard"], ["7", "7, crowded"], ["11", "11, chaos"], ["15", "15, war world"], ["20", "20, everyone"]], "5")}</select></label>
       <div id="banners" aria-hidden="true"></div>
       <label>World seed <input id="in-seed" type="number" min="1" max="999999999" value="${1 + Math.floor(Math.random() * 999999998)}" /></label>
       <p id="start-status" role="status"></p>

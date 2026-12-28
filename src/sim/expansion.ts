@@ -18,6 +18,8 @@ export interface Attack {
   troops: number;
   /** Tile chosen by a human to set the preferred direction of an expansion. */
   targetTile?: number;
+  /** Last tile fought over, for the front marker. */
+  front?: number;
   /** Set when no further targets are reachable or the pool cannot pay the next tile. */
   finished?: boolean;
 }
@@ -121,7 +123,7 @@ function advance(grid: Grid, players: Player[], attack: Attack): number {
         terrain.get(tile) === Terrain.Mountain
           ? ATTACK_COST_PER_TILE * 2
           : ATTACK_COST_PER_TILE;
-      cost *= 1 + size / 4000;
+      cost *= (1 + size / 8000) * 0.85;
     } else {
       // Enemy land: base combat loss scaled by local defender density (0..1023 => 1x..3x).
       const densityScale = 1 + (target ? Math.min(grid.density.get(tile), 1023) / 1023 : 0) * 2;
@@ -146,6 +148,7 @@ function advance(grid: Grid, players: Player[], attack: Attack): number {
     attack.troops -= cost;
     spent += cost;
     owner.set(tile, attacker.id);
+    attack.front = tile;
     grid.density.set(tile, 64); // fresh claims start thinly garrisoned
     claimed++;
   }

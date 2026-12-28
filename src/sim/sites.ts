@@ -7,7 +7,7 @@ import type { World } from "./world";
 export type SiteKind = "gold" | "salt" | "horses" | "marble" | "ruin" | "village";
 export interface Site { tile: number; kind: SiteKind; owner: number; paid?: boolean }
 const COUNTS: [SiteKind, number][] = [["gold", 6], ["salt", 6], ["horses", 7], ["marble", 6], ["ruin", 14], ["village", 16]];
-export const BONUS: Record<SiteKind, string> = { gold: "+2 gold a second", salt: "+1 gold a second", horses: "+15 troops a second", marble: "cities cost 25% less", ruin: "80 gold", village: "60 gold and a new town" };
+export const BONUS: Record<SiteKind, string> = { gold: "+2 gold a second", salt: "+1 gold a second", horses: "+15 troops a second", marble: "cities cost 25% less", ruin: "40 gold", village: "30 gold and a new town" };
 
 function place(w: World): Site[] {
   const g = w.grid, sites: Site[] = [], gap = Math.sqrt(w.landTiles / 90);
@@ -38,9 +38,9 @@ export function tickSites(w: World): void {
     if (site.kind === "gold") c.treasury += 2;
     else if (site.kind === "salt") c.treasury += 1;
     else if (site.kind === "horses") w.players[o].troops += 15;
-    else if (site.kind === "ruin") { c.treasury += 80; return false; }
+    else if (site.kind === "ruin") { c.treasury += 40; return false; }
     else if (site.kind === "village") {
-      if (!site.paid) { c.treasury += 60; site.paid = true; }
+      if (!site.paid) { c.treasury += 30; site.paid = true; }
       // It joins as a town once its captor has a capital to join.
       if (c.capital === null) return true;
       const cost = cityCost(w, o);

@@ -186,3 +186,8 @@ Do not change the accepted broad-front expansion mechanic without a concrete reg
 ## 2026-12-27: gold, resources, villages
 - Done: capital costs 150 gold in matches (gold from land, captured towns, ruins, villages); gold/salt/horses/marble sites with pixel art and workers; neutral villages; mercenaries; countdown; chopping/stone-breaking worker.
 - Not done: truces and alliances; separate quarry animation at rock works; 46-AI performance unmeasured.
+
+## 2026-12-28: pacing and AI
+- Humped troop recovery, mild unrest above 30% of land, AI rests/defends/declares war on the thinnest beatable neighbour, front markers, strength in the leaderboard, up to 20 majors, capital 180 gold.
+- Balance runner: `npx vite-node scripts/balance.ts`.
+- Not done: roads worn by travel, villager street paths, bigger sprites, more ruins, truces and alliances.

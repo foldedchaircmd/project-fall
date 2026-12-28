@@ -1,3 +1,4 @@
+import { troopCap } from "./player";
 import { tickSites } from "./sites";
 import { CAPITAL_PRICE, tickGold } from "./gold";
 import { projection } from "../geo/regions";
@@ -38,9 +39,11 @@ const MINOR_COLORS = Array.from({ length: 40 }, (_, i) => "#" + [0, 8, 4].map((n
   return Math.round(255 * (l - 0.35 * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0");
 }).join(""));
 
+PLAYER_COLORS.push("#b0306a", "#1f8a8a", "#c9a227", "#5b3fa8", "#2f6b2f", "#a8501f", "#3a5fcd", "#7a1f1f", "#d4668f", "#4a4a4a");
+
 type Home = [string, number, number];
 const homes = (list: string): Home[] => list.split(";").map((e) => { const [n, lon, lat] = e.split(","); return [n, +lon, +lat]; });
-const MAJORS = homes("Rome,12.5,41.9;Carthage,10.3,36.9;Egypt,31.2,30;Macedon,22.5,40.7;Parthia,57,36;Seleucids,44.5,33.1;Maurya,85,25.6;Han,109,34.3;Athens,23.7,38;Pontus,36,40.6;Armenia,44.5,40");
+const MAJORS = homes("Babylon,44.4,32.5;Gaul,2,47;Germania,10,51;Persis,52.5,30;Kushans,69,35;Satavahana,75,19.5;Xiongnu,105,47;Bosporus,36.5,45.3;Phoenicia,35.5,33.9;Rome,12.5,41.9;Carthage,10.3,36.9;Egypt,31.2,30;Macedon,22.5,40.7;Parthia,57,36;Seleucids,44.5,33.1;Maurya,85,25.6;Han,109,34.3;Athens,23.7,38;Pontus,36,40.6;Armenia,44.5,40");
 const MINORS = homes("Epirus,20.8,39.6;Nabataea,35.4,30.3;Saba,45.3,15.4;Numidia,6.6,36.4;Sparta,22.4,37.1;Syracuse,15.3,37.1;Massalia,5.4,43.3;Iberians,-1,39;Lusitanians,-7.5,39.5;Arverni,3,45.7;Belgae,4,50;Britons,-1,52;Caledonians,-4,57;Cherusci,9,52;Suebi,12,50;Boii,15,49.5;Dacians,24,45.6;Thracians,25.5,42;Illyrians,18,43;Scythians,34,47;Sarmatians,44,48;Colchis,42,42.2;Galatia,32.8,39.9;Bithynia,30,40.7;Pergamon,27.2,39.1;Rhodes,28,36.3;Judea,35.2,31.8;Tyre,35.2,33.3;Kush,33.7,16.9;Axum,38.7,14.1;Garamantes,13,26.5;Mauretania,-5,34;Gerrha,50,25.5;Media,48.5,34.8;Bactria,66.9,36.8;Sogdia,67,39.7;Kalinga,85.8,20.3;Pandya,78,10;Cyrene,21.9,32.8;Etruria,11.5,43");
 
 export type MatchPhase = "running" | "won" | "lost";
@@ -93,7 +96,7 @@ export function createWorld(options: MatchOptions): World {
   const toBase = (t: number) => Math.floor(Math.floor(t / width) / factor) * base.width + Math.floor((t % width) / factor);
   const toWorld = (t: number) => Math.floor((Math.floor(t / base.width) + 0.5) * factor) * width + Math.floor(((t % base.width) + 0.5) * factor);
   const wanted = options.startTile === undefined ? undefined : toBase(options.startTile);
-  const majors = Math.min(Math.max(1, options.opponents), PLAYER_COLORS.length - 1);
+  const majors = Math.min(Math.max(1, options.opponents), 20);
   const spawns = pickSpawns(base, 1 + majors + (options.minors ?? 0), rng, playable, wanted)
     .map((t) => (t === wanted ? options.startTile! : toWorld(t)));
   if (spawns.length < 2) throw new Error("Generated map does not contain enough connected land for a match.");
@@ -307,8 +310,7 @@ export function tickWorld(world: World): void {
   // 1. Economy: troops grow from territory and interest, capped by size.
   for (const p of players) {
     if (!p.alive) continue;
-    const maxTroopsForTiles = p.minor ? 2500 : Math.max(config.startingTroops * 2, (p.tiles / grid.unit) * 30) + p.capBonus;
-    tickEconomy(p, config, maxTroopsForTiles, grid.unit);
+    tickEconomy(p, config, troopCap(p, grid.unit), grid.unit, world.landTiles);
   }
 
   // 2. AI decisions (may launch attacks).
@@ -316,7 +318,9 @@ export function tickWorld(world: World): void {
     if (!p.isAI || !p.alive) continue;
     const state = world.aiStates.get(p.id);
     if (!state) continue;
-    const attack = tickAI(grid, players, p, state, world.rng);
+    const before = state.war;
+    const attack = tickAI(grid, players, p, state, world.rng, world.attacks);
+    if (state.war === 0 && before !== 0) world.admin.notices.push(`${p.name} declared war on you`);
     if (attack) world.attacks.push(attack);
   }
 

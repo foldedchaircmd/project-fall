@@ -1,7 +1,7 @@
 /** Gold rush rules: earning the first capital, loot, and hiring mercenaries. */
 import type { World } from "./world";
 
-export const CAPITAL_PRICE = 150;
+export const CAPITAL_PRICE = 180;
 export const MERC_PRICE = 100;
 export const MERC_TROOPS = 1500;
 
@@ -21,8 +21,8 @@ export function tickGold(w: World): void {
   for (const p of w.players) {
     if (!p.alive) continue;
     const c = a.countries[p.id];
-    if (c.capital === null) c.treasury += 1;
-    if (p.tiles > peak[p.id]) { c.treasury += ((p.tiles - peak[p.id]) / w.grid.unit) * 0.12; peak[p.id] = p.tiles; }
+    if (c.capital === null) c.treasury += 2;
+    if (p.tiles > peak[p.id]) { c.treasury += ((p.tiles - peak[p.id]) / w.grid.unit) * 0.025; peak[p.id] = p.tiles; }
     if (p.isAI && c.capital !== null && p.troops < 600 && c.treasury >= MERC_PRICE + 50) hireMercenaries(w, p.id);
   }
   for (const s of a.settlements) {

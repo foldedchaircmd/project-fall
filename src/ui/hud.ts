@@ -1,3 +1,4 @@
+import { troopCap } from "../sim/player";
 /** HUD: leaderboard, attack ratio slider, troop counts, end screen. */
 
 import type { World } from "../sim/world";
@@ -101,7 +102,7 @@ export class Hud {
     const human = this.world.players[0];
     const cap = Math.max(this.world.config.startingTroops, Math.min(
       this.world.config.maxTroops + human.capBonus,
-      Math.max(this.world.config.startingTroops * 2, (human.tiles / this.world.grid.unit) * 30) + human.capBonus,
+      troopCap(human, this.world.grid.unit),
     ));
     this.statTroops.textContent = `${fmt(human.troops)} / ${fmt(cap)}`;
     const landPct = (human.tiles / this.world.landTiles) * 100;
@@ -118,13 +119,14 @@ export class Hud {
     const players = [...this.world.players].sort((a, b) => b.tiles - a.tiles);
     let html = "";
     for (const p of players.filter((q) => !q.minor)) {
-      const pct = ((p.tiles / this.world.landTiles) * 100).toFixed(1);
+      // Strength: troops per unit of land. Low means a weak target.
+      const pct = `${((p.tiles / this.world.landTiles) * 100).toFixed(1)}% · ⚔${Math.round(((p.troops + p.committed) * this.world.grid.unit) / Math.max(1, p.tiles))}`;
       const dead = !p.alive;
       html += `
         <div class="nation-row ${dead ? "dead" : ""} ${p.id === 0 ? "self" : ""}" data-id="${p.id}">
           <span class="swatch" style="background:${p.color}"></span>
           <span class="nation-name">${p.name}</span>
-          <span class="nation-land">${pct}%</span>
+          <span class="nation-land">${pct}</span>
           <span class="nation-troops">${fmt(p.troops + p.committed)}</span>
         </div>`;
     }

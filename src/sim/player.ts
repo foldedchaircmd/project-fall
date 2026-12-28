@@ -59,12 +59,19 @@ export function createPlayer(
   };
 }
 
+/** Land sets the ceiling. */
+export const troopCap = (p: Player, unit = 1) =>
+  p.minor ? 2500 + (p.tiles / unit) * 8 : Math.max(10_000, (p.tiles / unit) * 30) + p.capBonus;
+
 /** Troops generated this tick from territory + interest, subject to cap. */
-export function tickEconomy(player: Player, config: WorldConfig, maxTroopsForTiles: number, unit = 1): number {
+export function tickEconomy(player: Player, config: WorldConfig, maxTroopsForTiles: number, unit = 1, land = 0): number {
   const fromTerritory = (player.tiles / unit / 1000) * config.growthPerThousandTiles;
   const cap = Math.max(player.minor ? 0 : config.startingTroops, Math.min(config.maxTroops + player.capBonus, maxTroopsForTiles));
   const stored = player.troops + player.committed;
-  const growth = stored * (config.interestPerTick - 1) + fromTerritory;
+  // Hump: a half-spent army refills fastest. Unrest slows an empire holding over 30% of the land.
+  const full = Math.min(0.9, Math.max(0.1, stored / cap));
+  const unrest = land ? Math.max(0.6, 1 - Math.max(0, player.tiles / land - 0.3) * 1.5) : 1;
+  const growth = (stored * (config.interestPerTick - 1) + fromTerritory + cap * 0.0024 * full * (1 - full)) * unrest;
   const gained = Math.max(0, Math.min(growth, cap - stored));
   player.troops += gained;
   return gained;

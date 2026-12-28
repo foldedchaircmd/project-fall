@@ -2,6 +2,7 @@
 
 import { Terrain, inBounds } from "./grid";
 import type { Grid } from "./grid";
+import { troopCap } from "./player";
 import type { Player } from "./player";
 import { launchAttack } from "./expansion";
 import type { Attack } from "./expansion";
@@ -11,6 +12,9 @@ export interface AIState {
   cooldown: number;
   /** Ratio of troops the AI likes to commit (varies per nation personality). */
   aggression: number;
+  /** Nation this AI is at war with. */
+  war?: number;
+  resting?: boolean;
 }
 
 export function createAIState(aggression: number): AIState {
@@ -37,13 +41,16 @@ export function tickAI(
   ai: Player,
   state: AIState,
   rng: () => number,
+  attacks: Attack[] = [],
 ): Attack | null {
   if (!ai.alive || ai.tiles === 0) return null;
   state.cooldown--;
   if (state.cooldown > 0) return null;
-  state.cooldown = ai.minor ? 40 + Math.floor(rng() * 40) : 10 + Math.floor(rng() * 15);
-  // Rest while low on soldiers.
-  if (ai.troops < (ai.minor ? 350 : 1000)) return null;
+  state.cooldown = ai.minor ? 25 + Math.floor(rng() * 25) : 8 + Math.floor(rng() * 10);
+  // Stop when spent, and wait until well recovered.
+  const full = (ai.troops + ai.committed) / troopCap(ai, grid.unit);
+  if (full < 0.2) state.resting = true;
+  else if (full > 0.45) state.resting = false;
 
   // Survey borders: which targets are adjacent, and how much neutral land is reachable?
   const adjacent = new Set<number>(); // -1 included for neutral
@@ -62,49 +69,28 @@ export function tickAI(
 
   const neutralReachable = adjacent.has(-1);
 
-  // Prefer expanding into neutral land early; attack when boxed in or clearly stronger.
-  if (neutralReachable && rng() > 0.15 * state.aggression) {
-    const attack = launchAttack(ai, ai.minor ? 0.25 : 0.4 + state.aggression * 0.3, -1);
-    if (attack) return attack;
+  const army = (p: Player) => p.troops + p.committed;
+  // Defend: hit back at whoever is attacking us, otherwise hold.
+  const raid = attacks.find((a) => a.targetId === ai.id && !a.finished);
+  if (raid && adjacent.has(raid.attackerId)) {
+    state.war = raid.attackerId;
+    return army(ai) > army(players[raid.attackerId]) * 0.6 ? launchAttack(ai, 0.35, raid.attackerId) : null;
+  }
+  if (state.resting) return null;
+  // Rush free land while there is any.
+  if (neutralReachable && rng() > 0.15) {
+    const rush = launchAttack(ai, ai.minor ? 0.3 : 0.4 + state.aggression * 0.25, -1);
+    if (rush) return rush;
   }
 
-  // Pick the weakest adjacent enemy relative to our strength.
-  let bestTarget: Player | null = null;
-  let bestScore = 0;
-  let weakest: Player | null = null;
-  let weakestStrength = Infinity;
-  const mine = ai.troops + ai.committed + (ai.tiles / grid.unit) * 2;
-  for (const id of adjacent) {
-    if (id < 0) continue;
-    const enemy = players[id];
-    if (!enemy || !enemy.alive) continue;
-    const strength = enemy.troops + enemy.committed + (enemy.tiles / grid.unit) * 2;
-    if (strength < weakestStrength) {
-      weakestStrength = strength;
-      weakest = enemy;
-    }
-    // Only attack if we outgun them by a factor; weaker enemies score higher.
-    if (mine < strength * (ai.minor ? 2 : 1.2)) continue;
-    const score = 1 / (strength + 1);
-    if (score > bestScore) {
-      bestScore = score;
-      bestTarget = enemy;
-    }
+  // Boxed in: declare war on the weakest neighbour we can beat, then attack in waves.
+  const margin = ai.minor ? 1.8 : 1.15;
+  let target = state.war !== undefined && adjacent.has(state.war) ? players[state.war] : undefined;
+  if (!target?.alive || army(target) > army(ai) * 1.4) {
+    const thin = (p: Player) => army(p) / Math.max(1, p.tiles);
+    target = [...adjacent].filter((id) => id >= 0 && players[id].alive && (army(ai) > army(players[id]) * margin || full > 0.9))
+      .map((id) => players[id]).sort((p, q) => thin(p) - thin(q))[0];
   }
-
-  // Escalation: a nation stockpiled to its cap must go to war even against
-  // peers, or the map deadlocks in a stalemate.
-  const cap = Math.max(10_000, (ai.tiles / grid.unit) * 30);
-  if (!bestTarget && weakest && ai.troops + ai.committed >= cap * 0.9) {
-    bestTarget = weakest;
-  }
-
-  if (bestTarget) {
-    const ratio = Math.min(0.8, 0.35 + state.aggression * 0.3);
-    const attack = launchAttack(ai, ratio, bestTarget.id);
-    if (attack) return attack;
-  }
-
-  // Nothing worth doing — grow troops and wait.
-  return null;
+  state.war = target?.id;
+  return target && full > 0.5 ? launchAttack(ai, Math.min(0.6, 0.3 + state.aggression * 0.3), target.id) : null;
 }

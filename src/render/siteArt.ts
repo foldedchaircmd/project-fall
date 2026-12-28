@@ -13,6 +13,15 @@ const ART: Record<string, Block[]> = {
 };
 
 export function drawSites(ctx: CanvasRenderingContext2D, w: World, X: (v: number) => number, Y: (v: number) => number, s: number): void {
+  // Fronts: the attacker's colour with crossed swords where fighting is.
+  for (const a of w.attacks) {
+    if (a.targetId < 0 || a.front === undefined || a.finished) continue;
+    const fx = X((a.front % w.grid.width) + 0.5), fy = Y(Math.floor(a.front / w.grid.width) + 0.5), r = Math.max(8, s * 1.2) * (1 + ((w.tick >> 2) & 1) * 0.15);
+    ctx.fillStyle = w.players[a.attackerId].color; ctx.beginPath(); ctx.arc(fx, fy, r, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.beginPath();
+    for (const d of [-1, 1]) { ctx.moveTo(fx - d * r * 0.6, fy - r * 0.6); ctx.lineTo(fx + d * r * 0.6, fy + r * 0.6); }
+    ctx.stroke();
+  }
   const size = Math.max(14, s * 3), u = size / 12, { width, height } = ctx.canvas;
   for (const site of w.admin.sites ?? []) {
     const x = X((site.tile % w.grid.width) + 0.5) - size / 2, y = Y(Math.floor(site.tile / w.grid.width) + 0.5) - size / 2;
