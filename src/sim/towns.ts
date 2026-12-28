@@ -7,7 +7,7 @@ import type { World } from "./world";
 
 export type Kind = "hall" | "house" | "market" | "workshop" | "barn" | "hut" | "mine";
 export interface Spot { x: number; y: number }
-export interface Built extends Spot { kind: Kind; at: number }
+export interface Built extends Spot { kind: Kind; at: number; stage?: number }
 export interface Town { layout: Layout; streets: Line[]; slots: Spot[]; plots: Spot[]; buildings: Built[]; fields: Built[]; works: Built[]; tier: number; next: number; nextField: number; target: number }
 export interface Road { from: number; to: number; path: number[]; done: number; finished: boolean; open: boolean; wear: number; level: number }
 
@@ -168,6 +168,10 @@ export function tickTowns(w: World): void {
     const pros = s.prosperity ?? 0;
     const tier = people >= 25 && pros >= 80 && p.development >= 3 ? 3 : people >= 12 && pros >= 50 && p.development >= 2 ? 2 : people >= 4 && pros >= 20 ? 1 : 0;
     town.tier = tier;
+    // Older buildings are rebuilt one at a time, on the same plot, as the town grows up.
+    const stage = tier >= 3 ? 2 : tier >= 1 ? 1 : 0;
+    const old = w.tick >= town.next && town.buildings.find((b) => (b.stage ?? 0) < stage);
+    if (old) { old.stage = (old.stage ?? 0) + 1; old.at = w.tick; town.next = w.tick + 90; }
     town.target = Math.min(town.slots.length, Math.round(4 + people * 1.5 + p.development * 6));
     if (w.tick >= town.next && town.buildings.length < town.target) {
       const n = town.buildings.length;
@@ -175,7 +179,7 @@ export function tickTowns(w: World): void {
       // Neighbours never build on top of each other.
       const slot = kind === "hall" ? { x: 0, y: 0 } : town.slots.find((q) => open(w, s, q.x, q.y));
       if (!slot) { town.next = w.tick + 90; continue; }
-      town.buildings.push({ x: slot.x, y: slot.y, kind, at: w.tick });
+      town.buildings.push({ x: slot.x, y: slot.y, kind, at: w.tick, stage });
       town.next = w.tick + 90;
     }
     const fields = Math.min(town.plots.length, Math.round(((jobs?.farms ?? 0) / share) * 6));

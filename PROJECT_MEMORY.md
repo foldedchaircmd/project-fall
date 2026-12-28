@@ -272,3 +272,7 @@ Unfinished / limits
 ## Layout engine (2026-12-28)
 - src/sim/layout.ts: six street plans; plots never overlap streets, centre or each other; Town.layout/streets persist.
 - Open: browser check, 28x28 town canvas cost, cultures, new art, town panel, seven buildings, road wear.
+
+## Building art (2026-12-28)
+- src/render/buildingArt.ts: three stages, one Iberian-style family; Built.stage upgrades one building at a time on its plot.
+- Next: market/granary/barracks construction and town panel, cultural families, road wear.

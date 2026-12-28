@@ -1,3 +1,4 @@
+import { paintBuilding, type Art } from "./buildingArt";
 import { ROAD, along } from "../sim/layout";
 import { drawSites } from "./siteArt";
 import { drawPeople } from "./peopleArt";
@@ -15,12 +16,10 @@ const ART: Record<"hut" | "mine" | "ox" | "horse", string[]> = {
 };
 /** Footprint in tiles. */
 const SIZE: Record<Kind, [number, number]> = { house: [2.1, 1.7], market: [2.2, 1.8], workshop: [2.2, 1.75], barn: [2.2, 1.7], hall: [3.2, 2.4], hut: [1.15, 0.86], mine: [1.15, 0.86] };
-const PX = 12; // cached pixels per tile
-const ROOF: Partial<Record<Kind, [string, string]>> = { house: ["#c96a42", "#9c4630"], hall: ["#b8452f", "#8f2f22"], workshop: ["#8293a8", "#5d6b80"], barn: ["#c09a55", "#93703a"] };
-
+const PX = 24; // cached pixels per tile
 const sprites = new Map<string, HTMLCanvasElement>();
-function sprite(kind: keyof typeof ART | Kind, turned = false): HTMLCanvasElement {
-  const key = kind + turned;
+function sprite(kind: keyof typeof ART | Kind, stage = 0): HTMLCanvasElement {
+  const key = kind + stage;
   let c = sprites.get(key);
   if (c) return c;
   c = document.createElement("canvas");
@@ -31,42 +30,31 @@ function sprite(kind: keyof typeof ART | Kind, turned = false): HTMLCanvasElemen
     c.width = rows[0].length; c.height = rows.length;
     rows.forEach((row, y) => [...row].forEach((ch, x) => { if (INK[ch]) box(INK[ch], x, y, 1, 1); }));
   } else {
-    const [tw, th] = turned ? [SIZE[kind][0] * 0.75, SIZE[kind][1] * 1.15] : SIZE[kind];
-    const W = (c.width = Math.round(tw * PX)), H = (c.height = Math.round(th * PX)), eave = H - Math.round(H * 0.28);
-    const roof = ROOF[kind];
-    if (!roof) { // market: paved square with awnings
-      box("#d8cfb2", 0, 0, W, H);
-      [["#d98a2b", 2, 2], ["#3f6ea5", W / 2 + 1, 4], ["#b8452f", 5, H - 8]].forEach(([color, x, y]) => {
-        box("#5a3b22", +x, +y + 5, 8, 2);
-        for (let k = 0; k < 8; k += 2) { box(String(color), +x + k, +y, 1, 5); box("#f1e6c8", +x + k + 1, +y, 1, 5); }
-      });
-    } else {
-      box("#ece0c2", 1, eave, W - 2, H - eave);
-      for (let x = 3; x < W - 3; x += 5) box("#5a3b22", x, eave + 1, 2, 2);
-      if (turned) { box(roof[0], 0, 0, W / 2, eave); box(roof[1], W / 2, 0, W / 2, eave); }
-      else { box(roof[0], 0, 0, W, eave / 2); box(roof[1], 0, eave / 2, W, eave / 2); }
-      g.fillStyle = "#0002";
-      for (let k = 2; k < (turned ? eave : W); k += 3) turned ? g.fillRect(0, k, W, 1) : g.fillRect(k, 0, 1, eave);
-      box("#e8a06f", turned ? W / 2 - 1 : 0, turned ? 0 : eave / 2 - 1, turned ? 1 : W, turned ? eave : 1); // ridge
-    }
+    c.width = Math.round(SIZE[kind][0] * PX); c.height = Math.round(SIZE[kind][1] * PX);
+    paintBuilding(g, kind as Art, stage, c.width, c.height);
   }
   sprites.set(key, c);
   return c;
 }
 
-const layers = new WeakMap<Town, { key: string; canvas: HTMLCanvasElement }>();
+const layers = new WeakMap<Town, Layer>();
+type Layer = { key: string; canvas: HTMLCanvasElement; x: number; y: number; w: number; h: number };
 /** Streets, walls and finished buildings, redrawn only when the town changes. */
-function townLayer(w: World, town: Town, id: number): HTMLCanvasElement {
+function townLayer(w: World, town: Town, id: number): Layer {
   const done = town.buildings.filter((b) => w.tick - b.at >= SCAFFOLD).sort((p, q) => p.y - q.y);
-  const key = `${id}:${town.buildings.length}:${done.length}`;
+  const key = `${id}:${town.buildings.length}:${done.map((b) => b.stage ?? 0).join("")}`;
   let layer = layers.get(town);
-  if (layer?.key === key) return layer.canvas;
+  if (layer?.key === key) return layer;
   const canvas = layer?.canvas ?? document.createElement("canvas");
-  canvas.width = 28 * PX; canvas.height = 28 * PX; // also clears it
-  layers.set(town, { key, canvas });
+  // Only as large as the town has grown.
+  const x0 = Math.min(-7.5, ...town.buildings.map((b) => b.x - 2)), y0 = Math.min(-5.5, ...town.buildings.map((b) => b.y - 2));
+  const wide = Math.max(7.5, ...town.buildings.map((b) => b.x + 2)) - x0, high = Math.max(5.5, ...town.buildings.map((b) => b.y + 2)) - y0;
+  canvas.width = Math.ceil(wide * PX); canvas.height = Math.ceil(high * PX); // also clears it
+  layer = { key, canvas, x: x0, y: y0, w: canvas.width / PX, h: canvas.height / PX };
+  layers.set(town, layer);
   const g = canvas.getContext("2d")!;
   g.imageSmoothingEnabled = false;
-  const X = (x: number) => (x + 14) * PX, Y = (y: number) => (y + 14) * PX;
+  const X = (x: number) => (x - x0) * PX, Y = (y: number) => (y - y0) * PX;
   const box = (color: string, x: number, y: number, bw: number, bh: number) => { g.fillStyle = color; g.fillRect(X(x), Y(y), bw * PX, bh * PX); };
   // Trodden ground, then this town's street plan as far as building has reached.
   for (const b of town.buildings) box("#b9ad7c", b.x - 1.2, b.y - 1, 2.4, 2);
@@ -92,12 +80,12 @@ function townLayer(w: World, town: Town, id: number): HTMLCanvasElement {
       for (const x of [-2.1, 0.55]) box("#a7a49b", x, 1.38, 1.55, 0.22);
     }
     // Upright and centred on its plot, so artwork stays inside the reserved space.
-    const img = sprite(b.kind);
+    const img = sprite(b.kind, b.stage);
     g.fillStyle = "#0004"; g.fillRect(X(b.x) - img.width / 2 + 3, Y(b.y) - img.height / 2 + 3, img.width, img.height);
     g.drawImage(img, X(b.x) - img.width / 2, Y(b.y) - img.height / 2);
     if (b.kind === "hall") for (const x of [-2.3, 1.7]) for (const y of [-1.8, 1.2]) { box("#5f5b52", x, y, 0.6, 0.6); box("#dcd8cc", x + 0.08, y + 0.08, 0.44, 0.4); }
   }
-  return canvas;
+  return layer;
 }
 
 /** Road points in tile units, corners rounded once per road. */
@@ -173,10 +161,11 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     const at = a.settlements[id], c = center(at.tile);
     if (!town || at.country < 0 || !onScreen(X(c.x), Y(c.y), 20 * s)) continue;
     ctx.globalAlpha = detail;
-    ctx.drawImage(townLayer(w, town, id), X(c.x - 14), Y(c.y - 14), 28 * s, 28 * s);
+    const layer = townLayer(w, town, id);
+    ctx.drawImage(layer.canvas, X(c.x + layer.x), Y(c.y + layer.y), layer.w * s, layer.h * s);
     // Only building sites and outlying works are drawn live.
     for (const b of [...town.works, ...town.buildings.filter((q) => w.tick - q.at < SCAFFOLD)]) {
-      const img = sprite(b.kind);
+      const img = sprite(b.kind, b.stage);
       const bw = SIZE[b.kind][0] * s, bh = SIZE[b.kind][1] * s, x = X(c.x + b.x) - bw / 2, y = Y(c.y + b.y) - bh / 2;
       const t = Math.min(1, (w.tick - b.at) / SCAFFOLD);
       if (t >= 1) {
