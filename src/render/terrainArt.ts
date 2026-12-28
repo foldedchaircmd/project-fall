@@ -209,10 +209,17 @@ export class TerrainArt {
     c.beginPath();
     c.rect(sx(0), sy(0), sx(width) - sx(0), sy(height) - sy(0));
     c.clip();
+    const start = performance.now();
     for (let cy = Math.max(0, Math.floor(camera.y / span)); cy * span < Math.min(height, camera.y + viewH / camera.scale); cy++) {
       for (let cx = Math.max(0, Math.floor(camera.x / span)); cx * span < Math.min(width, camera.x + viewW / camera.scale); cx++) {
         const x = sx(cx * span), y = sy(cy * span);
-        c.drawImage(this.chunk(p, cx, cy), x, y, sx((cx + 1) * span) - x, sy((cy + 1) * span) - y);
+        const w = sx((cx + 1) * span) - x, h = sy((cy + 1) * span) - y;
+        // Painting a tile is slow: after 8ms a frame, stretch a coarser one until later.
+        if (p === 1 || this.cache.has(`${p}:${cx}:${cy}`) || performance.now() - start < 8) { c.drawImage(this.chunk(p, cx, cy), x, y, w, h); continue; }
+        let q = p / 2;
+        while (q > 1 && !this.cache.has(`${q}:${Math.floor((cx * q) / p)}:${Math.floor((cy * q) / p)}`)) q /= 2;
+        const k = p / q, size = CHUNK / k;
+        c.drawImage(this.chunk(q, Math.floor(cx / k), Math.floor(cy / k)), (cx % k) * size, (cy % k) * size, size, size, x, y, w, h);
       }
     }
     c.restore();

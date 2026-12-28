@@ -31,7 +31,7 @@ function repaint(w: World): void {
 }
 
 export function drawParchment(ctx: CanvasRenderingContext2D, w: World, cam: Cam): void {
-  if (world !== w || performance.now() - painted > 600) { world = w; painted = performance.now(); repaint(w); }
+  if (world !== w || performance.now() - painted > (farness(cam.scale) ? 600 : 3000)) { world = w; painted = performance.now(); repaint(w); }
   const far = farness(cam.scale);
   if (!far) return;
   ctx.save();
