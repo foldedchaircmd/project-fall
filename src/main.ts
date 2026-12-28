@@ -131,7 +131,7 @@ function startMatch(options: StartOptions): void {
       } else {
         hud.setMessage(ownerId < 0
           ? "Not enough available troops to launch a frontier push."
-          : "You can attack a nation only when your land shares a border with it.");
+          : "Right-click a nation to declare war first. You also need a shared border.");
       }
     },
   });

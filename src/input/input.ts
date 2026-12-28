@@ -106,7 +106,12 @@ export function setupInput(
   canvas.addEventListener("pointerup", onPointerUp);
   canvas.addEventListener("pointercancel", onPointerCancel);
   canvas.addEventListener("wheel", onWheel, { passive: false });
-  canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+  canvas.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.floor(camera.x + (event.clientX - rect.left) / camera.scale), y = Math.floor(camera.y + (event.clientY - rect.top) / camera.scale);
+    if (inBounds(grid, x, y)) canvas.dispatchEvent(new CustomEvent("nationmenu", { bubbles: true, detail: { id: grid.owner.get(idx(grid, x, y)), x: event.clientX, y: event.clientY } }));
+  });
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", onWindowBlur);

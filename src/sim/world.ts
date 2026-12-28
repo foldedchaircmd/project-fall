@@ -1,7 +1,8 @@
+import { warBetween } from "./war";
 import { tickPacts } from "./pacts";
 import type { Offer } from "./pacts";
 import { TUNING } from "./tuning";
-import { declare, tickWars } from "./war";
+import { tickWars } from "./war";
 import type { Difficulty, War } from "./war";
 import { troopCap } from "./player";
 import { tickSites } from "./sites";
@@ -313,6 +314,11 @@ export function tickWorld(world: World): void {
   world.tick++;
   const { grid, players, config } = world;
 
+  // No war, no fighting: a truce sends attackers home.
+  for (const a of world.attacks) if (a.targetId >= 0 && !a.finished && !warBetween(world, a.attackerId, a.targetId)) {
+    players[a.attackerId].troops += a.troops; a.troops = 0; a.finished = true;
+  }
+
   // 1. Economy: troops grow from territory and interest, capped by size.
   for (const p of players) {
     if (!p.alive) continue;
@@ -399,7 +405,7 @@ export function playerAttack(world: World, ratio: number, targetId: number, targ
   const human = world.players[0];
   if (!human.alive || !canSelectAttackTarget(world, targetTile)) return false;
   if (world.grid.owner.get(targetTile) !== targetId) return false;
-  if (targetId >= 0) declare(world, 0, targetId, "you attacked them");
+  if (targetId >= 0 && !warBetween(world, 0, targetId)) return false; // war first
 
   // Keep one human neutral expansion order active. A new click redirects the
   // broad front instead of stacking several independent attacks into tendrils.
