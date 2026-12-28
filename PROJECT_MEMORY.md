@@ -252,5 +252,5 @@ Unfinished / limits
 
 ## Settlement pass 2 (2026-12-28)
 - All gold goes through src/sim/ledger.ts. Towns grow from own housing/fields/road/prosperity.
-- tests/balance.test.ts: upkeep eats nearly all tax (surplus 0-7 gold/min), so 750 is out of reach; prices unchanged pending decision.
+- Balance test: standard mode surplus 0-7 gold/min; gold rush (the real game) rivals end 10 min with 540-1000 gold and ~3.4 towns via free villages, which raise the next town price. Prices unchanged.
 - Next: upkeep/tax decision, town panel, buildings, layouts, roads, sprites.
