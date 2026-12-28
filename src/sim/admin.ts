@@ -2,7 +2,7 @@ import { gold } from "./ledger";
 /** Administrative layer: settlements, provinces, regions. Reads ownership, never writes it. */
 import { tickAdminAI } from "./aiAdmin";
 import { serving } from "./military";
-import { aiFocus, national, produce, GOODS, type Economy, type National } from "./economy";
+import { aiFocus, national, produce, settleFood, GOODS, type Economy, type National } from "./economy";
 import { Terrain } from "./grid";
 import type { Road, Town } from "./towns";
 import type { World } from "./world";
@@ -202,8 +202,6 @@ export function organise(w: World): void {
 
   reconcile(a);
   a.countries.forEach((state, country) => {
-    // Empty granaries shrink what the land can support; recovery is gradual.
-    state.eco.fed = Math.min(1, Math.max(0.6, state.eco.fed + (state.eco.stock.food > 0 ? 0.02 : -0.02)));
     const own = a.provinces.filter((p) => p.country === country);
     if (state.capital === null || a.settlements[state.capital].country !== country) {
       state.capital = [...own].sort((p, q) => q.population - p.population)[0]?.seat ?? null;
@@ -248,8 +246,13 @@ export function tickAdmin(w: World): void {
   const a = w.admin, unit = w.grid.unit;
   const organised = a.countries.map(() => 0);
   const development = a.countries.map(() => 0);
+  const foodProduced = a.countries.map(() => 0);
+  const foodConsumed = a.countries.map(() => 0);
   for (const c of a.countries) { c.income = c.upkeep = 0; for (const k of GOODS) c.eco.flow[k] = 0; }
-  for (const player of w.players) if (player.isAI) a.countries[player.id].eco.focus = aiFocus(a.countries[player.id].eco);
+  for (const player of w.players) if (player.isAI) {
+    const hasFarmableLand = a.provinces.some((p) => p.country === player.id && p.lowland + p.coast * 0.5 + p.forest * 0.25 > 0);
+    a.countries[player.id].eco.focus = aiFocus(a.countries[player.id].eco, hasFarmableLand);
+  }
   for (const player of w.players) player.capBonus = 0;
   for (const p of a.provinces) {
     if (p.country < 0) continue;
@@ -258,23 +261,26 @@ export function tickAdmin(w: World): void {
     const quality = (p.lowland + p.forest * 0.9 + p.mountain * 0.7 + p.coast * 0.3) / n;
     const land = provinceTiles(w, p) / unit;
     organised[p.country] += land;
-    const towns = a.settlements.filter((s) => s.province === p.id && s.country === p.country).length;
     // Each town grows from its own housing, fields, roads and safety; the land caps the province.
     const members = a.settlements.filter((s) => s.province === p.id && s.country === p.country);
     const housing = members.map((s) => 10 + (a.towns[s.id]?.buildings.length ?? 0) * 1.5 + (a.towns[s.id]?.fields.length ?? 0) * 1.5
       + p.development * 20 + Math.sqrt(land / members.length) + (state.capital === s.id ? 8 : 0));
     const room = Math.max(1, 8 + land * quality * 0.5 - serving(w, p.id) / 1000);
     const fit = Math.min(1, room / Math.max(1, housing.reduce((x, y) => x + y, 0)));
-    const fed = state.eco.stock.food > 0;
+    const fed = Math.max(0, Math.min(1, state.eco.fed));
     p.capacity = 0;
     members.forEach((s, k) => {
-      const cap = housing[k] * fit * state.eco.fed;
+      // Food availability affects growth and prosperity, not the settlement's physical housing capacity.
+      const cap = housing[k] * fit;
       const road = a.roads.some((r) => r?.finished && r.open && (r.from === s.id || r.to === s.id));
       let rate = Math.max(-1, 1 - s.population / cap);
-      if (!fed) rate = Math.min(rate, -0.1);
-      else if (road && rate > 0) rate *= 1.25;
+      if (fed < 1) {
+        const shortage = 1 - fed;
+        rate = rate >= 0 ? rate * fed - shortage * 0.1 : rate - shortage * 0.1;
+      } else if (road && rate > 0) rate *= 1.25;
+      const prosperityChange = fed < 0.98 ? -(1 - fed) : rate > 0 ? (road ? 0.3 : 0.2) : 0;
       s.population = Math.max(0.5, s.population + 0.005 * (0.5 + p.autonomy) * s.population * rate);
-      s.prosperity = Math.max(0, Math.min(100, (s.prosperity ?? 0) + (!fed ? -1 : rate > 0 ? (road ? 0.3 : 0.2) : 0)));
+      s.prosperity = Math.max(0, Math.min(100, (s.prosperity ?? 0) + prosperityChange));
       p.capacity += cap;
     });
     if (members.length) p.population = p.counted = members.reduce((n, s) => n + s.population, 0);
@@ -282,7 +288,9 @@ export function tickAdmin(w: World): void {
     const distance = state.capital === null ? 0 : cellsApart(w, a.settlements[state.capital].tile, a.settlements[p.seat].tile) / (REACH * 4);
     const linked = a.roads.some((r) => r?.finished && r.open && (a.settlements[r.from].province === p.id || a.settlements[r.to].province === p.id));
     // A finished road halves what is lost on the way.
-    const made = produce(p, state, a.settlements[p.seat].tile, linked ? distance * 0.5 : distance, towns);
+    const made = produce(p, state, a.settlements[p.seat].tile, linked ? distance * 0.5 : distance, true);
+    foodProduced[p.country] += made.output.food;
+    foodConsumed[p.country] += made.used.food;
     p.income = p.income * 0.75 + made.value * 0.5;
     const tax = p.income * (1 - p.autonomy);
     const works = p.development * 0.4;
@@ -302,6 +310,12 @@ export function tickAdmin(w: World): void {
     }
     w.players[p.country].capBonus += Math.round(p.population) * 50; // manpower
   }
+
+  // Commit national food once, after every province has contributed production and demand.
+  for (let country = 0; country < a.countries.length; country++) {
+    settleFood(a.countries[country].eco, foodProduced[country], foodConsumed[country]);
+  }
+
   a.countries.forEach((state, country) => {
     state.unorganised = Math.max(0, w.players[country].tiles / unit - organised[country]);
     // Running land never takes more than 70% of tax, so sprawl hurts without locking a country up.

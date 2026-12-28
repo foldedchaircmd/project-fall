@@ -258,3 +258,13 @@ Unfinished / limits
 ## Founding price fix (2026-12-28)
 - Price = 750*(Country.paidTownFoundingCount+1)^2, marble -25%. Villages join free (foundSettlement free=true); captures and capital do not count.
 - No save/load system exists yet; the counter must be included when one is added.
+
+
+## Food economy architecture correction (2026-12-28)
+- Agricultural capacity no longer scales with the number of settlements. It is derived from productive province land area (lowland + weighted coast/forest) and development, calibrated per ten administrative cells.
+- Workforce allocation now has explicit balanced and Food-priority farm shares: 39% and 44% of available workforce, respectively, before terrain capacity. At full transport reach these correspond to approximately 105% and 118% of population food demand using the current production/consumption coefficients.
+- Food produced and consumed by each province are aggregated first, then national food stock is updated once per economy tick. This removes province-iteration order effects and per-province food-stock capping.
+- National food state records last-tick gross production, consumption, net flow and a shared fed ratio. Existing reserves buffer temporary deficits over a 120-second planning horizon; all settlements in a country use the same ratio for growth/prosperity.
+- AI prioritizes farming when food sufficiency is stressed or a low reserve coincides with negative food flow, provided it controls productive agricultural land.
+- Food storage remains capped at 500 for now. Imports/local granaries are not implemented by this change. Gold, founding prices, roads, visual systems and military systems were not rebalanced.
+- Focused regression coverage added for productive-land scaling, Food priority, workforce conservation, deferred aggregation, reserve sufficiency, stock bounds and multi-province tickAdmin accounting. Automated tests were authored but not executed in this session.
