@@ -219,3 +219,8 @@ Do not change the accepted broad-front expansion mechanic without a concrete reg
 - Terrain painting is limited to about 8ms a frame, with coarser fallback.
 - Regen is a share of the cap (TUNING.regenBase/regenGain/unrestFloor); measure with scripts/regen.ts.
 - Unfinished: improve relations, browser lag check, city layouts, other architecture.
+
+## 2026-12-28: rounder expansion, zoom stutter
+- advance() scores frontier tiles by owned neighbours + seeded noise; a click is a mild preference (scripts/shape.ts).
+- Terrain tiles paint in slices; ownership layers repaint within budget; borders reuse a padded block (scripts/frame.ts).
+- Unfinished: spatial index, per-settlement population (starting at zero), art direction and regional styles; remaining frame spikes.

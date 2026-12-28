@@ -88,22 +88,21 @@ function advance(grid: Grid, players: Player[], attack: Attack): number {
     return 0;
   }
 
-  // Prioritize the tile the player actually clicked, then spread outward from
-  // that point. AI attacks omit targetTile and use a stable deterministic order.
-  const targetTile = attack.targetTile;
-  if (targetTile !== undefined) {
-    const tx = targetTile % width;
-    const ty = (targetTile / width) | 0;
-    frontier.sort((a, b) => {
-      const ax = a % width;
-      const ay = (a / width) | 0;
-      const bx = b % width;
-      const by = (b / width) | 0;
-      return Math.abs(ax - tx) + Math.abs(ay - ty) - (Math.abs(bx - tx) + Math.abs(by - ty)) || a - b;
-    });
-  } else {
-    frontier.sort((a, b) => a - b);
-  }
+  // Grow round: favour tiles already hugged by our land, with seeded noise so no
+  // direction wins by scan order. A clicked tile is only a mild preference.
+  const target2 = attack.targetTile;
+  const far = frontier.map((t) => (target2 === undefined ? 0 : Math.hypot((t % width) - (target2 % width), Math.floor(t / width) - Math.floor(target2 / width))));
+  const near = Math.min(...far), span = Math.max(1, Math.max(...far) - near);
+  const score = new Map(frontier.map((t, k) => {
+    let hug = 0;
+    for (const [dx, dy] of NEIGHBOR_OFFSETS) {
+      const x = (t % width) + dx, y = Math.floor(t / width) + dy;
+      if (inBounds(grid, x, y) && owner.get(y * width + x) === attacker.id) hug += dx && dy ? 0.5 : 1;
+    }
+    const noise = (Math.imul(t ^ Math.imul(attacker.tiles + 1, 0x9e3779b1), 0x85ebca6b) >>> 0) / 4294967296;
+    return [t, hug + noise * 2 + (1 - (far[k] - near) / span) * 0.6];
+  }));
+  frontier.sort((a, b) => score.get(b)! - score.get(a)!);
 
   // Per-tick expansion budget: claim at most a slice of the frontier so big
   // attacks take several ticks to sweep, like territorial.io waves.
