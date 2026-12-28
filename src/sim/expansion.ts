@@ -1,3 +1,4 @@
+import { TUNING } from "./tuning";
 /** Territorial expansion and combat resolution. Pure functions over Grid + Player state. */
 
 import { Terrain, inBounds } from "./grid";
@@ -44,6 +45,7 @@ const NEIGHBOR_OFFSETS = [
 export function tickAttack(grid: Grid, players: Player[], attack: Attack): number {
   // Larger worlds advance several rings per tick.
   let spent = 0;
+  if (players[attack.targetId]?.shield) attack.finished = true;
   for (let ring = Math.min(4, Math.round(Math.sqrt(grid.unit))); ring > 0 && !attack.finished; ring--) spent += advance(grid, players, attack);
   return spent;
 }
@@ -127,10 +129,12 @@ function advance(grid: Grid, players: Player[], attack: Attack): number {
     } else {
       // Enemy land: base combat loss scaled by local defender density (0..1023 => 1x..3x).
       const densityScale = 1 + (target ? Math.min(grid.density.get(tile), 1023) / 1023 : 0) * 2;
-      cost = BASE_COMBAT_LOSS * densityScale * (1 + size / 8000) * (target?.minor ? 0.8 : 2.4) * (1 + 0.2 * Math.max(0, (target?.besieged ?? 0) - 1));
+      // A well-held realm is hard to crack; a thin one is weak.
+      const held = target ? Math.max(0.7, Math.min(2.5, ((target.troops + target.committed) * grid.unit) / Math.max(1, target.tiles) / TUNING.denseRef)) : 1;
+      cost = BASE_COMBAT_LOSS * densityScale * (1 + size / 8000) * (target?.minor ? TUNING.minorCost : TUNING.enemyCost) * held * (1 + TUNING.siegeCost * Math.max(0, (target?.besieged ?? 0) - 1));
       // Defenders lose troops when their territory is contested.
       if (target) {
-        const loss = Math.min(target.troops, DEFENSE_LOSS_PER_TILE / grid.unit, cost * 0.6);
+        const loss = Math.min(target.troops, DEFENSE_LOSS_PER_TILE / grid.unit, cost * TUNING.defenderShare);
         target.troops -= loss;
         if (target.troops <= 0 && target.tiles <= 1) {
           // Will be eliminated by world.ts when tiles hit 0.

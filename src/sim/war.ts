@@ -1,12 +1,9 @@
+import { TUNING } from "./tuning";
 /** Declared wars: each has a reason, a warning, a limit and an end. */
 import type { World } from "./world";
 
 export interface War { by: number; on: number; reason: string; since: number; from: number; wave: number }
-export const DIFFICULTY = {
-  relaxed: { limit: 2, warning: 200, eager: 0.15 },
-  standard: { limit: 3, warning: 170, eager: 0.35 },
-  brutal: { limit: 5, warning: 80, eager: 0.9 },
-};
+export const DIFFICULTY = TUNING.difficulty;
 export type Difficulty = keyof typeof DIFFICULTY;
 
 const pair = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
@@ -26,8 +23,13 @@ export function declare(w: World, by: number, on: number, reason: string): boole
 
 export function tickWars(w: World): void {
   if (w.tick % 10) return;
-  // A nation that just lost much land gets breathing room.
-  if (w.tick % 150 === 0) w.players.forEach((p, i) => { if (p.tiles < (w.before[i] ?? 0) * 0.85) w.shaken[i] = w.tick + 300; w.before[i] = p.tiles; });
+  // Shock absorber: compare with 30 seconds ago.
+  if (w.tick % 100 === 0) w.players.forEach((p, i) => {
+    const past = (w.before[i] ??= []);
+    if (past.length && p.tiles < past[0] * (1 - TUNING.shockLoss)) { w.shaken[i] = w.tick + TUNING.shockTicks; past.length = 0; }
+    past.push(p.tiles);
+    if (past.length > 3) past.shift();
+  });
   w.wars = w.wars.filter((x) => {
     const by = w.players[x.by], on = w.players[x.on], age = w.tick - x.since;
     if (!by.alive || !on.alive) return false;
@@ -38,5 +40,6 @@ export function tickWars(w: World): void {
     if (x.on === 0) w.admin.notices.push(`${by.name} is worn out and offers a truce`);
     return false;
   });
+  for (const [i, p] of w.players.entries()) p.shield = w.shaken[i] > w.tick;
   for (const p of w.players) p.besieged = w.wars.filter((x) => x.on === p.id).length;
 }

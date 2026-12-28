@@ -1,3 +1,4 @@
+import { TUNING } from "./tuning";
 /** Players/nations: troops, economy, identity. Pure data + pure functions. */
 
 export interface Player {
@@ -20,6 +21,8 @@ export interface Player {
   kills: number;
   /** Number of nations at war on this one. */
   besieged?: number;
+  /** Set briefly after heavy losses: attackers can take nothing. */
+  shield?: boolean;
 }
 
 export interface WorldConfig {
@@ -73,7 +76,7 @@ export function tickEconomy(player: Player, config: WorldConfig, maxTroopsForTil
   // Hump: a half-spent army refills fastest. Unrest slows an empire holding over 30% of the land.
   const full = Math.min(0.9, Math.max(0.1, stored / cap));
   const unrest = land ? Math.max(0.6, 1 - Math.max(0, player.tiles / land - 0.3) * 1.5) : 1;
-  const growth = (stored * (config.interestPerTick - 1) + fromTerritory + cap * 0.00015 * full * (1 - full)) * unrest;
+  const growth = (stored * (config.interestPerTick - 1) + fromTerritory + cap * TUNING.hump * full * (1 - full)) * unrest;
   const gained = Math.max(0, Math.min(growth, cap - stored));
   player.troops += gained;
   return gained;

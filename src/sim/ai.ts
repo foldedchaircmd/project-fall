@@ -86,8 +86,8 @@ export function tickAI(
   const foe = near.find((p) => mayAttack(w, ai.id, p.id));
   if (foe && full > 0.5) {
     const x = warBetween(w, ai.id, foe.id)!;
-    x.wave = w.tick + 120;
-    return launchAttack(ai, 0.2, foe.id);
+    x.wave = w.tick + DIFFICULTY[w.difficulty].wave;
+    return launchAttack(ai, DIFFICULTY[w.difficulty].send, foe.id);
   }
   if (foe) return null;
 

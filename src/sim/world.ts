@@ -1,3 +1,4 @@
+import { TUNING } from "./tuning";
 import { declare, tickWars } from "./war";
 import type { Difficulty, War } from "./war";
 import { troopCap } from "./player";
@@ -69,7 +70,7 @@ export interface MatchOptions {
 }
 
 export interface World {
-  wars: War[]; truces: Map<string, number>; shaken: number[]; before: number[]; difficulty: Difficulty;
+  wars: War[]; truces: Map<string, number>; shaken: number[]; before: number[][]; difficulty: Difficulty;
   grid: Grid;
   admin: Admin;
   /** Base-resolution geography used for rendering and spawn selection. */
@@ -317,7 +318,7 @@ export function tickWorld(world: World): void {
     if (!p.alive) continue;
     const gained = tickEconomy(p, config, troopCap(p, grid.unit), grid.unit, world.landTiles);
     // Defenders rally: each extra enemy speeds the refill.
-    p.troops += Math.min(gained * 0.3 * (p.besieged ?? 0), Math.max(0, troopCap(p, grid.unit) - p.troops - p.committed));
+    p.troops += Math.min(gained * TUNING.rally * (p.besieged ?? 0), Math.max(0, troopCap(p, grid.unit) - p.troops - p.committed));
   }
 
   // 2. AI decisions (may launch attacks).

@@ -1,0 +1,17 @@
+/** Every balance number for refill, defence, war pacing and difficulty. */
+export const TUNING = {
+  hump: 0.00015, // refill curve: share of the cap per tick
+  rally: 0.3, // extra refill per attacker
+  enemyCost: 2.4,
+  minorCost: 0.8,
+  siegeCost: 0.2, // extra attack cost per additional attacker
+  defenderShare: 0.3, // defender loses this share of what the attacker pays
+  denseRef: 8, // troops per tile that count as normally held
+  shockLoss: 0.15, // share of land lost within 30s that raises the shield
+  shockTicks: 200,
+  difficulty: {
+    relaxed: { limit: 2, warning: 200, eager: 0.12, wave: 240, send: 0.13 },
+    standard: { limit: 3, warning: 170, eager: 0.3, wave: 180, send: 0.16 },
+    brutal: { limit: 5, warning: 80, eager: 0.9, wave: 110, send: 0.24 },
+  },
+};
