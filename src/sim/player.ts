@@ -26,10 +26,6 @@ export interface Player {
 }
 
 export interface WorldConfig {
-  /** Base troops generated per tick per 1000 owned tiles. */
-  growthPerThousandTiles: number;
-  /** Interest-like multiplier applied per tick to stored troops (e.g. 1.0007). */
-  interestPerTick: number;
   /** Troops awarded when the match starts. */
   startingTroops: number;
   /** Hard cap on stored troops (scaling with territory is applied by caller). */
@@ -37,8 +33,6 @@ export interface WorldConfig {
 }
 
 export const DEFAULT_CONFIG: WorldConfig = {
-  growthPerThousandTiles: 1.0,
-  interestPerTick: 1.0017,
   startingTroops: 5000,
   maxTroops: 250_000,
 };
@@ -69,14 +63,13 @@ export const troopCap = (p: Player, unit = 1) =>
   p.minor ? 2500 + (p.tiles / unit) * 8 : Math.max(10_000, (p.tiles / unit) * 30) + p.capBonus;
 
 /** Troops generated this tick from territory + interest, subject to cap. */
-export function tickEconomy(player: Player, config: WorldConfig, maxTroopsForTiles: number, unit = 1, land = 0): number {
-  const fromTerritory = (player.tiles / unit / 1000) * config.growthPerThousandTiles;
+export function tickEconomy(player: Player, config: WorldConfig, maxTroopsForTiles: number, _unit = 1, land = 0): number {
   const cap = Math.max(player.minor ? 0 : config.startingTroops, Math.min(config.maxTroops + player.capBonus, maxTroopsForTiles));
   const stored = player.troops + player.committed;
-  // Hump: a half-spent army refills fastest. Unrest slows an empire holding over 30% of the land.
-  const full = Math.min(0.9, Math.max(0.1, stored / cap));
-  const unrest = land ? Math.max(0.6, 1 - Math.max(0, player.tiles / land - 0.3) * 1.5) : 1;
-  const growth = (stored * (config.interestPerTick - 1) + fromTerritory + cap * TUNING.hump * full * (1 - full)) * unrest;
+  // Fast when depleted, slowing toward the cap; a share of the cap, so land still matters.
+  const full = Math.min(1, stored / cap);
+  const unrest = land ? Math.max(TUNING.unrestFloor, 1 - Math.max(0, player.tiles / land - 0.3) * 1.5) : 1;
+  const growth = cap * (TUNING.regenBase + TUNING.regenGain * full) * (1 - full) * unrest;
   const gained = Math.max(0, Math.min(growth, cap - stored));
   player.troops += gained;
   return gained;

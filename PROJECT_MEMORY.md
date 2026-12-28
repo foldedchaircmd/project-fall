@@ -213,3 +213,9 @@ Do not change the accepted broad-front expansion mechanic without a concrete reg
 ## 2026-12-28: Roman-style town art
 - townArt.ts draws roofed buildings, hall compound and streets into one cached canvas per town.
 - Next: check render lag in browser, then layouts, other architecture families, radial menu, pacing.
+
+## 2026-12-28: radial menu, war first, zoom lag, regen
+- Right-click radial menu (ui/diplomacy.ts). Player must declare war before attacking; attacks end when a war ends.
+- Terrain painting is limited to about 8ms a frame, with coarser fallback.
+- Regen is a share of the cap (TUNING.regenBase/regenGain/unrestFloor); measure with scripts/regen.ts.
+- Unfinished: improve relations, browser lag check, city layouts, other architecture.
