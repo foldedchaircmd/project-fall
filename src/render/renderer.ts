@@ -84,9 +84,9 @@ export class Renderer {
             if (id < 0) continue;
             const edge = (x >= step && owner.get(i - step) !== id) || (x < width - step && owner.get(i + step) !== id)
               || (y >= step && owner.get(i - width * step) !== id) || (y < height - step && owner.get(i + width * step) !== id);
-            const bright = 0.62 + (Math.min(grid.density.get(i), 1023) / 1023) * 0.38;
+            const bright = 0.85 + (Math.min(grid.density.get(i), 1023) / 1023) * 0.15;
             const [r, g, b] = colors[id];
-            image.data.set([r * bright, g * bright, b * bright, edge && !close ? 170 : 70], p * 4);
+            image.data.set([r * bright, g * bright, b * bright, edge && !close ? 235 : 150], p * 4);
           }
           c.putImageData(image, 0, 0);
           layer.version = version;
@@ -149,7 +149,7 @@ export class Renderer {
       if (country < 0) continue;
       ctx.strokeStyle = ctx.fillStyle = players[country].color;
       if (!far && (key - 1 === this.hover || key - 1 === this.selected)) { ctx.globalAlpha = 0.09; ctx.fill(path); }
-      ctx.globalAlpha = 0.35; ctx.lineWidth = 1 / s; ctx.stroke(path);
+      ctx.globalAlpha = 0.9; ctx.lineWidth = 1.5 / s; ctx.stroke(path);
     }
     ctx.globalAlpha = 1;
     const capital = admin.countries[0].capital;

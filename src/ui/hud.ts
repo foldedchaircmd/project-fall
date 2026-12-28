@@ -118,7 +118,7 @@ export class Hud {
   private renderLeaderboard(): void {
     const players = [...this.world.players].sort((a, b) => b.tiles - a.tiles);
     let html = "";
-    for (const p of players.filter((q) => !q.minor)) {
+    for (const p of players) {
       // Strength: troops per unit of land. Low means a weak target.
       const pct = `${((p.tiles / this.world.landTiles) * 100).toFixed(1)}% · ⚔${Math.round(((p.troops + p.committed) * this.world.grid.unit) / Math.max(1, p.tiles))}`;
       const dead = !p.alive;

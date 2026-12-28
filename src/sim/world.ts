@@ -39,12 +39,10 @@ export const PLAYER_COLORS = [
 ];
 
 /** Forty well-separated hues, muted so majors stand out. */
-const MINOR_COLORS = Array.from({ length: 40 }, (_, i) => "#" + [0, 8, 4].map((n) => {
-  const k = (n + (i * 137.5) / 30) % 12, l = i % 2 ? 0.42 : 0.58;
-  return Math.round(255 * (l - 0.35 * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0");
-}).join(""));
+/** Minor nations are always grey; three shades keep neighbours apart. */
+const MINOR_COLORS = ["#5c5c5c", "#777777", "#909090"];
 
-PLAYER_COLORS.push("#b0306a", "#1f8a8a", "#c9a227", "#5b3fa8", "#2f6b2f", "#a8501f", "#3a5fcd", "#7a1f1f", "#d4668f", "#4a4a4a");
+PLAYER_COLORS.push("#b0306a", "#1f8a8a", "#c9a227", "#5b3fa8", "#2f6b2f", "#a8501f", "#3a5fcd", "#7a1f1f", "#d4668f", "#62b01e");
 
 type Home = [string, number, number];
 const homes = (list: string): Home[] => list.split(";").map((e) => { const [n, lon, lat] = e.split(","); return [n, +lon, +lat]; });

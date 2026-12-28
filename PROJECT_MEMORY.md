@@ -204,3 +204,8 @@ Do not change the accepted broad-front expansion mechanic without a concrete reg
 ## 2026-12-28: roads worn by travel (step 3)
 - Road wear/level in src/sim/towns.ts, thresholds in TUNING.road. Carts are ox or horse.
 - Next: step 4 (layouts and streets), 5 (ruins), then tier 3.
+
+## 2026-12-28: tick cost and nation visibility
+- scripts/perf.ts (20+30): avg 1.07 to 0.95 ms, p95 5.46 to 4.62 ms; match outcomes changed, so not like-for-like.
+- Sim is unlikely to be the main lag: profile rendering in the browser next. Minors grey, stronger fills.
+- Next: render lag, radial menu + declare-war rule, pacing, layouts, architecture.
