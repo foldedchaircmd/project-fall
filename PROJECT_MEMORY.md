@@ -268,3 +268,7 @@ Unfinished / limits
 - AI prioritizes farming when food sufficiency is stressed or a low reserve coincides with negative food flow, provided it controls productive agricultural land.
 - Food storage remains capped at 500 for now. Imports/local granaries are not implemented by this change. Gold, founding prices, roads, visual systems and military systems were not rebalanced.
 - Focused regression coverage added for productive-land scaling, Food priority, workforce conservation, deferred aggregation, reserve sufficiency, stock bounds and multi-province tickAdmin accounting. Automated tests were authored but not executed in this session.
+
+## Layout engine (2026-12-28)
+- src/sim/layout.ts: six street plans; plots never overlap streets, centre or each other; Town.layout/streets persist.
+- Open: browser check, 28x28 town canvas cost, cultures, new art, town panel, seven buildings, road wear.

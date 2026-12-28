@@ -1,3 +1,4 @@
+import { ROAD, along } from "../sim/layout";
 import { drawSites } from "./siteArt";
 import { drawPeople } from "./peopleArt";
 /** Original pixel art for towns, fields, roads and carts. Sprites are drawn once, then scaled. */
@@ -13,7 +14,7 @@ const ART: Record<"hut" | "mine" | "ox" | "horse", string[]> = {
   mine: ["...ss...", ".ssSSss.", "ssSSSSss", "sdkkkkds", "sdkkkkds", "sdkkkkds"],
 };
 /** Footprint in tiles. */
-const SIZE: Record<Kind, [number, number]> = { house: [1.6, 1.3], market: [1.9, 1.5], workshop: [1.8, 1.45], barn: [1.8, 1.4], hall: [2.8, 1.9], hut: [1.15, 0.86], mine: [1.15, 0.86] };
+const SIZE: Record<Kind, [number, number]> = { house: [2.1, 1.7], market: [2.2, 1.8], workshop: [2.2, 1.75], barn: [2.2, 1.7], hall: [3.2, 2.4], hut: [1.15, 0.86], mine: [1.15, 0.86] };
 const PX = 12; // cached pixels per tile
 const ROOF: Partial<Record<Kind, [string, string]>> = { house: ["#c96a42", "#9c4630"], hall: ["#b8452f", "#8f2f22"], workshop: ["#8293a8", "#5d6b80"], barn: ["#c09a55", "#93703a"] };
 
@@ -61,42 +62,40 @@ function townLayer(w: World, town: Town, id: number): HTMLCanvasElement {
   let layer = layers.get(town);
   if (layer?.key === key) return layer.canvas;
   const canvas = layer?.canvas ?? document.createElement("canvas");
-  canvas.width = 15 * PX; canvas.height = 11 * PX; // also clears it
+  canvas.width = 28 * PX; canvas.height = 28 * PX; // also clears it
   layers.set(town, { key, canvas });
   const g = canvas.getContext("2d")!;
   g.imageSmoothingEnabled = false;
-  const X = (x: number) => (x + 7.5) * PX, Y = (y: number) => (y + 5.5) * PX;
+  const X = (x: number) => (x + 14) * PX, Y = (y: number) => (y + 14) * PX;
   const box = (color: string, x: number, y: number, bw: number, bh: number) => { g.fillStyle = color; g.fillRect(X(x), Y(y), bw * PX, bh * PX); };
-  // Trodden ground, then streets as long as the houses on them.
-  for (const b of town.buildings) box("#b9ad7c", b.x - 0.9, b.y - 0.7, 1.8, 1.4);
-  let top = 0, bottom = 0;
-  for (const street of [-3, 0, 3]) {
-    const on = town.buildings.filter((b) => Math.abs(b.y - street) <= 1);
-    if (!on.length) continue;
-    top = Math.min(top, street); bottom = Math.max(bottom, street);
-    const left = Math.min(0, ...on.map((b) => b.x)), right = Math.max(0, ...on.map((b) => b.x));
-    box("#d6c59a", left, street - 0.18, right - left, 0.36);
+  // Trodden ground, then this town's street plan as far as building has reached.
+  for (const b of town.buildings) box("#b9ad7c", b.x - 1.2, b.y - 1, 2.4, 2);
+  g.strokeStyle = "#d6c59a"; g.lineWidth = ROAD * 2 * PX; g.lineCap = "round";
+  for (const line of town.streets) {
+    const pts = along(line, 0.5);
+    for (let i = 1; i < pts.length; i++) {
+      const [x, y] = pts[i];
+      if (!town.buildings.some((b) => Math.abs(b.x - x) < 3 && Math.abs(b.y - y) < 2.6)) continue;
+      g.beginPath(); g.moveTo(X(pts[i - 1][0]), Y(pts[i - 1][1])); g.lineTo(X(x), Y(y)); g.stroke();
+    }
   }
-  box("#d6c59a", -0.18, top, 0.36, bottom - top);
   for (const [tx, ty] of [[-6.8, -1.5], [6.7, 1.4], [-4.5, 4.9], [3.8, -4.9], [6.4, -3], [-6.3, 2.8]]) {
     for (const [color, r, d] of [["#3f5a2c", 0.45, 0.1], ["#5f8040", 0.38, 0]] as const) {
       g.fillStyle = color; g.beginPath(); g.arc(X(tx + d), Y(ty + d), r * PX, 0, 7); g.fill();
     }
   }
   for (const b of done) {
-    if (b.kind === "hall") { // walled compound with gates on the main street
-      box("#cdb98c", -2.3, -3.1, 4.6, 3.2);
-      for (const y of [-3.1, -0.15]) for (const x of [-2.3, 0.45]) box("#a7a49b", x, y, 1.85, 0.25);
-      for (const x of [-2.3, 2.05]) box("#a7a49b", x, -3.1, 0.25, 3.2);
+    if (b.kind === "hall") { // walled compound, open towards the street below
+      box("#cdb98c", -2.1, -1.6, 4.2, 3.2);
+      box("#a7a49b", -2.1, -1.6, 4.2, 0.22);
+      for (const x of [-2.1, 1.88]) box("#a7a49b", x, -1.6, 0.22, 3.2);
+      for (const x of [-2.1, 0.55]) box("#a7a49b", x, 1.38, 1.55, 0.22);
     }
-    const turned = b.kind === "house" && (b.x + b.y) % 2 !== 0, img = sprite(b.kind, turned);
-    g.save();
-    g.translate(X(b.x), Y(b.kind === "hall" ? -1.5 : b.y));
-    if (b.kind !== "hall") g.rotate((Math.abs(b.x * 7 + b.y * 13) % 5 - 2) * 0.07);
-    g.fillStyle = "#0004"; g.fillRect(-img.width / 2 + 3, -img.height / 2 + 3, img.width, img.height);
-    g.drawImage(img, -img.width / 2, -img.height / 2);
-    g.restore();
-    if (b.kind === "hall") for (const x of [-2.5, 1.85]) for (const y of [-3.3, -0.35]) { box("#5f5b52", x, y, 0.65, 0.65); box("#dcd8cc", x + 0.08, y + 0.08, 0.49, 0.45); }
+    // Upright and centred on its plot, so artwork stays inside the reserved space.
+    const img = sprite(b.kind);
+    g.fillStyle = "#0004"; g.fillRect(X(b.x) - img.width / 2 + 3, Y(b.y) - img.height / 2 + 3, img.width, img.height);
+    g.drawImage(img, X(b.x) - img.width / 2, Y(b.y) - img.height / 2);
+    if (b.kind === "hall") for (const x of [-2.3, 1.7]) for (const y of [-1.8, 1.2]) { box("#5f5b52", x, y, 0.6, 0.6); box("#dcd8cc", x + 0.08, y + 0.08, 0.44, 0.4); }
   }
   return canvas;
 }
@@ -174,11 +173,11 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     const at = a.settlements[id], c = center(at.tile);
     if (!town || at.country < 0 || !onScreen(X(c.x), Y(c.y), 20 * s)) continue;
     ctx.globalAlpha = detail;
-    ctx.drawImage(townLayer(w, town, id), X(c.x - 7.5), Y(c.y - 5.5), 15 * s, 11 * s);
+    ctx.drawImage(townLayer(w, town, id), X(c.x - 14), Y(c.y - 14), 28 * s, 28 * s);
     // Only building sites and outlying works are drawn live.
     for (const b of [...town.works, ...town.buildings.filter((q) => w.tick - q.at < SCAFFOLD)]) {
       const img = sprite(b.kind);
-      const bw = SIZE[b.kind][0] * s, bh = SIZE[b.kind][1] * s, x = X(c.x + b.x) - bw / 2, y = Y(c.y + b.y) + s / 2 - bh;
+      const bw = SIZE[b.kind][0] * s, bh = SIZE[b.kind][1] * s, x = X(c.x + b.x) - bw / 2, y = Y(c.y + b.y) - bh / 2;
       const t = Math.min(1, (w.tick - b.at) / SCAFFOLD);
       if (t >= 1) {
         ctx.fillStyle = "#0004"; ctx.fillRect(x + bw * 0.15, y + bh - s * 0.1, bw * 0.85, s * 0.2);
