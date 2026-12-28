@@ -1,5 +1,6 @@
 /** Administrative layer: settlements, provinces, regions. Reads ownership, never writes it. */
 import { tickAdminAI } from "./aiAdmin";
+import { serving } from "./military";
 import { aiFocus, national, produce, GOODS, type Economy, type National } from "./economy";
 import { Terrain } from "./grid";
 import type { Road, Town } from "./towns";
@@ -229,6 +230,8 @@ export function tickAdmin(w: World): void {
     const towns = a.settlements.filter((s) => s.province === p.id && s.country === p.country).length;
     // Food from the land and housing from towns and development both limit population.
     p.capacity = Math.min(8 + land * quality * 0.5, 8 + 12 * Math.min(towns, 4) + 20 * p.development + Math.sqrt(land)) * state.eco.fed;
+    // Soldiers still eat from this land, so they leave less room for civilians.
+    p.capacity = Math.max(1, p.capacity - serving(w, p.id) / 1000);
     p.population = Math.max(1, p.population + 0.02 * (0.5 + p.autonomy) * p.population * Math.max(-1, 1 - p.population / p.capacity));
     p.income = p.population * 0.08 * quality * (1 + p.development * 0.08);
     const distance = state.capital === null ? 0 : cellsApart(w, a.settlements[state.capital].tile, a.settlements[p.seat].tile) / (REACH * 4);

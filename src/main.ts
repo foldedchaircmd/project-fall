@@ -7,6 +7,7 @@ import type { World } from "./sim/world";
 import { crowded } from "./sim/towns";
 import { foundSettlement } from "./sim/admin";
 import { AdminPanel } from "./ui/admin.ts";
+import { ArmyPanel } from "./ui/army.ts";
 import { Terrain } from "./sim/grid";
 import { Renderer } from "./render/renderer.ts";
 import type { Camera } from "./render/renderer.ts";
@@ -94,6 +95,7 @@ function startMatch(options: StartOptions): void {
   });
 
   const panel = new AdminPanel(world);
+  const armies = new ArmyPanel(world);
 
   const controls = setupInput(canvas, camera, world.grid, {
     onTileClick: (_x, _y, ownerId, tileIndex) => {
@@ -109,11 +111,14 @@ function startMatch(options: StartOptions): void {
         panel.update();
         return;
       }
+      // Selecting an army, or ordering the selected one, takes the click first.
+      if (armies.mapClick(tileIndex, camera.scale)) { panel.select(null); return; }
       // A click on or near one of your towns opens its card.
       const reach = camera.scale > 6 ? 6 : 16 / camera.scale;
       const gap = (t: number) => Math.hypot((t % world.grid.width) - (tileIndex % world.grid.width), Math.floor(t / world.grid.width) - Math.floor(tileIndex / world.grid.width));
       const town = world.admin.settlements.filter((s) => s.country === 0 && gap(s.tile) <= reach).sort((p, q) => gap(p.tile) - gap(q.tile))[0];
       panel.select(town?.id ?? null);
+      armies.openTown(town?.id ?? null);
       if (town) return;
       if (world.grid.terrain.get(tileIndex) === Terrain.Ocean) {
         hud.setMessage("Open water blocks land expansion. Select a land sector.");
@@ -139,6 +144,7 @@ function startMatch(options: StartOptions): void {
   hud.setPlayAgainHandler(() => {
     hud.dispose();
     panel.dispose();
+    armies.dispose();
     controls.dispose();
     canvas.remove();
     window.removeEventListener("resize", resize);
@@ -182,9 +188,11 @@ function startMatch(options: StartOptions): void {
     }
     clampCameraToView(camera, world.grid, canvas.width, canvas.height);
     renderer.selected = panel.selectedProvince();
+    renderer.selectedArmy = armies.army;
     renderer.render(camera);
     hud.update();
     panel.update();
+    armies.update();
 
     if (!endShown && world.phase !== "running") {
       endShown = true;

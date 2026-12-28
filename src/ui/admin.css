@@ -36,3 +36,6 @@
   #notices { top: 130px; }
   #town-card { left: 6px; right: 6px; top: auto; bottom: 150px; width: auto; max-height: 34vh; }
 }
+#army-panel { position: fixed; left: 254px; top: 52px; z-index: 6; width: 280px; max-height: 55vh; overflow: auto; box-sizing: border-box; padding: 8px 10px; background: rgba(29, 24, 18, .94); color: #f3ead2; border: 1px solid #c9a227; border-radius: 8px; font: 13px/1.5 system-ui; }
+#town-card[hidden] ~ #army-panel { left: 10px; }
+@media (max-width: 700px) { #army-panel, #town-card[hidden] ~ #army-panel { left: 6px; right: 6px; top: 124px; width: auto; max-height: 30vh; } }

@@ -5,6 +5,7 @@ import { drawLabels, drawParchment, farness } from "./parchment";
 import type { MapId } from "../geo/regions";
 import { capitalArea, outlines, type Outline } from "./borders";
 import { detailAlpha, drawTowns } from "./townArt";
+import { drawArmies } from "./armyArt";
 import { TerrainArt } from "./terrainArt";
 import { CHUNK } from "../sim/grid";
 import type { World } from "../sim/world";
@@ -37,6 +38,7 @@ export class Renderer {
   private viewChanges = -1;
   private viewAt = 0;
   selected = -1;
+  selectedArmy: number | null = null;
   private selectedTile: number | null = null;
 
   constructor(world: World, canvas: HTMLCanvasElement, region: MapId = "procedural", seed = 1) {
@@ -207,6 +209,7 @@ export class Renderer {
     if (detailAlpha(camera.scale) > 0) this.drawCountryLines(camera);
     this.drawAdmin(camera);
     drawLabels(this.ctx, this.world, camera);
+    drawArmies(ctx, world, camera, canvas.width, canvas.height, this.selectedArmy);
 
     if (this.selectedTile !== null && this.selectedTile >= 0 && this.selectedTile < world.grid.owner.length) {
       const sx = x + (this.selectedTile % world.grid.width) * camera.scale;

@@ -1,3 +1,5 @@
+import { createMilitary, tickMilitary } from "./military";
+import type { Military } from "./military";
 import { warBetween } from "./war";
 import { tickPacts } from "./pacts";
 import type { Offer } from "./pacts";
@@ -74,6 +76,7 @@ export interface World {
   allies: Set<string>; offers: Offer[]; distrust: number[]; wars: War[]; truces: Map<string, number>; shaken: number[]; before: number[][]; difficulty: Difficulty;
   grid: Grid;
   admin: Admin;
+  military: Military;
   /** Base-resolution geography used for rendering and spawn selection. */
   base: Grid;
   players: Player[];
@@ -149,6 +152,7 @@ export function createWorld(options: MatchOptions): World {
     allies: new Set(), offers: [], distrust: [], wars: [], truces: new Map(), shaken: [], before: [], difficulty: options.difficulty ?? "standard",
     grid,
     base,
+    military: createMilitary(),
     admin: createAdmin(grid.width, grid.height, players.length, options.seed),
     players,
     aiStates,
@@ -348,6 +352,7 @@ export function tickWorld(world: World): void {
   tickTowns(world);
   tickWars(world);
   tickPacts(world);
+  tickMilitary(world);
 }
 
 function resolveAttacks(world: World): void {

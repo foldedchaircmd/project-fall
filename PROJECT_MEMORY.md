@@ -224,3 +224,23 @@ Do not change the accepted broad-front expansion mechanic without a concrete reg
 - advance() scores frontier tiles by owned neighbours + seeded noise; a click is a mild preference (scripts/shape.ts).
 - Terrain tiles paint in slices; ownership layers repaint within budget; borders reuse a padded block (scripts/frame.ts).
 - Unfinished: spatial index, per-settlement population (starting at zero), art direction and regional styles; remaining frame spikes.
+
+## Military Milestone 1 (2026-12-28, on top of 7dea00d)
+
+Files: `src/sim/military.ts` (sim), `src/sim/units.ts` (all tuning, roster, traditions), `src/render/armyArt.ts`, `src/ui/army.ts`, `tests/military.test.ts`.
+
+Decisions
+- `province.population` is civilians only. Recruiting moves people into a regiment when queued; cancel/disband returns them; starvation deaths are permanent. Soldiers also reduce province capacity, so growth cannot refill the gap twice.
+- Manpower limit per province: 10% of civilians + serving, +3% capital, +1% per development; 2k civilians always stay.
+- `world.military` holds armies, garrisons (by settlement id) and the recruit queue. Regiments keep id, home, owner, men, morale, experience, equipment: Milestone 2 should fight with these records and write casualties back to them.
+- Stances: march, forced, camp, ambush. Contact between hostile armies sets `engaged` (and `ambushed`, with a morale loss) and halts both. No battle is resolved and no one dies from contact. Retreat by ordering a march.
+- Routing: A* on at most 200 columns over base-map terrain, landmass check first.
+- AI uses the same recruit/raise/move/stance functions as the player.
+
+Unfinished / limits
+- No tactical battle (Milestone 2). Experience never rises yet. Generals cannot be injured or killed.
+- Armies never capture land or towns. The old abstract troop system (click to expand/attack, mercenaries) still exists beside regiments and still changes ownership.
+- Town populations are still weighted shares of the province (`towns.ts`), not independent per settlement.
+- Triangular expansion not addressed in this milestone.
+- No naval movement. Coarse routing may cut corners on coasts of the largest maps.
+- Garrisons are not drawn on the map and do not defend. Unit sprites are one per type, not scaled by strength.
