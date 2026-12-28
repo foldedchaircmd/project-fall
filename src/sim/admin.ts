@@ -276,7 +276,7 @@ export function tickAdmin(w: World): void {
       let rate = Math.max(-1, 1 - s.population / cap);
       if (fed < 1) {
         const shortage = 1 - fed;
-        rate = rate >= 0 ? rate * fed - shortage * 0.1 : rate - shortage * 0.1;
+        rate = Math.max(-1, rate >= 0 ? rate * fed - shortage * 0.1 : rate - shortage * 0.1);
       } else if (road && rate > 0) rate *= 1.25;
       const prosperityChange = fed < 0.98 ? -(1 - fed) : rate > 0 ? (road ? 0.3 : 0.2) : 0;
       s.population = Math.max(0.5, s.population + 0.005 * (0.5 + p.autonomy) * s.population * rate);

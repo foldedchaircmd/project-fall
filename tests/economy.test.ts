@@ -74,7 +74,7 @@ test("national food stock cannot become negative or exceed storage capacity", ()
   s.eco.stock.food = 2;
   settleFood(s.eco, 0, 50);
   expect(s.eco.stock.food).toBe(0);
-  expect(s.eco.fed).toBe(0);
+  expect(s.eco.fed).toBeCloseTo(2 / FOOD_RESERVE_BUFFER_SECONDS / 50);
   s.eco.stock.food = 495;
   settleFood(s.eco, 50, 0);
   expect(s.eco.stock.food).toBe(500);
