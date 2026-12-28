@@ -68,6 +68,7 @@ export class Renderer {
         const k = cy * owner.cols + cx;
         if (!owner.chunks[k]) continue;
         let layer = this.layers.get(k);
+        if (layer && layer.step !== look && layer.canvas.width === size) { layer.step = look; layer.version = Math.max(0, layer.version) + 0.5; } // stale: repaint within budget
         if (!layer || layer.step !== look) {
           const canvas = document.createElement("canvas");
           canvas.width = canvas.height = size;
@@ -99,8 +100,11 @@ export class Renderer {
   /** Smooth thin country lines for the tiles in view, refreshed only when the view or the land changes. */
   private drawCountryLines(camera: Camera): void {
     const { owner, width, height } = this.world.grid, s = camera.scale;
-    const x0 = Math.max(0, Math.floor(camera.x / 16) * 16 - 16), y0 = Math.max(0, Math.floor(camera.y / 16) * 16 - 16);
-    const cols = Math.min(width - x0, Math.ceil(this.canvas.width / s) + 48), rows = Math.min(height - y0, Math.ceil(this.canvas.height / s) + 48);
+    // Borders cover a padded block, reused while the view stays inside it.
+    const vw = this.canvas.width / s, vh = this.canvas.height / s, had = this.viewStamp.split(",").map(Number);
+    const inside = had.length === 4 && camera.x >= had[0] && camera.y >= had[1] && Math.min(width, camera.x + vw) <= had[0] + had[2] && Math.min(height, camera.y + vh) <= had[1] + had[3] && had[2] <= vw * 3 + 128;
+    const x0 = inside ? had[0] : Math.max(0, Math.floor(camera.x / 64) * 64 - 64), y0 = inside ? had[1] : Math.max(0, Math.floor(camera.y / 64) * 64 - 64);
+    const cols = inside ? had[2] : Math.min(width - x0, Math.ceil(vw / 64) * 64 + 192), rows = inside ? had[3] : Math.min(height - y0, Math.ceil(vh / 64) * 64 + 192);
     const stamp = `${x0},${y0},${cols},${rows}`;
     let changes = 0;
     for (const v of Object.values(owner.versions)) changes += v ?? 0;

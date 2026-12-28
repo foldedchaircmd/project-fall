@@ -118,7 +118,15 @@ export class TerrainArt {
     return this.biome[y * width + x];
   }
 
+  private readonly pending = new Map<string, Generator<void, HTMLCanvasElement>>();
+
   private chunk(p: number, cx: number, cy: number): HTMLCanvasElement {
+    const job = this.paint(p, cx, cy);
+    for (;;) { const step = job.next(); if (step.done) return step.value; }
+  }
+
+  /** Paints one tile, pausing every 8 rows so a frame never waits for all of it. */
+  private *paint(p: number, cx: number, cy: number): Generator<void, HTMLCanvasElement> {
     const key = `${p}:${cx}:${cy}`;
     let canvas = this.cache.get(key);
     if (canvas) return canvas;
@@ -151,6 +159,7 @@ export class TerrainArt {
         }
         image.data.set([...color, 255], (y * CHUNK + x) * 4);
       }
+      if (y % 8 === 7) yield;
     }
     c.putImageData(image, 0, 0);
 
@@ -215,7 +224,15 @@ export class TerrainArt {
         const x = sx(cx * span), y = sy(cy * span);
         const w = sx((cx + 1) * span) - x, h = sy((cy + 1) * span) - y;
         // Painting a tile is slow: after 8ms a frame, stretch a coarser one until later.
-        if (p === 1 || this.cache.has(`${p}:${cx}:${cy}`) || performance.now() - start < 8) { c.drawImage(this.chunk(p, cx, cy), x, y, w, h); continue; }
+        const key = `${p}:${cx}:${cy}`;
+        let done = this.cache.get(key) ?? (p === 1 ? this.chunk(p, cx, cy) : undefined);
+        if (!done && performance.now() - start < 5) {
+          const job = this.pending.get(key) ?? this.paint(p, cx, cy);
+          this.pending.set(key, job);
+          while (!done && performance.now() - start < 5) { const step = job.next(); if (step.done) done = step.value; }
+          if (done) this.pending.delete(key);
+        }
+        if (done) { c.drawImage(done, x, y, w, h); continue; }
         let q = p / 2;
         while (q > 1 && !this.cache.has(`${q}:${Math.floor((cx * q) / p)}:${Math.floor((cy * q) / p)}`)) q /= 2;
         const k = p / q, size = CHUNK / k;
