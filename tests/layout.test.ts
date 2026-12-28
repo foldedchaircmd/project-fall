@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { CENTRE, LAYOUTS, PLOT, ROAD, along, plots, streets } from "../src/sim/layout";
+import { appearance, CENTRE, LAYOUTS, PLOT, ROAD, along, plots, streets } from "../src/sim/layout";
 
 test("six distinct, repeatable street plans", () => {
   const all = LAYOUTS.map((k) => JSON.stringify(streets(k, 5)));
@@ -18,4 +18,14 @@ test("plots never overlap each other, a street or the centre, and each door is o
       expect(road.some(([x, y]) => Math.hypot(x - p.door[0], y - p.door[1]) <= ROAD)).toBe(true);
     });
   }
+});
+
+test("buildings face their street and differ from neighbours, repeatably", () => {
+  const plot = { x: 0, y: 0 };
+  expect(appearance(plot, [2, 0], [], 7).turn).toBe(true);
+  expect(appearance(plot, [-2, 0], [], 7).turn).toBe(false);
+  const row: { x: number; y: number; look: number }[] = [];
+  for (let i = 0; i < 12; i++) row.push({ x: i * 2.3, y: 0, look: appearance({ x: i * 2.3, y: 0 }, undefined, row, 99).look });
+  row.slice(1).forEach((b, i) => expect(b.look).not.toBe(row[i].look));
+  expect(appearance(plot, [2, 0], row, 5)).toEqual(appearance(plot, [2, 0], row, 5));
 });

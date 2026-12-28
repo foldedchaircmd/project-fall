@@ -1,5 +1,5 @@
 import { TUNING } from "./tuning";
-import { PLOT, plots as plotsBeside, streets, type Layout, type Line } from "./layout";
+import { PLOT, appearance, plots as plotsBeside, streets, type Layout, type Line } from "./layout";
 /** Visible growth: buildings, fields and roads follow the simulation. Deterministic from seed + town id. */
 import { Terrain } from "./grid";
 import type { Settlement } from "./admin";
@@ -7,8 +7,8 @@ import type { World } from "./world";
 
 export type Kind = "hall" | "house" | "market" | "workshop" | "barn" | "hut" | "mine";
 export interface Spot { x: number; y: number }
-export interface Built extends Spot { kind: Kind; at: number; stage?: number }
-export interface Town { layout: Layout; streets: Line[]; slots: Spot[]; plots: Spot[]; buildings: Built[]; fields: Built[]; works: Built[]; tier: number; next: number; nextField: number; target: number }
+export interface Built extends Spot { kind: Kind; at: number; stage?: number; look?: number; turn?: boolean; door?: [number, number] }
+export interface Town { layout: Layout; streets: Line[]; slots: (Spot & { door?: [number, number] })[]; plots: Spot[]; buildings: Built[]; fields: Built[]; works: Built[]; tier: number; next: number; nextField: number; target: number }
 export interface Road { from: number; to: number; path: number[]; done: number; finished: boolean; open: boolean; wear: number; level: number }
 
 /** 0 faint track, 1 dirt, 2 packed, 3 paved (which also needs development). */
@@ -46,7 +46,7 @@ function layout(w: World, s: Settlement, capital: boolean): Town {
   const kind: Layout = across + down > 5 ? "linear" : capital ? (["radial", "hybrid"] as const)[pick % 2] : (["grid", "radial", "organic", "superblock", "hybrid"] as const)[pick % 5];
   const lines = streets(kind, pick, down > across);
   const slots = plotsBeside(lines).filter((q) => mine(q.x, q.y) && [-1, 1].every((ox) => [-1, 1].every((oy) => dry(w, c.x + q.x + ox, c.y + q.y + oy * 0.8))))
-    .map((q) => ({ x: q.x, y: q.y, d: Math.hypot(q.x * 0.8, q.y) + jitter(q.x, q.y) })), plots: (Spot & { d: number })[] = [];
+    .map((q) => ({ x: q.x, y: q.y, door: q.door, d: Math.hypot(q.x * 0.8, q.y) + jitter(q.x, q.y) })), plots: (Spot & { d: number })[] = [];
   for (let dy = -11; dy <= 9; dy += 2) for (let dx = -15; dx <= 12; dx += 3) {
     const r = Math.hypot((dx + 1.5) / 1.4, dy + 1);
     if (r < 6 || r > 13 || !mine(dx, dy)) continue;
@@ -177,9 +177,11 @@ export function tickTowns(w: World): void {
       const n = town.buildings.length;
       const kind: Kind = n === 0 && capital ? "hall" : n === 5 ? "market" : n % 9 === 3 && (jobs?.farms ?? 0) > 0 ? "barn" : n % 7 === 6 && p.development > 0 ? "workshop" : "house";
       // Neighbours never build on top of each other.
-      const slot = kind === "hall" ? { x: 0, y: 0 } : town.slots.find((q) => open(w, s, q.x, q.y));
+      const slot: Town["slots"][number] | undefined = kind === "hall" ? { x: 0, y: 0 } : town.slots.find((q) => open(w, s, q.x, q.y));
       if (!slot) { town.next = w.tick + 90; continue; }
-      town.buildings.push({ x: slot.x, y: slot.y, kind, at: w.tick, stage });
+      const same = town.buildings.filter((b) => b.kind === kind);
+      const form = appearance(slot, slot.door, same, hash(a.seed, s.id, Math.round(slot.x * 31 + slot.y * 977)));
+      town.buildings.push({ x: slot.x, y: slot.y, door: slot.door, kind, at: w.tick, stage, ...form });
       town.next = w.tick + 90;
     }
     const fields = Math.min(town.plots.length, Math.round(((jobs?.farms ?? 0) / share) * 6));

@@ -60,3 +60,19 @@ export function plots(lines: Line[]): Plot[] {
   }
   return out;
 }
+
+export const LOOKS = 4;
+/** Fixed once, when a building is placed: face the street's side, and differ from the neighbours. */
+export function appearance(plot: { x: number; y: number }, door: [number, number] | undefined, near: { x: number; y: number; look?: number }[], seed: number): { look: number; turn: boolean } {
+  const dx = door ? door[0] - plot.x : 0;
+  // A street above or below can be met by either front.
+  const turn = Math.abs(dx) > 0.3 ? dx > 0 : (seed & 1) === 1;
+  const used = Array.from({ length: LOOKS }, () => 0);
+  for (const b of near) {
+    const d = Math.hypot(b.x - plot.x, b.y - plot.y);
+    if (d < 6) used[b.look ?? 0] += 1 / (d * d);
+  }
+  const first = (seed >>> 8) % LOOKS;
+  const order = used.map((_, i) => (first + i) % LOOKS);
+  return { look: order.reduce((a, b) => (used[b] < used[a] ? b : a)), turn };
+}
