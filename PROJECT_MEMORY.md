@@ -209,3 +209,7 @@ Do not change the accepted broad-front expansion mechanic without a concrete reg
 - scripts/perf.ts (20+30): avg 1.07 to 0.95 ms, p95 5.46 to 4.62 ms; match outcomes changed, so not like-for-like.
 - Sim is unlikely to be the main lag: profile rendering in the browser next. Minors grey, stronger fills.
 - Next: render lag, radial menu + declare-war rule, pacing, layouts, architecture.
+
+## 2026-12-28: Roman-style town art
+- townArt.ts draws roofed buildings, hall compound and streets into one cached canvas per town.
+- Next: check render lag in browser, then layouts, other architecture families, radial menu, pacing.

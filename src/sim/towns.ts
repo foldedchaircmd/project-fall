@@ -37,7 +37,7 @@ function layout(w: World, s: Settlement, capital: boolean): Town {
   const slots: (Spot & { d: number })[] = [], plots: (Spot & { d: number })[] = [];
   // Rows line the short streets at y = -3, 0 and 3.
   for (const dy of [-4, -2, -1, 1, 2, 4]) for (let dx = -6; dx <= 6; dx++) {
-    if (capital && Math.abs(dx) <= 1 && (dy === -1 || dy === -2)) continue;
+    if (capital && Math.abs(dx) <= 2 && (dy === -1 || dy === -2)) continue;
     if (dry(w, c.x + dx, c.y + dy) && mine(dx, dy)) slots.push({ x: dx, y: dy, d: Math.hypot(dx * 0.8, dy) + jitter(dx, dy) * 2 });
   }
   for (let dy = -11; dy <= 9; dy += 2) for (let dx = -15; dx <= 12; dx += 3) {

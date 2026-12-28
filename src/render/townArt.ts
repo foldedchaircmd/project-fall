@@ -1,33 +1,104 @@
 import { drawSites } from "./siteArt";
 import { drawPeople } from "./peopleArt";
 /** Original pixel art for towns, fields, roads and carts. Sprites are drawn once, then scaled. */
-import { cartCount, SCAFFOLD, type Built, type Kind, type Road } from "../sim/towns";
+import { cartCount, SCAFFOLD, type Town, type Kind, type Road } from "../sim/towns";
 import type { World } from "../sim/world";
 import type { Camera } from "./renderer";
 
 const INK: Record<string, string> = { k: "#3a2a1c", r: "#b8452f", R: "#8f2f22", w: "#ead9b0", W: "#c8b187", d: "#5a3b22", s: "#8d8a83", S: "#bbb7ac", y: "#e5b84b", b: "#3f6ea5", t: "#a57a43", g: "#4d6b35" };
-const ART: Record<Kind | "ox" | "horse", string[]> = {
+const ART: Record<"hut" | "mine" | "ox" | "horse", string[]> = {
   ox: [".wwww.........", "wwwwww..y...kk", "wwwwww..b..ddd", "ttttttttttdddd", ".kk...kk..d..d", ".kk...kk..d..d"],
   horse: [".wwww.......d.", "wwwwww..y...dd", "wwwwww..b..kd.", "ttttttttttttt.", ".kk...kk..t..t", ".kk...kk..t..t"],
-  house: ["...rr...", "..rrrr..", ".rrrrrr.", "RRRRRRRR", ".wwwwww.", ".wbwwdw.", ".wwwwdw."],
-  hall: ["......y.......", "......yy......", "......k.......", ".....rrr......", "...rrrrrrr....", ".rrrrrrrrrrr..", "RRRRRRRRRRRRRR", "SSSSSSSSSSSSSS", "SbSSbSddSbSSbS", "SSSSSSddSSSSSS", "ssssssddssssss"],
-  market: ["rwrwrwrwrw", "rwrwrwrwrw", "R.R.R.R.R.", ".d......d.", ".dyy.rr.d.", ".ttttttttt", ".d......d."],
-  workshop: ["......ss..", "......ss..", "..kkkkss..", ".kkkkkkkk.", "kkkkkkkkkk", ".WWWWWWWW.", ".WyWWddWW.", ".WWWWddWW."],
-  barn: ["...tt...", ".tttttt.", "tttttttt", ".RRRRRR.", ".RRddRR.", ".RRddRR."],
   hut: ["...gg...", ".gggggg.", "gggggggg", ".tdtdtd.", ".tdddtd.", "dd......"],
   mine: ["...ss...", ".ssSSss.", "ssSSSSss", "sdkkkkds", "sdkkkkds", "sdkkkkds"],
 };
-const sprites = new Map<keyof typeof ART, HTMLCanvasElement>();
-function sprite(kind: keyof typeof ART): HTMLCanvasElement {
-  let c = sprites.get(kind);
+/** Footprint in tiles. */
+const SIZE: Record<Kind, [number, number]> = { house: [1.6, 1.3], market: [1.9, 1.5], workshop: [1.8, 1.45], barn: [1.8, 1.4], hall: [2.8, 1.9], hut: [1.15, 0.86], mine: [1.15, 0.86] };
+const PX = 12; // cached pixels per tile
+const ROOF: Partial<Record<Kind, [string, string]>> = { house: ["#c96a42", "#9c4630"], hall: ["#b8452f", "#8f2f22"], workshop: ["#8293a8", "#5d6b80"], barn: ["#c09a55", "#93703a"] };
+
+const sprites = new Map<string, HTMLCanvasElement>();
+function sprite(kind: keyof typeof ART | Kind, turned = false): HTMLCanvasElement {
+  const key = kind + turned;
+  let c = sprites.get(key);
   if (c) return c;
-  const rows = ART[kind];
   c = document.createElement("canvas");
-  c.width = rows[0].length; c.height = rows.length;
   const g = c.getContext("2d")!;
-  rows.forEach((row, y) => [...row].forEach((ch, x) => { if (INK[ch]) { g.fillStyle = INK[ch]; g.fillRect(x, y, 1, 1); } }));
-  sprites.set(kind, c);
+  const box = (color: string, x: number, y: number, w: number, h: number) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
+  if (kind === "hut" || kind === "mine" || kind === "ox" || kind === "horse") {
+    const rows = ART[kind];
+    c.width = rows[0].length; c.height = rows.length;
+    rows.forEach((row, y) => [...row].forEach((ch, x) => { if (INK[ch]) box(INK[ch], x, y, 1, 1); }));
+  } else {
+    const [tw, th] = turned ? [SIZE[kind][0] * 0.75, SIZE[kind][1] * 1.15] : SIZE[kind];
+    const W = (c.width = Math.round(tw * PX)), H = (c.height = Math.round(th * PX)), eave = H - Math.round(H * 0.28);
+    const roof = ROOF[kind];
+    if (!roof) { // market: paved square with awnings
+      box("#d8cfb2", 0, 0, W, H);
+      [["#d98a2b", 2, 2], ["#3f6ea5", W / 2 + 1, 4], ["#b8452f", 5, H - 8]].forEach(([color, x, y]) => {
+        box("#5a3b22", +x, +y + 5, 8, 2);
+        for (let k = 0; k < 8; k += 2) { box(String(color), +x + k, +y, 1, 5); box("#f1e6c8", +x + k + 1, +y, 1, 5); }
+      });
+    } else {
+      box("#ece0c2", 1, eave, W - 2, H - eave);
+      for (let x = 3; x < W - 3; x += 5) box("#5a3b22", x, eave + 1, 2, 2);
+      if (turned) { box(roof[0], 0, 0, W / 2, eave); box(roof[1], W / 2, 0, W / 2, eave); }
+      else { box(roof[0], 0, 0, W, eave / 2); box(roof[1], 0, eave / 2, W, eave / 2); }
+      g.fillStyle = "#0002";
+      for (let k = 2; k < (turned ? eave : W); k += 3) turned ? g.fillRect(0, k, W, 1) : g.fillRect(k, 0, 1, eave);
+      box("#e8a06f", turned ? W / 2 - 1 : 0, turned ? 0 : eave / 2 - 1, turned ? 1 : W, turned ? eave : 1); // ridge
+    }
+  }
+  sprites.set(key, c);
   return c;
+}
+
+const layers = new WeakMap<Town, { key: string; canvas: HTMLCanvasElement }>();
+/** Streets, walls and finished buildings, redrawn only when the town changes. */
+function townLayer(w: World, town: Town, id: number): HTMLCanvasElement {
+  const done = town.buildings.filter((b) => w.tick - b.at >= SCAFFOLD).sort((p, q) => p.y - q.y);
+  const key = `${id}:${town.buildings.length}:${done.length}`;
+  let layer = layers.get(town);
+  if (layer?.key === key) return layer.canvas;
+  const canvas = layer?.canvas ?? document.createElement("canvas");
+  canvas.width = 15 * PX; canvas.height = 11 * PX; // also clears it
+  layers.set(town, { key, canvas });
+  const g = canvas.getContext("2d")!;
+  g.imageSmoothingEnabled = false;
+  const X = (x: number) => (x + 7.5) * PX, Y = (y: number) => (y + 5.5) * PX;
+  const box = (color: string, x: number, y: number, bw: number, bh: number) => { g.fillStyle = color; g.fillRect(X(x), Y(y), bw * PX, bh * PX); };
+  // Trodden ground, then streets as long as the houses on them.
+  for (const b of town.buildings) box("#b9ad7c", b.x - 0.9, b.y - 0.7, 1.8, 1.4);
+  let top = 0, bottom = 0;
+  for (const street of [-3, 0, 3]) {
+    const on = town.buildings.filter((b) => Math.abs(b.y - street) <= 1);
+    if (!on.length) continue;
+    top = Math.min(top, street); bottom = Math.max(bottom, street);
+    const left = Math.min(0, ...on.map((b) => b.x)), right = Math.max(0, ...on.map((b) => b.x));
+    box("#d6c59a", left, street - 0.18, right - left, 0.36);
+  }
+  box("#d6c59a", -0.18, top, 0.36, bottom - top);
+  for (const [tx, ty] of [[-6.8, -1.5], [6.7, 1.4], [-4.5, 4.9], [3.8, -4.9], [6.4, -3], [-6.3, 2.8]]) {
+    for (const [color, r, d] of [["#3f5a2c", 0.45, 0.1], ["#5f8040", 0.38, 0]] as const) {
+      g.fillStyle = color; g.beginPath(); g.arc(X(tx + d), Y(ty + d), r * PX, 0, 7); g.fill();
+    }
+  }
+  for (const b of done) {
+    if (b.kind === "hall") { // walled compound with gates on the main street
+      box("#cdb98c", -2.3, -3.1, 4.6, 3.2);
+      for (const y of [-3.1, -0.15]) for (const x of [-2.3, 0.45]) box("#a7a49b", x, y, 1.85, 0.25);
+      for (const x of [-2.3, 2.05]) box("#a7a49b", x, -3.1, 0.25, 3.2);
+    }
+    const turned = b.kind === "house" && (b.x + b.y) % 2 !== 0, img = sprite(b.kind, turned);
+    g.save();
+    g.translate(X(b.x), Y(b.kind === "hall" ? -1.5 : b.y));
+    if (b.kind !== "hall") g.rotate((Math.abs(b.x * 7 + b.y * 13) % 5 - 2) * 0.07);
+    g.fillStyle = "#0004"; g.fillRect(-img.width / 2 + 3, -img.height / 2 + 3, img.width, img.height);
+    g.drawImage(img, -img.width / 2, -img.height / 2);
+    g.restore();
+    if (b.kind === "hall") for (const x of [-2.5, 1.85]) for (const y of [-3.3, -0.35]) { box("#5f5b52", x, y, 0.65, 0.65); box("#dcd8cc", x + 0.08, y + 0.08, 0.49, 0.45); }
+  }
+  return canvas;
 }
 
 /** Road points in tile units, corners rounded once per road. */
@@ -103,24 +174,11 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     const at = a.settlements[id], c = center(at.tile);
     if (!town || at.country < 0 || !onScreen(X(c.x), Y(c.y), 20 * s)) continue;
     ctx.globalAlpha = detail;
-    // Each short street reaches as far as the houses on it.
-    ctx.strokeStyle = "#a98a5c"; ctx.lineWidth = s * 0.3; ctx.beginPath();
-    let top = 0, bottom = 0;
-    for (const street of [-3, 0, 3]) {
-      const on = town.buildings.filter((b) => Math.abs(b.y - street) <= 1);
-      if (!on.length) continue;
-      top = Math.min(top, street); bottom = Math.max(bottom, street);
-      ctx.moveTo(X(c.x + Math.min(0, ...on.map((b) => b.x))), Y(c.y + street));
-      ctx.lineTo(X(c.x + Math.max(0, ...on.map((b) => b.x))), Y(c.y + street));
-    }
-    ctx.moveTo(X(c.x), Y(c.y + top)); ctx.lineTo(X(c.x), Y(c.y + bottom)); ctx.stroke();
-    // Trodden ground clears a space in the woods.
-    ctx.fillStyle = "#a9a866";
-    for (const b of town.buildings) ctx.fillRect(X(c.x + b.x - 0.75), Y(c.y + b.y - 0.5), 1.5 * s, 1.15 * s);
-    const all: Built[] = [...town.works, ...town.buildings].sort((p, q) => p.y - q.y);
-    for (const b of all) {
-      const img = sprite(b.kind), big = b.kind === "hall" ? 3 : b.kind === "market" || b.kind === "workshop" ? 1.5 : 1.15;
-      const bw = big * s, bh = bw * (img.height / img.width), x = X(c.x + b.x) - bw / 2, y = Y(c.y + b.y) + s / 2 - bh;
+    ctx.drawImage(townLayer(w, town, id), X(c.x - 7.5), Y(c.y - 5.5), 15 * s, 11 * s);
+    // Only building sites and outlying works are drawn live.
+    for (const b of [...town.works, ...town.buildings.filter((q) => w.tick - q.at < SCAFFOLD)]) {
+      const img = sprite(b.kind);
+      const bw = SIZE[b.kind][0] * s, bh = SIZE[b.kind][1] * s, x = X(c.x + b.x) - bw / 2, y = Y(c.y + b.y) + s / 2 - bh;
       const t = Math.min(1, (w.tick - b.at) / SCAFFOLD);
       if (t >= 1) {
         ctx.fillStyle = "#0004"; ctx.fillRect(x + bw * 0.15, y + bh - s * 0.1, bw * 0.85, s * 0.2);
