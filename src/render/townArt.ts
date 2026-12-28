@@ -1,12 +1,14 @@
 import { drawSites } from "./siteArt";
 import { drawPeople } from "./peopleArt";
 /** Original pixel art for towns, fields, roads and carts. Sprites are drawn once, then scaled. */
-import { SCAFFOLD, type Built, type Kind, type Road } from "../sim/towns";
+import { cartCount, SCAFFOLD, type Built, type Kind, type Road } from "../sim/towns";
 import type { World } from "../sim/world";
 import type { Camera } from "./renderer";
 
 const INK: Record<string, string> = { k: "#3a2a1c", r: "#b8452f", R: "#8f2f22", w: "#ead9b0", W: "#c8b187", d: "#5a3b22", s: "#8d8a83", S: "#bbb7ac", y: "#e5b84b", b: "#3f6ea5", t: "#a57a43", g: "#4d6b35" };
-const ART: Record<Kind, string[]> = {
+const ART: Record<Kind | "ox" | "horse", string[]> = {
+  ox: [".wwww.........", "wwwwww..y...kk", "wwwwww..b..ddd", "ttttttttttdddd", ".kk...kk..d..d", ".kk...kk..d..d"],
+  horse: [".wwww.......d.", "wwwwww..y...dd", "wwwwww..b..kd.", "ttttttttttttt.", ".kk...kk..t..t", ".kk...kk..t..t"],
   house: ["...rr...", "..rrrr..", ".rrrrrr.", "RRRRRRRR", ".wwwwww.", ".wbwwdw.", ".wwwwdw."],
   hall: ["......y.......", "......yy......", "......k.......", ".....rrr......", "...rrrrrrr....", ".rrrrrrrrrrr..", "RRRRRRRRRRRRRR", "SSSSSSSSSSSSSS", "SbSSbSddSbSSbS", "SSSSSSddSSSSSS", "ssssssddssssss"],
   market: ["rwrwrwrwrw", "rwrwrwrwrw", "R.R.R.R.R.", ".d......d.", ".dyy.rr.d.", ".ttttttttt", ".d......d."],
@@ -15,8 +17,8 @@ const ART: Record<Kind, string[]> = {
   hut: ["...gg...", ".gggggg.", "gggggggg", ".tdtdtd.", ".tdddtd.", "dd......"],
   mine: ["...ss...", ".ssSSss.", "ssSSSSss", "sdkkkkds", "sdkkkkds", "sdkkkkds"],
 };
-const sprites = new Map<Kind, HTMLCanvasElement>();
-function sprite(kind: Kind): HTMLCanvasElement {
+const sprites = new Map<keyof typeof ART, HTMLCanvasElement>();
+function sprite(kind: keyof typeof ART): HTMLCanvasElement {
   let c = sprites.get(kind);
   if (c) return c;
   const rows = ART[kind];
@@ -82,9 +84,17 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     ctx.globalAlpha = r.open ? 0.95 : 0.3;
     ctx.beginPath();
     for (let i = 0; i <= upTo; i++) i ? ctx.lineTo(X(p[i][0]), Y(p[i][1])) : ctx.moveTo(X(p[0][0]), Y(p[0][1]));
-    ctx.strokeStyle = "#4d3a24"; ctx.lineWidth = Math.max(2, s * (r.paved ? 0.65 : 0.45)); ctx.stroke();
-    ctx.strokeStyle = r.paved ? "#d5ccb4" : "#b59462"; ctx.lineWidth = Math.max(1, s * (r.paved ? 0.45 : 0.3)); ctx.stroke();
-    if (!r.paved) { ctx.strokeStyle = "#8a6c42"; ctx.lineWidth = s * 0.1; ctx.stroke(); } // wheel ruts
+    const line = (color: string, wide: number, dash: number[] = []) => { ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, s * wide); ctx.setLineDash(dash.map((d) => d * s)); ctx.stroke(); };
+    if (r.level === 0) line("#8a6c42", 0.14, [0.5, 0.35]);
+    else if (r.level === 1) { line("#6e5433", 0.42); line("#b59462", 0.28); }
+    else if (r.level === 2) { line("#4d3a24", 0.55); line("#c2a574", 0.42); line("#8a6c42", 0.26); line("#c2a574", 0.12); } // ruts
+    else {
+      line("#4d3a24", 0.75);
+      line("#eee8d6", 0.66, [0.22, 0.22]); // edge stones
+      line("#bdb39b", 0.46);
+      line("#a0967f", 0.3, [0.4, 1.3, 0.2, 2.1]); // worn patches
+    }
+    ctx.setLineDash([]);
   }
 
   if (detail) for (const [id, town] of a.towns.entries()) {
@@ -147,17 +157,18 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
   if (detail) for (const r of a.roads) {
     if (!r?.finished || !r.open) continue;
     const p = points(w, r), n = p.length - 1;
-    const people = [r.from, r.to].reduce((sum, id) => sum + (a.provinces[a.settlements[id].province]?.population ?? 0), 0);
-    const carts = Math.min(6, 1 + Math.floor(people / 30));
+    const carts = cartCount(w, r);
     for (let i = 0; i < carts; i++) {
       const phase = ((w.tick * 0.45 + (i * 2 * n) / carts) % (2 * n));
       const u = phase > n ? 2 * n - phase : phase, k = Math.min(n - 1, Math.floor(u)), f = u - k;
       const x = X(p[k][0] + (p[k + 1][0] - p[k][0]) * f), y = Y(p[k][1] + (p[k + 1][1] - p[k][1]) * f);
       if (!onScreen(x, y, s)) continue;
       ctx.globalAlpha = detail;
-      ctx.fillStyle = "#6b4527"; ctx.fillRect(x - s * 0.4, y - s * 0.3, s * 0.8, s * 0.4);
-      ctx.fillStyle = "#e9d9a8"; ctx.fillRect(x - s * 0.3, y - s * 0.52, s * 0.6, s * 0.24);
-      ctx.fillStyle = "#241a10"; ctx.fillRect(x - s * 0.36, y + s * 0.06, s * 0.22, s * 0.22); ctx.fillRect(x + s * 0.14, y + s * 0.06, s * 0.22, s * 0.22);
+      const left = (p[k + 1][0] - p[k][0]) * (phase > n ? -1 : 1) < 0;
+      ctx.save();
+      ctx.translate(x, y); ctx.scale(left ? -1 : 1, 1);
+      ctx.drawImage(sprite(i % 2 ? "horse" : "ox"), -s * 0.8, -s * 0.5, s * 1.6, (s * 1.6 * 6) / 14);
+      ctx.restore();
     }
   }
   ctx.restore();

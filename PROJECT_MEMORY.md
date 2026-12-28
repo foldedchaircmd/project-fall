@@ -200,3 +200,7 @@ Do not change the accepted broad-front expansion mechanic without a concrete reg
 - Balance numbers live in src/sim/tuning.ts; `npx vite-node scripts/balance.ts <level>` writes CSVs to runs/.
 - Truce offers with accept/refuse, AI and player alliances, allies join wars, pact breaking costs trust, ally/truce outlines.
 - Next: step 3 (roads worn by travel), 4 (layouts and streets), 5 (ruins), then tier 3.
+
+## 2026-12-28: roads worn by travel (step 3)
+- Road wear/level in src/sim/towns.ts, thresholds in TUNING.road. Carts are ox or horse.
+- Next: step 4 (layouts and streets), 5 (ruins), then tier 3.

@@ -1,3 +1,4 @@
+import { TUNING } from "./tuning";
 /** Visible growth: buildings, fields and roads follow the simulation. Deterministic from seed + town id. */
 import { Terrain } from "./grid";
 import type { Settlement } from "./admin";
@@ -7,7 +8,12 @@ export type Kind = "hall" | "house" | "market" | "workshop" | "barn" | "hut" | "
 export interface Spot { x: number; y: number }
 export interface Built extends Spot { kind: Kind; at: number }
 export interface Town { slots: Spot[]; plots: Spot[]; buildings: Built[]; fields: Built[]; works: Built[]; tier: number; next: number; nextField: number; target: number }
-export interface Road { from: number; to: number; path: number[]; done: number; finished: boolean; open: boolean; paved: boolean }
+export interface Road { from: number; to: number; path: number[]; done: number; finished: boolean; open: boolean; wear: number; level: number }
+
+/** 0 faint track, 1 dirt, 2 packed, 3 paved (which also needs development). */
+export const roadLevel = (wear: number, dev: number) => wear >= TUNING.road.paved && dev >= 2 ? 3 : wear >= TUNING.road.packed ? 2 : wear >= TUNING.road.dirt ? 1 : 0;
+
+export const cartCount = (w: World, r: Road) => Math.min(6, 1 + Math.floor([r.from, r.to].reduce((sum, id) => sum + (w.admin.provinces[w.admin.settlements[id].province]?.population ?? 0), 0) / 30));
 
 export const TIERS = ["camp", "village", "town", "city"];
 export const SCAFFOLD = 80;
@@ -206,13 +212,16 @@ function tickRoads(w: World): void {
       const here = xy(w, s.tile), gap = (o: Settlement) => Math.hypot(xy(w, o.tile).x - here.x, xy(w, o.tile).y - here.y);
       const near = a.settlements.filter((o) => o.id < s.id && o.country === s.country).sort((p, q) => gap(p) - gap(q))[0];
       const path = near && findPath(w, s.tile, near.tile, s.country);
-      if (path) a.roads[s.id] = { from: s.id, to: near.id, path, done: 0, finished: false, open: true, paved: false };
+      if (path) a.roads[s.id] = { from: s.id, to: near.id, path, done: 0, finished: false, open: true, wear: 0, level: 0 };
       continue;
     }
     const end = a.settlements[road.to];
     if (w.tick % 10 === 0) {
       road.open = s.country >= 0 && end.country === s.country && road.path.every((t) => w.grid.owner.get(t) === s.country);
-      road.paved = Math.min(a.provinces[s.province]?.development ?? 0, a.provinces[end.province]?.development ?? 0) >= 2;
+      const dev = Math.min(a.provinces[s.province]?.development ?? 0, a.provinces[end.province]?.development ?? 0);
+      // Only traffic wears a road, so a cut one stops changing.
+      if (road.finished && road.open) road.wear += cartCount(w, road) * (1 + dev);
+      road.level = roadLevel(road.wear, dev);
     }
     if (road.finished || !road.open) continue;
     road.done = Math.min(road.path.length - 1, road.done + 0.08);

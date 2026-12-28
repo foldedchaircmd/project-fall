@@ -9,6 +9,7 @@ export const TUNING = {
   denseRef: 8, // troops per tile that count as normally held
   shockLoss: 0.15, // share of land lost within 30s that raises the shield
   shockTicks: 200,
+  road: { dirt: 500, packed: 2500, paved: 8000 }, // wear; +carts*(1+development) each second
   difficulty: {
     relaxed: { limit: 2, warning: 200, eager: 0.12, wave: 240, send: 0.13 },
     standard: { limit: 3, warning: 170, eager: 0.3, wave: 180, send: 0.16 },
