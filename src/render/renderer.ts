@@ -1,3 +1,4 @@
+import { allied, truced } from "../sim/pacts";
 import { drawLabels, drawParchment, farness } from "./parchment";
 /** Canvas renderer: textured geography, transparent ownership overlay and borders. */
 
@@ -116,7 +117,12 @@ export class Renderer {
     ctx.setTransform(s, 0, 0, s, (x0 - camera.x) * s, (y0 - camera.y) * s);
     ctx.lineWidth = 1.5 / s;
     ctx.globalAlpha = 1;
-    for (const { key, path } of this.countryLines) { ctx.strokeStyle = this.world.players[key - 1].color; ctx.stroke(path); }
+    for (const { key, path } of this.countryLines) {
+      ctx.strokeStyle = this.world.players[key - 1].color; ctx.stroke(path);
+      // Zoomed out, allies are outlined green and truces yellow.
+      const tie = farness(s) === 0 || key === 1 ? "" : allied(this.world, 0, key - 1) ? "#2f9e44" : truced(this.world, 0, key - 1) ? "#f2c94c" : "";
+      if (tie) { ctx.strokeStyle = tie; ctx.lineWidth = 4 / s; ctx.stroke(path); ctx.lineWidth = 1.5 / s; }
+    }
     ctx.restore();
   }
 

@@ -1,3 +1,5 @@
+import { tickPacts } from "./pacts";
+import type { Offer } from "./pacts";
 import { TUNING } from "./tuning";
 import { declare, tickWars } from "./war";
 import type { Difficulty, War } from "./war";
@@ -70,7 +72,7 @@ export interface MatchOptions {
 }
 
 export interface World {
-  wars: War[]; truces: Map<string, number>; shaken: number[]; before: number[][]; difficulty: Difficulty;
+  allies: Set<string>; offers: Offer[]; distrust: number[]; wars: War[]; truces: Map<string, number>; shaken: number[]; before: number[][]; difficulty: Difficulty;
   grid: Grid;
   admin: Admin;
   /** Base-resolution geography used for rendering and spawn selection. */
@@ -145,7 +147,7 @@ export function createWorld(options: MatchOptions): World {
   }
 
   const world: World = {
-    wars: [], truces: new Map(), shaken: [], before: [], difficulty: options.difficulty ?? "standard",
+    allies: new Set(), offers: [], distrust: [], wars: [], truces: new Map(), shaken: [], before: [], difficulty: options.difficulty ?? "standard",
     grid,
     base,
     admin: createAdmin(grid.width, grid.height, players.length, options.seed),
@@ -341,6 +343,7 @@ export function tickWorld(world: World): void {
   if (world.tick % 10 === 0) { tickAdmin(world); tickGold(world); tickSites(world); }
   tickTowns(world);
   tickWars(world);
+  tickPacts(world);
 }
 
 function resolveAttacks(world: World): void {

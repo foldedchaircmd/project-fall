@@ -95,7 +95,8 @@ export function tickAI(
   if (warsOf(w, ai.id).length || full < 0.5 || rng() > DIFFICULTY[w.difficulty].eager) return null;
   const leader = players.reduce((m, p) => (p.tiles > m.tiles ? p : m));
   for (const p of near) {
-    const reason = army(ai) > army(p) * (ai.minor ? 1.8 : 1.2) ? "your border is weak"
+    const reason = w.distrust[p.id] > w.tick && army(ai) > army(p) * 0.8 ? "you broke a truce"
+      : army(ai) > army(p) * (ai.minor ? 1.8 : 1.2) ? "your border is weak"
       : leader === p && p.tiles > ai.tiles * 1.5 ? "you are the largest nation"
       : full > 0.9 && army(ai) >= army(p) ? "they have no room left to grow" : "";
     if (reason && declare(w, ai.id, p.id, reason)) return null;

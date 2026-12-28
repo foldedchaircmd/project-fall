@@ -195,3 +195,8 @@ Do not change the accepted broad-front expansion mechanic without a concrete reg
 ## 2026-12-28: fair wars and map look
 - Wars have reasons, warnings, per-target limits, truces, difficulty levels and a war list; enemy land priced the same for all. Parchment zoom-out with curved names, stars and towns; sword markers removed.
 - Open: passive human can lose over half on Standard; refill after 40% is ~7s (target 20-30s); ally-help and truce-break reasons need alliances; roads, street walkers, ruins, alliances.
+
+## 2026-12-28: tuning and diplomacy
+- Balance numbers live in src/sim/tuning.ts; `npx vite-node scripts/balance.ts <level>` writes CSVs to runs/.
+- Truce offers with accept/refuse, AI and player alliances, allies join wars, pact breaking costs trust, ally/truce outlines.
+- Next: step 3 (roads worn by travel), 4 (layouts and streets), 5 (ruins), then tier 3.

@@ -1,4 +1,4 @@
-import { warsOf } from "./sim/war";
+import { mountDiplomacy } from "./ui/diplomacy";
 /** Entry point: setup -> selected start -> territorial match. */
 
 import "./styles.css";
@@ -18,9 +18,7 @@ import type { StartOptions } from "./ui/start.ts";
 const TICK_MS = 100;
 
 function startMatch(options: StartOptions): void {
-  const warList = document.body.appendChild(document.createElement("div"));
-  warList.style.cssText = "position:fixed;left:12px;bottom:110px;max-width:340px;white-space:pre-line;font:13px/1.5 system-ui;color:#f3ead2;background:#1d1812e0;padding:8px 12px;border-radius:6px;pointer-events:none;z-index:20";
-  warList.hidden = true;
+  let updateDiplomacy = () => {};
   let countdown = 3000;
   const banner = document.body.appendChild(document.createElement("div"));
   banner.style.cssText = "position:fixed;inset:0;display:grid;place-items:center;font:bold 96px serif;color:#fff;text-shadow:0 3px 12px #000;pointer-events:none;z-index:50";
@@ -36,6 +34,7 @@ function startMatch(options: StartOptions): void {
     width: options.width,
     height: options.height,
   });
+  updateDiplomacy = mountDiplomacy(world);
 
   const canvas = document.createElement("canvas");
   canvas.id = "game-canvas";
@@ -166,11 +165,7 @@ function startMatch(options: StartOptions): void {
       banner.textContent = countdown > 0 ? String(Math.ceil(countdown / 1000)) : "";
       if (countdown <= 0) banner.remove();
     }
-    // Who is at war with me, why, and the attacks under way.
-    const lines = warsOf(world, 0).map((x) => x.by === 0 ? `You are at war with ${world.players[x.on].name}` : `${world.players[x.by].name} is at war with you: ${x.reason}${world.tick < x.from ? ` (attacks in ${Math.ceil((x.from - world.tick) / 10)}s)` : ""}`);
-    for (const a of world.attacks) if (a.targetId >= 0 && (a.attackerId === 0 || a.targetId === 0)) lines.push(`${world.players[a.attackerId].name} → ${world.players[a.targetId].name}: ${Math.round(a.troops)}`);
-    const text = lines.join("\n");
-    if (warList.textContent !== text) { warList.textContent = text; warList.hidden = !text; }
+    updateDiplomacy();
     while (accumulator >= TICK_MS) {
       tickWorld(world);
       accumulator -= TICK_MS;
