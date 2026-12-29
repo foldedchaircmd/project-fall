@@ -4,8 +4,8 @@ import { drawLabels, drawParchment, farness } from "./parchment";
 /** Canvas renderer: textured geography, transparent ownership overlay and borders. */
 
 import type { MapId } from "../geo/regions";
-import { capitalArea, outlines, type Outline } from "./borders";
-import { detailAlpha, drawTowns } from "./townArt";
+import { outlines, type Outline } from "./borders";
+import { detailAlpha, settlementDetailAlpha, drawTowns } from "./townArt";
 import { drawArmies } from "./armyArt";
 import { TerrainArt } from "./terrainArt";
 import { CHUNK } from "../sim/grid";
@@ -159,19 +159,12 @@ export class Renderer {
       ctx.globalAlpha = 0.9; ctx.lineWidth = 1.5 / s; ctx.stroke(path);
     }
     ctx.globalAlpha = 1;
-    const capital = admin.countries[0].capital;
-    if (capital !== null) {
-      const town = admin.settlements[capital];
-      const area = capitalArea(this.world, town.tile, 0, own[town.province]?.population ?? 10);
-      ctx.fillStyle = "rgba(245,200,80,0.10)"; ctx.fill(area);
-      ctx.strokeStyle = "rgba(255,224,138,0.7)"; ctx.lineWidth = 1 / s; ctx.setLineDash([5 / s, 4 / s]); ctx.stroke(area);
-    }
     ctx.restore();
     drawTowns(ctx, this.world, camera, this.canvas.width, this.canvas.height);
 
     ctx.textAlign = "center";
     ctx.lineJoin = "round";
-    const near = detailAlpha(s) > 0.5;
+    const near = settlementDetailAlpha(s) > 0.5;
     const taken: [number, number][] = [];
     const isSeat = (t: { id: number; country: number }) => admin.countries[t.country]?.capital === t.id;
     for (const town of [...admin.settlements].sort((p, q) => Number(q.country === 0) - Number(p.country === 0) || Number(isSeat(q)) - Number(isSeat(p)))) {
