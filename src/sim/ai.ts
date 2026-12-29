@@ -7,6 +7,7 @@ import type { World } from "./world";
 import { troopCap } from "./player";
 import type { Player } from "./player";
 import { launchAttack } from "./expansion";
+import { TUNING } from "./tuning";
 import type { Attack } from "./expansion";
 
 export interface AIState {
@@ -50,8 +51,8 @@ export function tickAI(
   state.cooldown = ai.minor ? 25 + Math.floor(rng() * 25) : 8 + Math.floor(rng() * 10);
   // Stop when spent, and wait until well recovered.
   const full = (ai.troops + ai.committed) / troopCap(ai, grid.unit);
-  if (full < 0.2) state.resting = true;
-  else if (full > 0.45) state.resting = false;
+  if (full < TUNING.aiRestThreshold) state.resting = true;
+  else if (full > TUNING.aiResumeThreshold) state.resting = false;
 
   // Survey borders: which targets are adjacent, and how much neutral land is reachable?
   const adjacent = new Set<number>(); // -1 included for neutral
