@@ -19,7 +19,7 @@ function fmt(n: number): string {
 
 export class Hud {
   private world: World;
-  private ratio = 0.5;
+  private ratio = 0.8;
   private callbacks: HudCallbacks;
   private leaderboard: HTMLElement;
   private statTroops: HTMLElement;
@@ -47,7 +47,7 @@ export class Hud {
         <div class="stat"><span class="label">Food</span><span id="stat-food">-</span></div>
         <div class="stat"><span class="label">Troops</span><span id="stat-troops">0</span></div>
         <div class="stat land"><span class="label">Land</span><span id="stat-land">0%</span></div>
-        <div class="ratio-panel"><span class="label">Attack</span><input id="ratio-slider" type="range" min="5" max="100" value="50" /><span id="ratio-label">50%</span></div>
+        <div class="ratio-panel"><span class="label">Attack</span><input id="ratio-slider" type="range" min="5" max="100" value="80" /><span id="ratio-label">80%</span></div>
         <div id="dock-actions"></div>
       </div>
       <div class="panel leaderboard-panel">
