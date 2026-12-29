@@ -33,7 +33,7 @@ export interface WorldConfig {
 }
 
 export const DEFAULT_CONFIG: WorldConfig = {
-  startingTroops: 5000,
+  startingTroops: 1000,
   maxTroops: 250_000,
 };
 
@@ -60,7 +60,7 @@ export function createPlayer(
 
 /** Land sets the ceiling. */
 export const troopCap = (p: Player, unit = 1) =>
-  p.minor ? 2500 + (p.tiles / unit) * 8 : Math.max(10_000, (p.tiles / unit) * 30) + p.capBonus;
+  p.minor ? 2500 + (p.tiles / unit) * 8 : Math.max(2500, (p.tiles / unit) * 30) + p.capBonus;
 
 /** Troops generated this tick from territory + interest, subject to cap. */
 export function tickEconomy(player: Player, config: WorldConfig, maxTroopsForTiles: number, _unit = 1, land = 0): number {
