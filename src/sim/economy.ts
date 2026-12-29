@@ -79,7 +79,7 @@ export function produce(
   state: Country,
   seatTile: number,
   distance: number,
-  deferFoodSettlement = false,
+  deferNationalSettlement = false,
   tradeBonus = 0,
 ): Economy {
   const eco = state.eco, stock = eco.stock, n = Math.max(1, p.cells);
@@ -120,14 +120,16 @@ export function produce(
   output.iron = dug * iron * reach;
   output.coal = dug * (1 - iron) * reach;
   // A factory only makes what its inputs allow.
-  const made = Math.min(jobs.industry * 0.03, stock.timber, stock.iron, stock.coal);
+  // In the national simulation, factory inputs are allocated once across all provinces.
+  // Standalone callers retain the immediate-settlement behaviour for focused calculations.
+  const made = deferNationalSettlement ? 0 : Math.min(jobs.industry * 0.03, stock.timber, stock.iron, stock.coal);
   used.timber = used.iron = used.coal = made;
   used.food = p.population * 0.02;
   output.goods = made;
 
   for (const k of GOODS) {
     // Food is committed once nationally after all provinces have been processed.
-    if (deferFoodSettlement && k === "food") continue;
+    if (deferNationalSettlement) continue;
     const next = Math.min(FOOD_STORAGE_CAP, Math.max(0, stock[k] + output[k] - used[k]));
     eco.flow[k] += output[k] - used[k];
     stock[k] = next;
@@ -138,6 +140,54 @@ export function produce(
 }
 
 /** AI focuses on food when supply is stressed and the country has usable agricultural land. */
+/**
+ * Settle shared non-food resources after every province has produced.
+ *
+ * Factory capacity is pooled nationally and scarce inputs are distributed in
+ * proportion to each province's industrial workforce. This prevents province
+ * iteration order from deciding which factories receive inputs, and prevents
+ * multiple provinces from each spending the same national stock.
+ *
+ * Factories use opening stocks; raw materials produced this tick become
+ * available to factories on the next economy tick.
+ */
+export function settleResources(
+  eco: National,
+  entries: readonly { economy: Economy; tradeBonus?: number }[],
+  storageCap = FOOD_STORAGE_CAP,
+): void {
+  const cap = Math.max(FOOD_STORAGE_CAP, Number.isFinite(storageCap) ? storageCap : FOOD_STORAGE_CAP);
+  const capacity = entries.map(({ economy }) => Math.max(0, economy.jobs.industry * 0.03));
+  const totalCapacity = capacity.reduce((sum, value) => sum + value, 0);
+  const availableInputs = Math.max(0, Math.min(eco.stock.timber, eco.stock.iron, eco.stock.coal));
+  const goodsSpace = Math.max(0, cap - eco.stock.goods);
+  const manufactured = Math.min(totalCapacity, availableInputs, goodsSpace);
+  const allocation = totalCapacity > 0 ? manufactured / totalCapacity : 0;
+
+  const output = empty(), used = empty();
+  entries.forEach((entry, index) => {
+    const made = capacity[index] * allocation;
+    entry.economy.output.goods = made;
+    entry.economy.used.timber = made;
+    entry.economy.used.iron = made;
+    entry.economy.used.coal = made;
+    const bonus = Math.max(0, Math.min(0.75, Number.isFinite(entry.tradeBonus) ? entry.tradeBonus ?? 0 : 0));
+    entry.economy.value += made * 3 * (1 + bonus);
+    for (const key of GOODS) {
+      output[key] += entry.economy.output[key];
+      used[key] += entry.economy.used[key];
+    }
+  });
+
+  // Food has its own reserve-aware national settlement in settleFood().
+  for (const key of GOODS) {
+    if (key === "food") continue;
+    const net = output[key] - used[key];
+    eco.flow[key] = net;
+    eco.stock[key] = Math.max(0, Math.min(cap, eco.stock[key] + net));
+  }
+}
+
 export function aiFocus(eco: National, canFarm = true): Focus {
   const foodDeficit = eco.flow.food < 0 && eco.stock.food < TUNING.agriculture.aiFoodReserveTarget;
   if (canFarm && (eco.fed < TUNING.agriculture.aiFoodStressThreshold || foodDeficit)) return "farms";
