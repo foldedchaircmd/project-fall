@@ -81,7 +81,21 @@ function townLayer(w: World, town: Town, id: number): Layer {
   const road = ["#a58a5c", "#c3ac7e", "#bfb194", "#c9bea3", "#d8cfba"][town.tier];
   for (const [color, extra] of [["#66533a", 0.12], [road, 0]] as const) { g.strokeStyle = color; g.lineWidth = (ROAD * (town.tier ? 2 : 1.5) + extra) * PX; served.forEach(run); }
   if (done.length) { g.fillStyle = "#66533a"; g.fillRect(X(-2.2) - 2, Y(-1.5) - 2, 4.4 * PX + 4, 3.2 * PX + 4); g.fillStyle = road; g.fillRect(X(-2.2), Y(-1.5), 4.4 * PX, 3.2 * PX); }
-  if (paved) { g.fillStyle = "#8f8268"; for (const p of served) for (const [x, y] of along(p, 0.35)) g.fillRect(X(x) - 3, Y(y) - 2, 4, 2); }
+  // Staggered setts and kerb stones on paved streets; loose pebbles on earth ones. Drawn once into the cached layer.
+  const half = (ROAD * (town.tier ? 2 : 1.5) * PX) / 2;
+  for (const p of served) {
+    const pts = along(p, 0.16);
+    for (let k = 1; k < pts.length; k++) {
+      const [u, v] = pts[k], dx = u - pts[k - 1][0], dy = v - pts[k - 1][1], d = Math.hypot(dx, dy) || 1;
+      const stone = (off: number, color: string, w: number, h: number) => { g.fillStyle = color; g.fillRect(Math.round(X(u) - (dy / d) * off - w / 2), Math.round(Y(v) + (dx / d) * off - h / 2), w, h); };
+      if (paved) {
+        for (const o of [-0.55, 0, 0.55]) stone(o * half + (k % 2) * 1.5, ["#a89c82", "#e3dac4", "#b9ad92"][(k + Math.round(o * 2) + 3) % 3], 3, 2);
+        for (const o of [-1, 1]) stone(o * half, k % 2 ? "#e8e0cc" : "#8f8268", 3, 3);
+      } else if (k % 2) stone((((k * 7) % 5) / 5 - 0.4) * half * 1.6, k % 3 ? "#8a7048" : "#d3bd90", 2, 2);
+    }
+  }
+  // The square is paved in offset courses.
+  if (paved && done.length) { g.fillStyle = "#a89c82"; for (let row = 0; row < 12; row++) for (let col = 0; col < 16; col++) g.fillRect(X(-2.15) + col * 9 + (row % 2) * 4, Y(-1.45) + row * 8, 4, 2); }
   g.strokeStyle = road;
   // A footpath from each street to its plot.
   g.lineWidth = 0.22 * PX;
@@ -95,11 +109,14 @@ function townLayer(w: World, town: Town, id: number): Layer {
     g.fillStyle = "#8d8676"; g.fillRect(X(0) - 3, Y(0) - 20, 6, 20); oval("#d8d0bc", -20, 8, 4); oval("#b8953e", -25, 3, 3);
   }
   // Back to front, each sprite standing on the front of its plot.
+  // A dark halo keeps silhouettes readable at ordinary zoom and grounds them.
+  g.shadowColor = "#2a1a10b0"; g.shadowBlur = 4; g.shadowOffsetY = 2;
   for (const b of done) {
     const img = sprite(b.kind, b.stage, b.look, b.turn, b.style, b.family);
     const [bw, bh] = SIZE[b.kind].map((n) => n * PX);
     g.drawImage(img, Math.round(X(b.x) - bw / 2), Math.round(Y(b.y + FOOT[b.kind]) - bh), Math.round(bw), Math.round(bh));
   }
+  g.shadowColor = "transparent";
   walls(true);
   return layer;
 }
@@ -172,13 +189,28 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     town.fields.forEach((f, i) => {
       const grown = Math.min(1, (w.tick - f.at + 1) / 40), x = X(c.x + f.x), y = Y(c.y + f.y);
       ctx.globalAlpha = detail * (0.3 + 0.7 * grown);
-      // Ploughed soil with crop rows, in the terrain's muted tones.
-      ctx.fillStyle = "#5c4a2c"; ctx.fillRect(x - s * 0.08, y - s * 0.08, 2.76 * s, 1.76 * s);
-      ctx.fillStyle = "#7d6540"; ctx.fillRect(x, y, 2.6 * s, 1.6 * s);
-      for (let row = 0; row < 5; row++) {
-        ctx.fillStyle = i % 3 ? "#ab944f" : "#6f8440";
-        for (let k = 0; k < 9 * grown; k++) ctx.fillRect(x + (k * 0.28 + (row % 2) * 0.08) * s, y + (row * 0.32 + 0.06) * s, s * 0.2, s * 0.18);
+      // A 2:1 plot, same projection as the buildings, inside the reserved 2.6 x 1.6 rectangle.
+      const A = 1.5, B = 1.1;
+      const P = (u: number, v: number): [number, number] => [x + (1.3 + (B - A) / 2 + u - v) * s, y + (0.8 - (A + B) / 4 + (u + v) / 2) * s];
+      const quad = (color: string, m: number, drop = 0) => {
+        ctx.fillStyle = color; ctx.beginPath();
+        for (const [u, v] of [[m, m], [A - m, m], [A - m, B - m], [m, B - m]]) { const [px, py] = P(u, v); ctx.lineTo(px, py + drop * s); }
+        ctx.fill();
+      };
+      const row = (color: string, v: number, wide: number, dash: number[] = []) => {
+        ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, s * wide); ctx.setLineDash(dash.map((d) => d * s));
+        ctx.beginPath(); ctx.moveTo(...P(0.1, v)); ctx.lineTo(...P(0.1 + (A - 0.2) * grown, v)); ctx.stroke();
+      };
+      quad("#4a3a22", 0, 0.08); quad("#8d7a4c", 0); quad("#6d5331", 0.07);
+      for (let k = 0; k < 5; k++) {
+        const v = 0.15 + k * 0.2;
+        row("#563f25", v + 0.07, 0.05);
+        row(i % 3 ? "#b89c4e" : "#718a42", v, 0.09, [0.13, 0.04]);
+        if (s > 6) row(i % 3 ? "#dcc476" : "#93aa58", v - 0.025, 0.035, [0.06, 0.11]);
       }
+      ctx.setLineDash([]);
+      // Fence posts along the two near edges.
+      if (s > 6) for (let k = 0; k <= 6; k++) for (const [px, py] of [P((A * k) / 6, B), P(A, (B * k) / 6)]) { ctx.fillStyle = "#3f2f1c"; ctx.fillRect(px - s * 0.03, py - s * 0.1, s * 0.06, s * 0.13); }
     });
   }
 
@@ -193,8 +225,8 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     for (let i = 0; i <= upTo; i++) i ? ctx.lineTo(X(p[i][0]), Y(p[i][1])) : ctx.moveTo(X(p[0][0]), Y(p[0][1]));
     const line = (color: string, wide: number, dash: number[] = []) => { ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, s * wide); ctx.setLineDash(dash.map((d) => d * s)); ctx.stroke(); };
     if (r.level === 0) line("#8a6c42", 0.14, [0.5, 0.35]);
-    else if (r.level === 1) { line("#6e5433", 0.42); line("#b59462", 0.28); }
-    else if (r.level === 2) { line("#4d3a24", 0.55); line("#c2a574", 0.42); line("#8a6c42", 0.26); line("#c2a574", 0.12); } // ruts
+    else if (r.level === 1) { line("#5c4a2c66", 0.62); line("#6e5433", 0.42); line("#b59462", 0.28); line("#8a6c42", 0.08, [0.3, 0.2]); line("#d8c090", 0.05, [0.08, 0.55]); }
+    else if (r.level === 2) { line("#5c4a2c66", 0.76); line("#4d3a24", 0.55); line("#c2a574", 0.42); line("#8a6c42", 0.26); line("#c2a574", 0.12); line("#e2cfa0", 0.05, [0.1, 0.4]); } // ruts
     else {
       line("#4d3a24", 0.75);
       line("#eee8d6", 0.66, [0.22, 0.22]); // edge stones

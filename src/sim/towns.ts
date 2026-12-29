@@ -223,7 +223,16 @@ export function tickTowns(w: World): void {
     const fields = Math.min(town.plots.length, Math.round(((jobs?.farms ?? 0) / share) * 6));
     // Fields never spill past the border.
     const at = xy(w, s.tile);
-    const inside = (f: Spot) => [[0, 0], [2.6, 0], [0, 1.6], [2.6, 1.6]].every(([ox, oy]) => w.grid.owner.get(tileAt(w, Math.floor(at.x + f.x + ox), Math.floor(at.y + f.y + oy))) === s.country);
+    // ...and never onto sea or river: every tile under the plot, with half a tile to spare, must be dry.
+    const dry = (f: Spot) => {
+      for (let y = Math.floor(at.y + f.y - 0.5); y <= Math.floor(at.y + f.y + 2.1); y++)
+        for (let x = Math.floor(at.x + f.x - 0.5); x <= Math.floor(at.x + f.x + 3.1); x++) {
+          const i = tileAt(w, x, y);
+          if (i < 0 || w.grid.terrain.get(i) === Terrain.Ocean || w.admin.wet?.has(i)) return false;
+        }
+      return true;
+    };
+    const inside = (f: Spot) => dry(f) && [[0, 0], [2.6, 0], [0, 1.6], [2.6, 1.6]].every(([ox, oy]) => w.grid.owner.get(tileAt(w, Math.floor(at.x + f.x + ox), Math.floor(at.y + f.y + oy))) === s.country);
     town.fields = town.fields.filter(inside);
     if (town.fields.length > fields) town.fields.length = fields;
     else if (w.tick >= town.nextField && town.fields.length < fields) {
