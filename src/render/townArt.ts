@@ -16,7 +16,8 @@ const ART: Record<"ox" | "horse", string[]> = {
 };
 /** Sprite canvas in art pixels; on the map 28 of them span a tile, so roofs may rise above the plot. */
 const ART_PX: Record<Kind, [number, number]> = { house: [70, 98], market: [70, 82], workshop: [70, 90], barn: [70, 82], hall: [106, 126], guildHall: [106, 126], granary: [70, 86], barracks: [70, 86], academy: [70, 86], monument: [124, 120], hut: [38, 36], mine: [38, 36] };
-const SIZE = Object.fromEntries(Object.entries(ART_PX).map(([k, [w, h]]) => [k, [w / 28, h / 28]])) as Record<Kind, [number, number]>;
+const BUILDING_SCALE = 1.2; // Give individual structures more presence without changing town simulation spacing.
+const SIZE = Object.fromEntries(Object.entries(ART_PX).map(([k, [w, h]]) => [k, [w / 28 * BUILDING_SCALE, h / 28 * BUILDING_SCALE]])) as Record<Kind, [number, number]>;
 /** How far below the plot centre the sprite's front corner sits. */
 const FOOT: Record<Kind, number> = { house: 1, market: 1, workshop: 1, barn: 1, granary: 1, barracks: 1, academy: 1, guildHall: 1.8, monument: 1.9, hall: 1.8, hut: 0.6, mine: 0.6 };
 const PX = 32; // cached pixels per tile
