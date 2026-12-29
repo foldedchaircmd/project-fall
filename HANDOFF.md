@@ -42,7 +42,7 @@ For the imported baseline commit `49d551765a56b2f89213459143e35989bffea506`, Cla
 - Work in this repository and a feature branch.
 - Keep each session to one meaningful objective.
 - Do not add unrelated systems or placeholder features.
-- Run checks, launch the browser, interact with the affected gameplay, and report exactly what was and was not verified.
+- Run automated tests, typecheck and production build; report exactly what passed and failed. Browser verification and visual approval are player-owned: do not spend Claude sessions on browser automation or claim browser gameplay was verified.
 - Never claim a build, test, browser session, or gameplay check passed unless it actually did.
 - Commit and push real changes. Never force-push, reset, rewrite history, or overwrite user work.
 - Update `PROJECT_MEMORY.md` after every meaningful session; it is the source of truth for later Claude sessions.
