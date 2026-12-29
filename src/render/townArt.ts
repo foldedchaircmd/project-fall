@@ -114,8 +114,11 @@ function points(w: World, r: Road): [number, number][] {
 
 export const detailAlpha = (scale: number) => Math.max(0, Math.min(1, (scale - 5) / 3));
 
+/** Settlements fade in at medium zoom without forcing expensive high-detail ownership repainting. */
+export const settlementDetailAlpha = (scale: number) => Math.max(0, Math.min(1, (scale - 2.5) / 2));
+
 export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, width: number, height: number): void {
-  const a = w.admin, s = cam.scale, detail = detailAlpha(s);
+  const a = w.admin, s = cam.scale, detail = settlementDetailAlpha(s);
   const X = (u: number) => (u - cam.x) * s, Y = (v: number) => (v - cam.y) * s;
   const onScreen = (x: number, y: number, pad: number) => x > -pad && y > -pad && x < width + pad && y < height + pad;
   const center = (t: number) => ({ x: (t % w.grid.width) + 0.5, y: Math.floor(t / w.grid.width) + 0.5 });
