@@ -202,23 +202,83 @@ export function organise(w: World): void {
   for (const s of a.settlements) if (s.province < 0 && s.country >= 0) addProvince(a, s, 5);
 
   reconcile(a);
+
+  // Province adjacency is derived from the administrative map once per organise pass.
+  // Region borders can therefore follow actual shared borders rather than straight-line distance.
+  const adjacency = a.provinces.map(() => new Set<number>());
+  for (let y = 0; y < rows; y++) for (let x = 0; x < a.cols; x++) {
+    const cell = y * a.cols + x, here = a.map[cell] - 1;
+    if (here < 0) continue;
+    const link = (otherCell: number) => {
+      const other = a.map[otherCell] - 1;
+      if (other >= 0 && other !== here) {
+        adjacency[here].add(other);
+        adjacency[other].add(here);
+      }
+    };
+    if (x + 1 < a.cols) link(cell + 1);
+    if (y + 1 < rows) link(cell + a.cols);
+  }
+
   a.countries.forEach((state, country) => {
     const own = a.provinces.filter((p) => p.country === country);
     if (state.capital === null || a.settlements[state.capital].country !== country) {
       state.capital = [...own].sort((p, q) => q.population - p.population)[0]?.seat ?? null;
     }
     const home = state.capital === null ? -1 : a.settlements[state.capital].province;
-    own.sort((p, q) => Number(q.id === home) - Number(p.id === home) || p.id - q.id);
-    // Pick regional centres far apart, then give every province to its nearest centre.
-    const anchors: number[] = [];
+    const remaining = new Set(own.map((p) => p.id));
     const reach = REACH * 2.5;
-    for (const p of own) {
-      const t = a.settlements[p.seat].tile;
-      if (!anchors.some((o) => cellsApart(w, o, t) < reach)) anchors.push(t);
-    }
-    for (const p of own) {
-      const gaps = anchors.map((o) => cellsApart(w, o, a.settlements[p.seat].tile));
-      p.region = gaps.indexOf(Math.min(...gaps));
+    let nextRegion = 0;
+
+    // Disconnected enclaves/islands form their own regional components.
+    while (remaining.size) {
+      let start = remaining.has(home) ? home : Number.POSITIVE_INFINITY;
+      if (!Number.isFinite(start)) for (const id of remaining) start = Math.min(start, id);
+      const component = [start];
+      remaining.delete(start);
+      for (let head = 0; head < component.length; head++) {
+        for (const neighbour of adjacency[component[head]]) {
+          if (remaining.delete(neighbour)) component.push(neighbour);
+        }
+      }
+
+      // Keep the capital province as the first regional seat. Add further seats only
+      // when a connected part of the country stretches beyond the regional spacing.
+      const anchors = [start];
+      const anchorSet = new Set(anchors);
+      while (true) {
+        let farthest = -1, farthestGap = reach;
+        for (const id of component) {
+          if (anchorSet.has(id)) continue;
+          const tile = a.settlements[a.provinces[id].seat].tile;
+          let nearest = Number.POSITIVE_INFINITY;
+          for (const anchor of anchors) {
+            nearest = Math.min(nearest, cellsApart(w, a.settlements[a.provinces[anchor].seat].tile, tile));
+          }
+          if (nearest > farthestGap) { farthest = id; farthestGap = nearest; }
+        }
+        if (farthest < 0) break;
+        anchors.push(farthest);
+        anchorSet.add(farthest);
+      }
+
+      // Multi-source flood fill makes every generated region geographically contiguous.
+      const componentSet = new Set(component), assigned = new Map<number, number>(), queue: number[] = [];
+      anchors.forEach((id, index) => {
+        assigned.set(id, nextRegion + index);
+        queue.push(id);
+      });
+      for (let head = 0; head < queue.length; head++) {
+        const id = queue[head], region = assigned.get(id)!;
+        for (const neighbour of adjacency[id]) {
+          if (componentSet.has(neighbour) && !assigned.has(neighbour)) {
+            assigned.set(neighbour, region);
+            queue.push(neighbour);
+          }
+        }
+      }
+      for (const id of component) a.provinces[id].region = assigned.get(id) ?? nextRegion;
+      nextRegion += anchors.length;
     }
   });
   a.version++;
