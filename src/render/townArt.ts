@@ -59,10 +59,6 @@ function townLayer(w: World, town: Town, id: number): Layer {
   const g = canvas.getContext("2d")!;
   g.imageSmoothingEnabled = false;
   const X = (x: number) => (x - x0) * PX, Y = (y: number) => (y - y0) * PX;
-  // Trodden ground, then this town's street plan as far as building has reached.
-  g.fillStyle = "#96975a"; g.beginPath(); // one soft worn patch under the whole town
-  for (const b of town.buildings) { g.moveTo(X(b.x + 2.4), Y(b.y + 0.2)); g.ellipse(X(b.x), Y(b.y + 0.2), 2.4 * PX, 1.9 * PX, 0, 0, 7); }
-  g.fill();
   const paved = town.tier >= 2;
   g.strokeStyle = ["#a88a58", "#d6c59a", "#cfc6ae", "#d9d2bf", "#ece6d6"][town.tier]; g.lineWidth = ROAD * (town.tier ? 2 : 1.2) * PX; g.lineCap = "round";
   for (const line of town.streets) {
@@ -75,11 +71,6 @@ function townLayer(w: World, town: Town, id: number): Layer {
   }
   if (paved) for (const line of town.streets) for (const [x, y] of along(line, 0.3)) {
     if (town.buildings.some((b) => Math.abs(b.x - x) < 3 && Math.abs(b.y - y) < 2.6)) { g.fillStyle = "#8f8670"; g.fillRect(X(x) - 3, Y(y) - 2, 4, 2); g.fillRect(X(x) + 2, Y(y) + 2, 4, 2); }
-  }
-  for (const [tx, ty] of [[-6.8, -1.5], [6.7, 1.4], [-4.5, 4.9], [3.8, -4.9], [6.4, -3], [-6.3, 2.8]]) {
-    for (const [color, r, d] of [["#3f5a2c", 0.45, 0.1], ["#5f8040", 0.38, 0]] as const) {
-      g.fillStyle = color; g.beginPath(); g.arc(X(tx + d), Y(ty + d), r * PX, 0, 7); g.fill();
-    }
   }
   // A footpath from each street to its plot.
   g.lineWidth = 0.22 * PX;
@@ -115,7 +106,8 @@ function points(w: World, r: Road): [number, number][] {
 export const detailAlpha = (scale: number) => Math.max(0, Math.min(1, (scale - 5) / 3));
 
 /** Settlements fade in at medium zoom without forcing expensive high-detail ownership repainting. */
-export const settlementDetailAlpha = (scale: number) => Math.max(0, Math.min(1, (scale - 1.5) / 2));
+/** Buildings appear at normal strategy zoom and reach full detail before close inspection. */
+export const settlementDetailAlpha = (scale: number) => Math.max(0, Math.min(1, (scale - 1.0) / 1.5));
 
 export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, width: number, height: number): void {
   const a = w.admin, s = cam.scale, detail = settlementDetailAlpha(s);
