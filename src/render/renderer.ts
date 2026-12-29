@@ -8,6 +8,7 @@ import { outlines, type Outline } from "./borders";
 import { settlementDetailAlpha, drawTowns } from "./townArt";
 import { drawArmies } from "./armyArt";
 import { TerrainArt } from "./terrainArt";
+import { Districts } from "./districts";
 import { CHUNK } from "../sim/grid";
 import type { World } from "../sim/world";
 
@@ -27,6 +28,7 @@ export class Renderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly art: TerrainArt;
+  private readonly districts = new Districts();
   private readonly layers = new Map<number, { canvas: HTMLCanvasElement; version: number; step: number }>();
   private adminVersion = -1;
   private mapSum = 0;
@@ -211,6 +213,12 @@ export class Renderer {
     ctx.lineJoin = ctx.lineCap = "round";
     // Province splits show at every zoom, a little firmer far out, and always stay under the national borders.
     const far = farness(s);
+    if (far > 0) {
+      ctx.globalAlpha = 0.34 * far;
+      ctx.strokeStyle = "rgb(43,36,29)";
+      ctx.lineWidth = 0.9 / s;
+      ctx.stroke(this.districts.lines(this.world));
+    }
     for (const { key, path } of this.provinceLines) {
       const country = own[key - 1]?.country;
       if (country === undefined || country < 0 || !players[country]) continue;

@@ -14,12 +14,12 @@ const SPRITES = {
 };
 const GREENS = [["#71815d", "#536b49"], ["#657853", "#4e6446"], ["#849064", "#657650"]];
 
-function hash(x: number, y: number, s: number): number {
+export function hash(x: number, y: number, s: number): number {
   let v = (Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263) ^ s) | 0;
   v = Math.imul(v ^ (v >>> 13), 1274126177);
   return ((v ^ (v >>> 16)) >>> 0) / 4294967296;
 }
-function noise(x: number, y: number, cell: number, s: number): number {
+export function noise(x: number, y: number, cell: number, s: number): number {
   const gx = Math.floor(x / cell), gy = Math.floor(y / cell);
   const ease = (t: number) => t * t * (3 - 2 * t);
   const tx = ease(x / cell - gx), ty = ease(y / cell - gy);
