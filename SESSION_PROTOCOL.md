@@ -17,12 +17,12 @@ Use this protocol for every coding session.
 
 ## Required work loop
 1. Inspect only the files needed for the selected task.
-2. Make the smallest complete implementation that produces visible gameplay value.
+2. Make the smallest complete implementation that produces meaningful gameplay value.
 3. Run focused tests and relevant typecheck/build checks.
-4. Launch the browser and exercise the actual affected interaction.
-5. Fix issues discovered within the session.
+4. Do not perform browser verification. The player owns all browser testing and visual approval; provide the deployed preview link and wait for the player's screenshots or feedback.
+5. Fix code/test issues discovered by automated checks within the session.
 6. Commit and push to the current feature branch.
-7. Update `PROJECT_MEMORY.md` with implementation, checks, browser evidence, remaining issues, commit SHA, and the single next task.
+7. Update `PROJECT_MEMORY.md` with implementation, automated checks, anything not verified by the player, commit SHA, and the single next task.
 
 ## Verification honesty
 - Distinguish clearly between passed, failed, and blocked checks.
