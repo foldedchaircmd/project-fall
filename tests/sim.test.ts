@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { Terrain, countLandInRadius, createGrid, generateTerrain, largestLandmassMask, makeRng, landTileCount } from "../src/sim/grid";
-import { DEFAULT_CONFIG, createPlayer, tickEconomy } from "../src/sim/player";
+import { DEFAULT_CONFIG, createPlayer, tickEconomy, troopCap } from "../src/sim/player";
 import { directionalBias, launchAttack, recountTiles, tickAttack } from "../src/sim/expansion";
 import { createAIState, tickAI } from "../src/sim/ai";
 import { canSelectAttackTarget, createWorld, findReachableTargetTile, playerAttack, tickWorld } from "../src/sim/world";
@@ -63,6 +63,16 @@ describe("economy", () => {
       tickEconomy(p, DEFAULT_CONFIG, 15_000);
     }
     expect(p.troops).toBeLessThanOrEqual(15_000);
+  });
+
+  it("starts with a small reserve and does not refill a large reserve in seconds", () => {
+    const p = createPlayer(0, "Test", "#ffffff", false, DEFAULT_CONFIG);
+    expect(DEFAULT_CONFIG.startingTroops).toBe(1000);
+    expect(troopCap(p, 1)).toBe(2500);
+    p.troops = 1000;
+    for (let i = 0; i < 600; i++) tickEconomy(p, DEFAULT_CONFIG, 10_000, 1, 100_000);
+    expect(p.troops).toBeGreaterThan(1000);
+    expect(p.troops).toBeLessThan(2000);
   });
 });
 
