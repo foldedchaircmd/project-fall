@@ -68,7 +68,7 @@ const STARTER_TILES = 49;
 const TILE_TROOP_CAP_SCALE =
   (30_000 - 2_500) / (Math.pow(1_000, 0.6) - Math.pow(STARTER_TILES, 0.6));
 export const troopCap = (p: Player, unit = 1) => {
-  if (p.minor) return 2500 + 20 * Math.pow(Math.max(0, p.tiles / unit), 0.6);
+  if (p.minor) return 2500 + 38 * Math.pow(Math.max(0, p.tiles / unit), 0.6);
   const tiles = p.tiles / unit;
   const landCap = 2500 + TILE_TROOP_CAP_SCALE * Math.max(
     0,
