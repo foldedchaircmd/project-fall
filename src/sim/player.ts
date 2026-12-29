@@ -68,7 +68,7 @@ const STARTER_TILES = 49;
 const TILE_TROOP_CAP_SCALE =
   (30_000 - 2_500) / (Math.pow(1_000, 0.6) - Math.pow(STARTER_TILES, 0.6));
 export const troopCap = (p: Player, unit = 1) => {
-  if (p.minor) return 2500 + (p.tiles / unit) * 8;
+  if (p.minor) return 2500 + 20 * Math.pow(Math.max(0, p.tiles / unit), 0.6);
   const tiles = p.tiles / unit;
   const landCap = 2500 + TILE_TROOP_CAP_SCALE * Math.max(
     0,
@@ -81,10 +81,14 @@ export const troopCap = (p: Player, unit = 1) => {
 export function tickEconomy(player: Player, config: WorldConfig, maxTroopsForTiles: number, _unit = 1, land = 0): number {
   const cap = Math.max(player.minor ? 0 : config.startingTroops, Math.min(config.maxTroops + player.capBonus, maxTroopsForTiles));
   const stored = player.troops + player.committed;
-  // Fast when depleted, slowing toward the cap; a share of the cap, so land still matters.
+  // OpenFront-style momentum with a deliberately lower scale for Project Fall:
+  // population momentum rises with the current reserve, while cap headroom and
+  // overextension reduce the gain. This restores the opening land-grab cadence
+  // without copying OpenFront's much larger raw troop numbers.
   const full = Math.min(1, stored / cap);
   const unrest = land ? Math.max(TUNING.unrestFloor, 1 - Math.max(0, player.tiles / land - 0.3) * 1.5) : 1;
-  const growth = cap * (TUNING.regenBase + TUNING.regenGain * full) * (1 - full) * unrest;
+  const momentum = 10 + Math.pow(Math.max(0, stored), 0.73) / 4;
+  const growth = momentum * TUNING.reserveGrowthScale * (1 - full) * unrest;
   const gained = Math.max(0, Math.min(growth, cap - stored));
   player.troops += gained;
   return gained;
