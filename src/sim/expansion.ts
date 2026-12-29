@@ -34,6 +34,13 @@ const NEIGHBOR_OFFSETS = [
   [0, 1],
 ] as const;
 
+/** Alignment of a candidate tile with the player's chosen expansion bearing (-1..1). */
+export function directionalBias(dx: number, dy: number, aimX: number, aimY: number): number {
+  const length = Math.hypot(dx, dy) * Math.hypot(aimX, aimY);
+  if (length < 1e-9) return 0;
+  return Math.max(-1, Math.min(1, (dx * aimX + dy * aimY) / length));
+}
+
 /**
  * Advance one attack for one tick.
  *
@@ -90,19 +97,28 @@ function advance(grid: Grid, players: Player[], attack: Attack, world?: World): 
     return 0;
   }
 
-  // Grow round: favour tiles already hugged by our land, with seeded noise so no
-  // direction wins by scan order. A clicked tile is only a mild preference.
+  // Preserve a rounded front, but bias the leading side toward the cursor.
+  // The average border position is a cheap, stable origin for the chosen bearing.
   const target2 = attack.targetTile;
   const far = frontier.map((t) => (target2 === undefined ? 0 : Math.hypot((t % width) - (target2 % width), Math.floor(t / width) - Math.floor(target2 / width))));
   const near = Math.min(...far), span = Math.max(1, Math.max(...far) - near);
+  const border = owner.borders[attacker.id] ?? [];
+  let borderX = 0, borderY = 0;
+  for (const tile of border) { borderX += tile % width; borderY += Math.floor(tile / width); }
+  if (border.length) { borderX /= border.length; borderY /= border.length; }
+  const aimX = target2 === undefined ? 0 : (target2 % width) - borderX;
+  const aimY = target2 === undefined ? 0 : Math.floor(target2 / width) - borderY;
   const score = new Map(frontier.map((t, k) => {
     let hug = 0;
     for (const [dx, dy] of NEIGHBOR_OFFSETS) {
       const x = (t % width) + dx, y = Math.floor(t / width) + dy;
-      if (inBounds(grid, x, y) && owner.get(y * width + x) === attacker.id) hug += dx && dy ? 0.5 : 1;
+      if (inBounds(grid, x, y) && owner.get(y * width + x) === attacker.id) hug += 1;
     }
     const noise = (Math.imul(t ^ Math.imul(attacker.tiles + 1, 0x9e3779b1), 0x85ebca6b) >>> 0) / 4294967296;
-    return [t, hug + noise * 2 + (1 - (far[k] - near) / span) * 0.6];
+    const proximity = 1 - (far[k] - near) / span;
+    if (target2 === undefined) return [t, hug + noise * 2 + proximity * 0.6];
+    const direction = directionalBias((t % width) - borderX, Math.floor(t / width) - borderY, aimX, aimY);
+    return [t, hug * 0.5 + noise * 0.35 + proximity * 0.35 + direction * 3.5];
   }));
   frontier.sort((a, b) => score.get(b)! - score.get(a)!);
 
