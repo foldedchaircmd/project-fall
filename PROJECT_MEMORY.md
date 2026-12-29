@@ -319,3 +319,8 @@ Unfinished / limits
 ## Player feedback on the art pass (2026-12-29)
 - Roads between towns are solid dirt (player: not dashed, not tiled; tiles are for town streets); carts and plough team redrawn as top-down pixel sprites from the player's reference, turned to heading.
 - Build passed; 66 of 76 tests pass, same 10 failures. Awaiting player screenshots.
+
+## Far map and building outline (2026-12-29)
+- Building sprite outline removed (f3648a2).
+- Far map: real province lines (15a22bf, 7f656cd), parchment atlas look (92f0c30), visual-only geographic districts in `src/render/districts.ts` (ef17ef7; not game provinces).
+- Build passed; 66 of 76 tests pass, same 10 failures. Awaiting player screenshots.
