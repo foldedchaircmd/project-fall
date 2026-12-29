@@ -101,14 +101,14 @@ export class Renderer {
           layer.version = version;
         }
         // Two passes, like dye on a relief map: "color" keeps the terrain's light and shade,
-        // then a thin wash keeps nations of similar hue apart. Full dye far out; a light tint up close.
+        // then a thin wash keeps nations of similar hue apart. A flat, muted wash far out; a light tint up close.
         const far = farness(camera.scale), left = sx(cx * CHUNK), top = sy(cy * CHUNK);
         const wide = sx((cx + 1) * CHUNK) - left, high = sy((cy + 1) * CHUNK) - top;
         this.ctx.globalCompositeOperation = "color";
-        this.ctx.globalAlpha = 0.34 + 0.36 * far;
+        this.ctx.globalAlpha = 0.34 + 0.06 * far;
         this.ctx.drawImage(layer.canvas, left, top, wide, high);
         this.ctx.globalCompositeOperation = "source-over";
-        this.ctx.globalAlpha = 0.14 + 0.28 * far;
+        this.ctx.globalAlpha = 0.14 + 0.34 * far;
         this.ctx.drawImage(layer.canvas, left, top, wide, high);
       }
     }
@@ -168,7 +168,7 @@ export class Renderer {
       const ink = rgb.map((c) => Math.round(Math.max(0, mean + (c - mean) * 1.2) * 0.58)).join(",");
       ctx.save();
       ctx.clip(path, "evenodd");
-      ctx.strokeStyle = `rgba(${ink},0.28)`; ctx.lineWidth = (band * 2) / s; ctx.stroke(path);
+      ctx.strokeStyle = `rgba(${ink},${0.28 - 0.16 * farness(s)})`; ctx.lineWidth = (band * 2) / s; ctx.stroke(path);
       ctx.strokeStyle = `rgb(${ink})`; ctx.lineWidth = (line * 2) / s; ctx.stroke(path);
       // Diplomatic status is a fine dashed accent inside the border.
       const tie = farness(s) === 0 || key === 1 ? "" : allied(this.world, 0, key - 1) ? "#7f9f58" : truced(this.world, 0, key - 1) ? "#d3b25c" : "";
@@ -258,7 +258,9 @@ export class Renderer {
     ctx.fillStyle = "#102d43";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const f = world.grid.width / world.base.width;
-    this.art.draw(ctx, { x: camera.x / f, y: camera.y / f, scale: camera.scale * f }, canvas.width, canvas.height);
+    const view = { x: camera.x / f, y: camera.y / f, scale: camera.scale * f }, far = farness(camera.scale);
+    if (far < 1) this.art.draw(ctx, view, canvas.width, canvas.height);
+    this.art.drawAtlas(ctx, view, far);
     this.drawOwnership(camera);
     this.drawCountryLines(camera);
     this.drawAdmin(camera);

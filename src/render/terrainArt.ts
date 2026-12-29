@@ -216,6 +216,56 @@ export class TerrainArt {
     return canvas;
   }
 
+  private atlas: HTMLCanvasElement | undefined;
+
+  /** The strategic map, painted once: parchment land with faint relief, grey-teal sea, inked and dotted coasts. */
+  private paintAtlas(): HTMLCanvasElement {
+    const { width, height } = this.grid, s = this.seed, size = width * height;
+    const canvas = document.createElement("canvas");
+    canvas.width = width; canvas.height = height;
+    const c = canvas.getContext("2d")!, image = c.createImageData(width, height);
+    // Distance from land with diagonals, so the offshore dots follow the coast smoothly.
+    const d = Float32Array.from(this.land, (l) => (l ? 0 : 30));
+    const relax = (i: number, x: number, dx: number, dy: number) => {
+      const j = i + dy * width + dx;
+      if (x + dx >= 0 && x + dx < width && j >= 0 && j < size) d[i] = Math.min(d[i], d[j] + (dx && dy ? 1.41 : 1));
+    };
+    for (let i = 0; i < size; i++) { const x = i % width; relax(i, x, -1, 0); relax(i, x, 0, -1); relax(i, x, -1, -1); relax(i, x, 1, -1); }
+    for (let i = size - 1; i >= 0; i--) { const x = i % width; relax(i, x, 1, 0); relax(i, x, 0, 1); relax(i, x, 1, 1); relax(i, x, -1, 1); }
+    for (let i = 0; i < size; i++) {
+      const x = i % width, y = Math.floor(i / width);
+      const mottle = (noise(x, y, 40, s + 21) - 0.5) * 20 + (noise(x, y, 6, s + 22) - 0.5) * 9 + (hash(x, y, s + 23) - 0.5) * 6;
+      let color: number[], tone = mottle;
+      if (!this.land[i]) {
+        const dotted = d[i] >= 5 && d[i] < 6 && (((x >> 1) + (y >> 1)) & 1) === 0;
+        color = d[i] <= 1.5 ? [58, 56, 45] : dotted ? [142, 150, 128] : d[i] < 3.5 ? [95, 114, 108] : [79, 99, 99];
+        tone = d[i] <= 1.5 ? 0 : mottle * 0.5;
+      } else {
+        const kind = this.biome[i];
+        color = kind === 2 ? [204, 177, 130] : kind === 3 ? [170, 156, 112] : kind === 1 ? [178, 148, 110] : [193, 164, 122];
+        // Hillshade from the north-west: strong in the mountains, a hint elsewhere.
+        const rise = (u: number, v: number) => noise(u, v, 7, s + 24) + noise(u, v, 3, s + 25) * 0.4;
+        tone += (rise(x, y) - rise(x + 2, y + 2)) * (kind === 1 ? 95 : 16);
+      }
+      image.data.set([color[0] + tone, color[1] + tone, color[2] + tone, 255], i * 4);
+    }
+    c.putImageData(image, 0, 0);
+    c.strokeStyle = "rgba(70,94,96,.7)"; c.lineWidth = 1; c.lineJoin = "round";
+    for (const river of this.rivers) { c.beginPath(); for (const point of river) c.lineTo(...point); c.stroke(); }
+    return canvas;
+  }
+
+  /** Lay the strategic map over the scenery; alpha follows how far out the camera is. */
+  drawAtlas(c: Ctx, camera: { x: number; y: number; scale: number }, alpha: number): void {
+    if (alpha <= 0) return;
+    const { width, height } = this.grid;
+    c.save();
+    c.globalAlpha = alpha;
+    c.imageSmoothingEnabled = true;
+    c.drawImage((this.atlas ??= this.paintAtlas()), -camera.x * camera.scale, -camera.y * camera.scale, width * camera.scale, height * camera.scale);
+    c.restore();
+  }
+
   /** Draw the visible part of the map, at a detail level matched to the zoom. */
   draw(c: Ctx, camera: { x: number; y: number; scale: number }, viewW: number, viewH: number): void {
     const { width, height } = this.grid;
