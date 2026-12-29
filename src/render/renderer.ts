@@ -11,11 +11,12 @@ import { TerrainArt } from "./terrainArt";
 import { Districts } from "./districts";
 import { CHUNK } from "../sim/grid";
 import type { World } from "../sim/world";
+import { groundTransform, toScreen, toWorld, visibleWorld } from "./iso";
 
 export interface Camera {
   x: number;
   y: number;
-  /** Pixels per world tile. */
+  /** Pixels per projected unit. A tile is a diamond 2 wide and 1 high. */
   scale: number;
 }
 
@@ -64,11 +65,12 @@ export class Renderer {
     const step = camera.scale < 0.6 ? 4 : 1, size = CHUNK / step;
     const look = step;
     const colors = players.map((p) => parseColor(p.color));
-    const sx = (u: number) => Math.round((u - camera.x) * camera.scale);
-    const sy = (v: number) => Math.round((v - camera.y) * camera.scale);
+    const view = visibleWorld(camera, this.canvas.width, this.canvas.height, grid);
     let budget = 12;
-    for (let cy = Math.max(0, Math.floor(camera.y / CHUNK)); cy * CHUNK < Math.min(height, camera.y + this.canvas.height / camera.scale); cy++) {
-      for (let cx = Math.max(0, Math.floor(camera.x / CHUNK)); cx * CHUNK < Math.min(width, camera.x + this.canvas.width / camera.scale); cx++) {
+    this.ctx.save();
+    groundTransform(this.ctx, camera);
+    for (let cy = Math.max(0, Math.floor(view.y0 / CHUNK)); cy * CHUNK < view.y1; cy++) {
+      for (let cx = Math.max(0, Math.floor(view.x0 / CHUNK)); cx * CHUNK < view.x1; cx++) {
         const k = cy * owner.cols + cx;
         if (!owner.chunks[k]) continue;
         let layer = this.layers.get(k);
@@ -104,17 +106,17 @@ export class Renderer {
         }
         // Two passes, like dye on a relief map: "color" keeps the terrain's light and shade,
         // then a thin wash keeps nations of similar hue apart. A flat, muted wash far out; a light tint up close.
-        const far = farness(camera.scale), left = sx(cx * CHUNK), top = sy(cy * CHUNK);
-        const wide = sx((cx + 1) * CHUNK) - left, high = sy((cy + 1) * CHUNK) - top;
+        const far = farness(camera.scale);
         this.ctx.globalCompositeOperation = "color";
         this.ctx.globalAlpha = 0.34 + 0.06 * far;
-        this.ctx.drawImage(layer.canvas, left, top, wide, high);
+        this.ctx.drawImage(layer.canvas, cx * CHUNK, cy * CHUNK, CHUNK, CHUNK);
         this.ctx.globalCompositeOperation = "source-over";
         this.ctx.globalAlpha = 0.14 + 0.34 * far;
-        this.ctx.drawImage(layer.canvas, left, top, wide, high);
+        this.ctx.drawImage(layer.canvas, cx * CHUNK, cy * CHUNK, CHUNK, CHUNK);
       }
     }
     this.ctx.globalAlpha = 1;
+    this.ctx.restore();
   }
 
   /** Pixel-clean national outlines, sampled to a fixed viewport budget at every useful zoom. */
@@ -124,17 +126,18 @@ export class Renderer {
 
     // Keep outline work bounded on very large maps and at world view. Each sampled
     // cell still covers roughly one to a few screen pixels, so the silhouette stays crisp.
-    const vw = this.canvas.width / s, vh = this.canvas.height / s;
+    const view = visibleWorld(camera, this.canvas.width, this.canvas.height, this.world.grid);
+    const vw = view.x1 - view.x0, vh = view.y1 - view.y0;
     const sampleStep = Math.max(1, Math.ceil(Math.sqrt((vw * vh) / 400_000)), Math.ceil(1.25 / s));
     const had = this.viewStamp.split(",").map(Number);
     const pad = 64 * sampleStep;
     const inside = had.length === 5 && had[4] === sampleStep
-      && camera.x >= had[0] && camera.y >= had[1]
-      && Math.min(width, camera.x + vw) <= had[0] + had[2]
-      && Math.min(height, camera.y + vh) <= had[1] + had[3]
+      && view.x0 >= had[0] && view.y0 >= had[1]
+      && view.x1 <= had[0] + had[2]
+      && view.y1 <= had[1] + had[3]
       && had[2] <= vw * 3 + pad * 2;
-    const x0 = inside ? had[0] : Math.max(0, Math.floor(camera.x / pad) * pad - pad);
-    const y0 = inside ? had[1] : Math.max(0, Math.floor(camera.y / pad) * pad - pad);
+    const x0 = inside ? had[0] : Math.max(0, Math.floor(view.x0 / pad) * pad - pad);
+    const y0 = inside ? had[1] : Math.max(0, Math.floor(view.y0 / pad) * pad - pad);
     const cols = inside ? had[2] : Math.min(width - x0, Math.ceil(vw) + pad * 2);
     const rows = inside ? had[3] : Math.min(height - y0, Math.ceil(vh) + pad * 2);
     const stamp = `${x0},${y0},${cols},${rows},${sampleStep}`;
@@ -158,7 +161,8 @@ export class Renderer {
 
     const ctx = this.ctx;
     ctx.save();
-    ctx.setTransform(s, 0, 0, s, (x0 - camera.x) * s, (y0 - camera.y) * s);
+    groundTransform(ctx, camera);
+    ctx.translate(x0, y0);
     ctx.lineJoin = "miter";
     // Each nation inks only its own side, so two dyes meet at every frontier:
     // a fine line in a deeper shade of the dye, and a faint narrow shading inside it.
@@ -209,7 +213,7 @@ export class Renderer {
       }
     }
     ctx.save();
-    ctx.setTransform(s, 0, 0, s, -camera.x * s, -camera.y * s);
+    groundTransform(ctx, camera);
     ctx.lineJoin = ctx.lineCap = "round";
     // Province splits show at every zoom, a little firmer far out, and always stay under the national borders.
     const far = farness(s);
@@ -244,7 +248,9 @@ export class Renderer {
     const isSeat = (t: { id: number; country: number }) => admin.countries[t.country]?.capital === t.id;
     for (const town of [...admin.settlements].sort((p, q) => Number(q.country === 0) - Number(p.country === 0) || Number(isSeat(q)) - Number(isSeat(p)))) {
       if (town.country < 0) continue;
-      const x = ((town.tile % grid.width) + 0.5 - camera.x) * s, y = (Math.floor(town.tile / grid.width) + 0.5 - camera.y) * s;
+      const tx = (town.tile % grid.width) + 0.5, ty = Math.floor(town.tile / grid.width) + 0.5;
+      const [x, yRaw] = toScreen(camera, tx, ty);
+      const y = yRaw;
       if (x < -100 || y < -100 || x > this.canvas.width + 100 || y > this.canvas.height + 200) continue;
       const isCapital = admin.countries[town.country].capital === town.id;
       if (!near) {
@@ -275,8 +281,6 @@ export class Renderer {
 
   render(camera: Camera): void {
     const { ctx, canvas, world } = this;
-    const x = Math.round(-camera.x * camera.scale);
-    const y = Math.round(-camera.y * camera.scale);
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = "#102d43";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -290,15 +294,21 @@ export class Renderer {
     drawArmies(ctx, world, camera, canvas.width, canvas.height, this.selectedArmy);
 
     if (this.selectedTile !== null && this.selectedTile >= 0 && this.selectedTile < world.grid.owner.length) {
-      const sx = x + (this.selectedTile % world.grid.width) * camera.scale;
-      const sy = y + Math.floor(this.selectedTile / world.grid.width) * camera.scale;
+      const [sx, sy] = toScreen(camera, this.selectedTile % world.grid.width, Math.floor(this.selectedTile / world.grid.width));
       ctx.strokeStyle = "#ffe08a";
       ctx.lineWidth = Math.max(1, Math.min(3, camera.scale * 0.12));
-      ctx.strokeRect(sx + 0.5, sy + 0.5, Math.max(1, camera.scale - 1), Math.max(1, camera.scale - 1));
+      // The tile itself is a diamond under the isometric projection.
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - camera.scale / 2);
+      ctx.lineTo(sx + camera.scale, sy);
+      ctx.lineTo(sx, sy + camera.scale / 2);
+      ctx.lineTo(sx - camera.scale, sy);
+      ctx.closePath();
+      ctx.stroke();
     }
   }
 
   screenToTile(camera: Camera, sx: number, sy: number): { x: number; y: number } {
-    return { x: camera.x + sx / camera.scale, y: camera.y + sy / camera.scale };
+    return toWorld(camera, sx, sy);
   }
 }

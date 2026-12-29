@@ -4,6 +4,7 @@ import type { Army } from "../sim/military";
 import type { UnitType } from "../sim/units";
 import type { World } from "../sim/world";
 import type { Camera } from "./renderer";
+import { isoX, isoY } from "./iso";
 
 type Px = (x: number, y: number, w: number, h: number, color: string) => void;
 const SKIN = "#d9a877", DARK = "#2a2118", STEEL = "#c8ccd2", WOOD = "#8a5a2b", HORSE = "#6b4326";
@@ -43,10 +44,10 @@ function camp(r: Px, color: string, built: number): void {
 
 export function drawArmies(ctx: CanvasRenderingContext2D, w: World, cam: Camera, width: number, height: number, selected: number | null): void {
   const s = cam.scale, u = Math.max(2, Math.min(3.5, s / 5));
-  const X = (x: number) => (x - cam.x) * s, Y = (y: number) => (y - cam.y) * s;
+  const X = (x: number, y: number) => (isoX(x, y) - cam.x) * s, Y = (x: number, y: number) => (isoY(x, y) - cam.y) * s;
   ctx.save();
   for (const army of w.military.armies as Army[]) {
-    const x = X(army.x), y = Y(army.y);
+    const x = X(army.x, army.y), y = Y(army.x, army.y);
     if (x < -120 || y < -120 || x > width + 120 || y > height + 120 || !visibleTo(w, 0, army)) continue;
     const color = w.players[army.country].color;
     const r: Px = (px, py, pw, ph, fill) => { ctx.fillStyle = fill; ctx.fillRect(Math.round(x + px * u), Math.round(y + py * u), Math.ceil(pw * u), Math.ceil(ph * u)); };
@@ -54,7 +55,7 @@ export function drawArmies(ctx: CanvasRenderingContext2D, w: World, cam: Camera,
       ctx.strokeStyle = "#ffe08a"; ctx.lineWidth = 2;
       if (army.path.length) {
         ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(x, y);
-        for (const t of army.path) ctx.lineTo(X((t % w.grid.width) + 0.5), Y(Math.floor(t / w.grid.width) + 0.5));
+        for (const t of army.path) ctx.lineTo(X((t % w.grid.width) + 0.5, Math.floor(t / w.grid.width) + 0.5), Y((t % w.grid.width) + 0.5, Math.floor(t / w.grid.width) + 0.5));
         ctx.stroke(); ctx.setLineDash([]);
       }
       ctx.beginPath(); ctx.ellipse(x, y + 5 * u, 20 * u, 9 * u, 0, 0, Math.PI * 2); ctx.stroke();

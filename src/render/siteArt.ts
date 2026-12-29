@@ -12,10 +12,11 @@ const ART: Record<string, Block[]> = {
   village: [["#d8b98a", 1, 7, 4, 4], ["#8c4b32", 0, 5, 6, 2], ["#d8b98a", 7, 6, 4, 4], ["#8c4b32", 6, 4, 6, 2], ["#4d3a24", 2, 9, 1, 2], ["#4d3a24", 8, 8, 1, 2]],
 };
 
-export function drawSites(ctx: CanvasRenderingContext2D, w: World, X: (v: number) => number, Y: (v: number) => number, s: number): void {
+export function drawSites(ctx: CanvasRenderingContext2D, w: World, X: (u: number, v: number) => number, Y: (u: number, v: number) => number, s: number): void {
   const size = Math.max(14, s * 3), u = size / 12, { width, height } = ctx.canvas;
   for (const site of w.admin.sites ?? []) {
-    const x = X((site.tile % w.grid.width) + 0.5) - size / 2, y = Y(Math.floor(site.tile / w.grid.width) + 0.5) - size / 2;
+    const tx = (site.tile % w.grid.width) + 0.5, ty = Math.floor(site.tile / w.grid.width) + 0.5;
+    const x = X(tx, ty) - size / 2, y = Y(tx, ty) - size / 2;
     if (x < -size || y < -size || x > width || y > height) continue;
     for (const [color, bx, by, bw, bh] of ART[site.kind]) { ctx.fillStyle = color; ctx.fillRect(x + bx * u, y + by * u, bw * u + 0.5, bh * u + 0.5); }
     if (site.kind === "gold" && (w.tick >> 3) % 3 === 0) { ctx.fillStyle = "#fff"; ctx.fillRect(x + 8 * u, y + 7 * u, u, 3 * u); ctx.fillRect(x + 7 * u, y + 8 * u, 3 * u, u); }

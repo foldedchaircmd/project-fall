@@ -12,6 +12,7 @@ import { Terrain } from "./sim/grid";
 import { Renderer } from "./render/renderer.ts";
 import type { Camera } from "./render/renderer.ts";
 import { setupInput, clampCameraToView } from "./input/input.ts";
+import { isoX, isoY, toWorld } from "./render/iso.ts";
 import { Hud } from "./ui/hud.ts";
 import { showStartScreen } from "./ui/start.ts";
 import type { StartOptions } from "./ui/start.ts";
@@ -49,7 +50,8 @@ function startMatch(options: StartOptions): void {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
     // Keep the same spot centred when the window or phone orientation changes.
-    camera.scale = sized ? camera.scale : Math.min(6, window.innerWidth / Math.min(world.grid.width, 320 * Math.sqrt(world.grid.unit)));
+    // The diamond's projected width is grid.width + grid.height, so fit against that.
+    camera.scale = sized ? camera.scale : Math.min(6, window.innerWidth / (Math.min(world.grid.width, 320 * Math.sqrt(world.grid.unit)) + world.grid.height));
     if (sized) { camera.x += (sized.w - canvas.width) / camera.scale / 2; camera.y += (sized.h - canvas.height) / camera.scale / 2; }
     sized = { w: canvas.width, h: canvas.height };
     clampCameraToView(camera, world.grid, canvas.width, canvas.height);
@@ -89,7 +91,8 @@ function startMatch(options: StartOptions): void {
   canvas.addEventListener("pointerdown", cancelFocus);
   canvas.addEventListener("wheel", cancelFocus);
   canvas.addEventListener("pointermove", (e) => {
-    const x = Math.floor(camera.x + e.clientX / camera.scale), y = Math.floor(camera.y + e.clientY / camera.scale);
+    const world2 = toWorld(camera, e.clientX, e.clientY);
+    const x = Math.floor(world2.x), y = Math.floor(world2.y);
     const cell = Math.floor(y / world.admin.cell) * world.admin.cols + Math.floor(x / world.admin.cell);
     renderer.hover = (world.admin.map[cell] ?? 0) - 1;
   });
@@ -106,7 +109,8 @@ function startMatch(options: StartOptions): void {
         panel.placing = error !== null;
         if (!error) {
           panel.select(town.id);
-          focus = { x: (town.tile % world.grid.width) + 0.5, y: Math.floor(town.tile / world.grid.width) + 0.5 };
+          const tx = (town.tile % world.grid.width) + 0.5, ty = Math.floor(town.tile / world.grid.width) + 0.5;
+          focus = { x: isoX(tx, ty), y: isoY(tx, ty) };
         }
         panel.update();
         return;
@@ -213,8 +217,8 @@ function centerOnPlayer(world: World, camera: Camera, canvas: HTMLCanvasElement)
   const tiles = [...(world.grid.owner.borders[0] ?? [])];
   if (!tiles.length) return;
   const mean = (f: (t: number) => number) => tiles.reduce((n, t) => n + f(t), 0) / tiles.length;
-  camera.x = mean((t) => t % world.grid.width) - canvas.width / camera.scale / 2;
-  camera.y = mean((t) => Math.floor(t / world.grid.width)) - canvas.height / camera.scale / 2;
+  camera.x = isoX(mean((t) => t % world.grid.width), mean((t) => Math.floor(t / world.grid.width))) - canvas.width / camera.scale / 2;
+  camera.y = isoY(mean((t) => t % world.grid.width), mean((t) => Math.floor(t / world.grid.width))) - canvas.height / camera.scale / 2;
   clampCameraToView(camera, world.grid, canvas.width, canvas.height);
 }
 

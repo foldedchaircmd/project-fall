@@ -44,7 +44,7 @@ try {
     for (const t of world.grid.owner.borders[0]) {
       const i = [t, t + 1, t - 1, t + w, t - w].find((n) => world.grid.owner.get(n) === 0 && world.grid.terrain.get(n) !== 3) ?? t;
       const r = canvas.getBoundingClientRect();
-      const x = r.left + ((i % w) + 0.5 - camera.x) * camera.scale, y = r.top + (Math.floor(i / w) + 0.5 - camera.y) * camera.scale;
+      const x = r.left + ((i % w) - (Math.floor(i / w)) + 0.5 - camera.x) * camera.scale, y = r.top + (((i % w) + Math.floor(i / w)) / 2 + 0.5 - camera.y) * camera.scale;
       if (document.elementFromPoint(x, y) === canvas) return { x, y };
     }
   });
@@ -135,7 +135,7 @@ try {
   const at = await phone.evaluate(() => {
     const { world, camera, canvas } = window.__frontline, w = world.grid.width;
     for (const t of world.grid.owner.borders[0]) for (const i of [t + 1, t - 1, t + w, t - w, t]) {
-      const x = ((i % w) + 0.5 - camera.x) * camera.scale, y = (Math.floor(i / w) + 0.5 - camera.y) * camera.scale;
+      const x = ((i % w) - (Math.floor(i / w)) + 0.5 - camera.x) * camera.scale, y = (((i % w) + Math.floor(i / w)) / 2 + 0.5 - camera.y) * camera.scale;
       if (world.grid.owner.get(i) === 0 && world.grid.terrain.get(i) !== 3 && document.elementFromPoint(x, y) === canvas) return { x, y };
     }
   });

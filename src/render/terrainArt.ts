@@ -1,9 +1,13 @@
-/** Deterministic pixel-art scenery drawn over the simulation grid. Visual only. */
+/** Deterministic pixel-art scenery drawn over the simulation grid. Visual only.
+ *  Chunks are painted in projected (screen-aligned) space: each canvas pixel is
+ *  mapped back to world through the isometric inverse, so ground follows the
+ *  projection while trees and mountains stay upright. */
 import features from "../geo/features.json";
 import { projection, REGIONS } from "../geo/regions";
 import type { MapId } from "../geo/regions";
 import { Terrain } from "../sim/grid";
 import type { Grid } from "../sim/grid";
+import { visibleWorld, type View } from "./iso";
 
 const CHUNK = 256;
 type Ctx = CanvasRenderingContext2D;
@@ -31,19 +35,46 @@ const box = (c: Ctx, color: string, x: number, y: number, w: number, h: number) 
   c.fillStyle = color;
   c.fillRect(x, y, w, h);
 };
-function sprite(c: Ctx, rows: string[], x: number, y: number, a: string, b: string): void {
-  if (c.getTransform().a < 0.5) return box(c, a, x - 2, y - 5, 5, 5); // far out: one block
-  box(c, "rgba(30,45,25,.3)", x - 1, y - 1, 6, 2);
-  rows.forEach((row, j) => [...row].forEach((k, i) => {
-    if (k !== ".") box(c, k === "a" ? a : k === "b" ? b : "#5b422b", x - 3 + i, y - rows.length + j, 1, 1);
-  }));
+/** Upright scenery, in art pixels (4 to a tile unit), anchored where it meets the ground. */
+type Art = { canvas: HTMLCanvasElement; ax: number; ay: number };
+const arts = new Map<string, Art>();
+function art(key: string, w: number, h: number, ax: number, ay: number, paint: (c: Ctx) => void): Art {
+  let a = arts.get(key);
+  if (a) return a;
+  const canvas = document.createElement("canvas");
+  canvas.width = w; canvas.height = h;
+  paint(canvas.getContext("2d")!);
+  arts.set(key, (a = { canvas, ax, ay }));
+  return a;
 }
-function peak(c: Ctx, x: number, y: number, h: number, snow: boolean): void {
-  for (let j = 0; j < h; j++) {
-    const half = Math.ceil((j + 1) * 0.8);
-    box(c, snow && j < h * 0.3 ? "#f1efe4" : "#b9a88a", x - half, y - h + j, half, 1);
-    box(c, snow && j < h * 0.3 ? "#c9d0d2" : "#79684f", x, y - h + j, half, 1);
-  }
+const shape = (c: Ctx, color: string, ...p: [number, number][]) => {
+  c.fillStyle = color; c.beginPath(); for (const q of p) c.lineTo(...q); c.fill();
+};
+/** Sun from the upper left, as on the buildings: the shadow lies to the right. */
+function tree(kind: keyof typeof SPRITES, green: number): Art {
+  const rows = SPRITES[kind], h = rows.length, [a, b] = GREENS[green];
+  return art(`${kind}${green}`, 12, h + 3, 4, h, (c) => {
+    shape(c, "rgba(30,45,25,.32)", [2, h], [6, h - 2], [11, h], [6, h + 2]);
+    rows.forEach((row, j) => [...row].forEach((k, i) => {
+      if (k !== ".") box(c, k === "a" ? a : k === "b" ? b : "#5b422b", 1 + i, j, 1, 1);
+    }));
+  });
+}
+/** A four-sided mountain on a 2:1 base: lit western face, shaded eastern face. */
+function peakArt(h: number, snow: boolean): Art {
+  const w = h, d = h / 2;
+  return art(`peak${h}${snow}`, w * 2 + 6, Math.ceil(h + d), w, h, (c) => {
+    const top: [number, number] = [w, 0], l: [number, number] = [0, h], f: [number, number] = [w, h + d], r: [number, number] = [w * 2, h];
+    shape(c, "rgba(50,42,28,.28)", f, r, [w * 2 + 5, h + 1]);
+    shape(c, "#b4a283", top, l, f);
+    shape(c, "#77664d", top, f, r);
+    shape(c, "#9b896b", top, [w * 0.45, h * 0.8], [w * 0.7, h + d * 0.4]);
+    shape(c, "#655641", top, [w * 1.4, h * 0.85], f);
+    if (!snow) return;
+    const t = 0.34, mix = (p: [number, number]): [number, number] => [w + (p[0] - w) * t, p[1] * t];
+    shape(c, "#f3f1e7", top, mix(l), [w * 0.9, h * 0.3], mix(f));
+    shape(c, "#c6ced1", top, mix(f), [w * 1.1, h * 0.28], mix(r));
+  });
 }
 export class TerrainArt {
   private readonly cache = new Map<string, HTMLCanvasElement>();
@@ -128,21 +159,34 @@ export class TerrainArt {
     for (;;) { const step = job.next(); if (step.done) return step.value; }
   }
 
-  /** Paints one tile, pausing every 8 rows so a frame never waits for all of it. */
+  /** Projected extent of one chunk canvas: the world square's diamond plus margin for upright art. */
+  private static extent(p: number, cx: number, cy: number) {
+    const span = CHUNK / p, u0 = cx * span, v0 = cy * span;
+    return { span, u0, v0, X0: u0 - v0 - span - 2, Y0: (u0 + v0) / 2 - 6, W: Math.ceil((2 * span + 4) * p), H: Math.ceil((span + 8) * p) };
+  }
+
+  /** Paints one chunk in projected space, pausing every 8 rows so a frame never waits for all of it. */
   private *paint(p: number, cx: number, cy: number): Generator<void, HTMLCanvasElement> {
     const key = `${p}:${cx}:${cy}`;
     let canvas = this.cache.get(key);
     if (canvas) return canvas;
+    const { span, u0, v0, X0, Y0, W, H } = TerrainArt.extent(p, cx, cy);
     canvas = document.createElement("canvas");
-    canvas.width = canvas.height = CHUNK;
+    canvas.width = W; canvas.height = H;
     const c = canvas.getContext("2d")!;
-    const image = c.createImageData(CHUNK, CHUNK);
-    const ox = cx * CHUNK, oy = cy * CHUNK, s = this.seed;
+    const image = c.createImageData(W, H);
+    const s = this.seed;
     const latAt = (v: number) => Math.abs(this.lat[Math.max(0, Math.min(this.grid.height - 1, v | 0))]);
-    for (let y = 0; y < CHUNK; y++) {
-      for (let x = 0; x < CHUNK; x++) {
+    for (let my = 0; my < H; my++) {
+      const py = Y0 + my / p;
+      for (let mx = 0; mx < W; mx++) {
+        const px = X0 + mx / p;
+        // Inverse projection: this screen-aligned pixel's world coordinates.
+        const u = py + px / 2, v = py - px / 2;
+        const at = (my * W + mx) * 4;
+        if (u < 0 || v < 0 || u >= this.grid.width || v >= this.grid.height) continue; // transparent beyond the map
         // Noise is sampled in map space, so nothing moves with zoom.
-        const u = (ox + x + 0.5) / p, v = (oy + y + 0.5) / p, ax = Math.floor(u * 4), ay = Math.floor(v * 4);
+        const ax = Math.floor(u * 4), ay = Math.floor(v * 4);
         const l = this.sample(this.land, u - 0.5, v - 0.5) + (noise(ax, ay, 5, s) - 0.5) * 0.3;
         let color: number[];
         if (l <= 0.5) {
@@ -159,59 +203,77 @@ export class TerrainArt {
             : kind === 3 ? [[119, 130, 94], [107, 119, 84]]
             : lat > 59 ? [[139, 146, 111], [126, 136, 101]] : [[145, 143, 108], [131, 132, 99]];
           color = tones[shade > 0.5 ? 0 : 1];
+          // Rolling relief under the ranges, lit from the screen's left.
+          if (kind === 1 && l >= 0.66) {
+            const lift = Math.round((noise(ax, ay, 16, s + 24) - noise(ax - 6, ay + 6, 16, s + 24)) * 70);
+            color = color.map((n) => n + lift);
+          }
           if (hash(ax, ay, s + 4) > 0.975) color = color.map((n) => n - 14);
         }
-        image.data.set([...color, 255], (y * CHUNK + x) * 4);
+        image.data.set([color[0], color[1], color[2], 255], at);
       }
-      if (y % 8 === 7) yield;
+      if (my % 8 === 7) yield;
     }
     c.putImageData(image, 0, 0);
 
-    const at = (u: number, v: number): [number, number] => [Math.round(u * p - ox), Math.round(v * p - oy)];
+    // Flat ground marks (rivers, desert lines, speckles) drawn on the ground plane.
+    c.setTransform(p, p / 2, -p, p / 2, -X0 * p, -Y0 * p);
     const stroke = (points: [number, number][], color: string, width: number, dash: number[] = []) => {
       c.strokeStyle = color;
       c.lineWidth = width;
       c.setLineDash(dash);
       c.lineJoin = "round";
       c.beginPath();
-      for (const [u, v] of points) c.lineTo(...at(u, v));
+      for (const [u, v] of points) c.lineTo(u, v);
       c.stroke();
     };
     for (const river of this.rivers) stroke(river, "#3f86ad", Math.max(1, p / 2));
     c.setLineDash([]);
 
     const dry = (ax: number, ay: number, r: number) => [-r, r].every((o) => this.sample(this.land, (ax + o) / 4 - 0.5, ay / 4 - 0.5) > 0.85);
-    const step = 8, k = p / 4;
-    c.setTransform(k, 0, 0, k, -ox, -oy);
-    for (let gy = Math.floor(oy / k / step) - 2; gy <= (oy + CHUNK) / k / step + 2; gy++) {
-      for (let gx = Math.floor(ox / k / step) - 2; gx <= (ox + CHUNK) / k / step + 2; gx++) {
+    const step = 8;
+    type Item = { mx: number; my: number; a: Art };
+    const items: Item[] = [];
+    const latOf = (ay: number) => latAt(ay / 4);
+    for (let gy = Math.floor((v0 - 6) * 4 / step) - 1; gy <= (v0 + span + 6) * 4 / step + 1; gy++) {
+      for (let gx = Math.floor((u0 - 6) * 4 / step) - 1; gx <= (u0 + span + 6) * 4 / step + 1; gx++) {
         const ax = gx * step + Math.floor(hash(gx, gy, s) * 6), ay = gy * step + Math.floor(hash(gy, gx, s) * 6);
-        if (!dry(ax, ay, 5)) continue;
-        const x = ax, y = ay, roll = hash(gx, gy, s + 5), lat = latAt(ay / 4), kind = this.kind(ax / 4, ay / 4);
+        const tu = ax / 4, tv = ay / 4;
+        if (tu < 0 || tv < 0 || tu >= this.grid.width || tv >= this.grid.height || !dry(ax, ay, 5)) continue;
+        const roll = hash(gx, gy, s + 5), lat = latOf(ay), kind = this.kind(tu, tv);
         const wood = noise(ax, ay, 46, s + 6) + (lat > 50 && lat < 66 ? 0.12 : lat < 15 ? 0.1 : 0);
+        let a: Art | undefined;
         if (kind === 1) {
           const h = 7 + Math.floor(noise(ax, ay, 34, s + 9) * 9 + roll * 3);
-          peak(c, x, y, h, lat > 40 && h > 13);
-          peak(c, x + 5, y + 3, Math.ceil(h * 0.6), false);
-        } else if (kind === 2) {
-          if (roll < 0.08) { box(c, "#e0c88e", x - 5, y, 9, 1); box(c, "#a98d55", x - 3, y + 1, 9, 1); }
+          a = peakArt(h, lat > 40 && h > 13);
         } else if (kind === 3 && roll < 0.78) {
           // Trees follow the actual forest biome, forming restrained woodland clusters.
-          const [a, b] = GREENS[Math.floor(hash(gx, gy, s + 7) * GREENS.length)];
-          const tree = lat > 48 ? SPRITES.pine : lat < 23 && roll < 0.3 ? SPRITES.palm : SPRITES.oak;
-          sprite(c, tree, x, y, a, b);
-          if (roll < 0.28) sprite(c, tree, x + 5, y + 2, a, b);
+          a = tree(lat > 48 ? "pine" : lat < 23 && roll < 0.3 ? "palm" : "oak", Math.floor(hash(gx, gy, s + 7) * GREENS.length));
         } else if (kind === 0 && wood > 0.84 && roll < 0.12 && lat < 66) {
           // Very sparse woodland-edge trees; open grassland remains open.
-          const [a, b] = GREENS[Math.floor(hash(gx, gy, s + 7) * GREENS.length)];
-          sprite(c, lat > 48 ? SPRITES.pine : lat < 23 ? SPRITES.palm : SPRITES.oak, x, y, a, b);
+          a = tree(lat > 48 ? "pine" : lat < 23 ? "palm" : "oak", Math.floor(hash(gx, gy, s + 7) * GREENS.length));
+        } else if (kind === 2 && roll < 0.08) {
+          c.fillStyle = "#e0c88e"; c.beginPath(); c.ellipse(ax / 4, ay / 4, 1.2, 0.6, 0, 0, 7); c.fill();
+          c.fillStyle = "#a98d55"; c.beginPath(); c.ellipse(ax / 4, ay / 4 + 0.25, 1.2, 0.6, 0, 0, 7); c.fill();
+          continue;
         } else if (kind === 0 && roll > 0.985) {
-          box(c, "#c9b77d", x, y, 1, 1);
+          c.fillStyle = "#c9b77d"; c.fillRect(ax / 4, ay / 4, 0.25, 0.25);
+          continue;
         }
+        if (!a) continue;
+        // Anchor in this canvas's projected pixels; skip what cannot reach the canvas.
+        const mx = (tu - tv - X0) * p, my = ((tu + tv) / 2 - Y0) * p;
+        if (mx < -24 || mx > W + 24 || my < -8 || my > H + 6 * p) continue;
+        items.push({ mx, my, a });
       }
     }
+    // Painter's order: further up the screen first, then left to right.
+    items.sort((q, r) => q.my - r.my || q.mx - r.mx);
+    const k2 = p / 4;
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    for (const { mx, my, a } of items) c.drawImage(a.canvas, mx - a.ax * k2, my - a.ay * k2, a.canvas.width * k2, a.canvas.height * k2);
 
-    if (this.cache.size > 160) this.cache.delete(this.cache.keys().next().value!);
+    if (this.cache.size > 48) this.cache.delete(this.cache.keys().next().value!);
     this.cache.set(key, canvas);
     return canvas;
   }
@@ -256,34 +318,35 @@ export class TerrainArt {
   }
 
   /** Lay the strategic map over the scenery; alpha follows how far out the camera is. */
-  drawAtlas(c: Ctx, camera: { x: number; y: number; scale: number }, alpha: number): void {
+  drawAtlas(c: Ctx, camera: View, alpha: number): void {
     if (alpha <= 0) return;
-    const { width, height } = this.grid;
     c.save();
     c.globalAlpha = alpha;
     c.imageSmoothingEnabled = true;
-    c.drawImage((this.atlas ??= this.paintAtlas()), -camera.x * camera.scale, -camera.y * camera.scale, width * camera.scale, height * camera.scale);
+    // The atlas is a world-space image: lay it on the ground through the shared projection.
+    c.transform(camera.scale, camera.scale / 2, -camera.scale, camera.scale / 2, -camera.x * camera.scale, -camera.y * camera.scale);
+    c.drawImage((this.atlas ??= this.paintAtlas()), 0, 0);
     c.restore();
   }
 
   /** Draw the visible part of the map, at a detail level matched to the zoom. */
-  draw(c: Ctx, camera: { x: number; y: number; scale: number }, viewW: number, viewH: number): void {
-    const { width, height } = this.grid;
+  draw(c: Ctx, camera: View, viewW: number, viewH: number): void {
     const p = 2 ** Math.max(0, Math.min(4, Math.round(Math.log2(camera.scale / 1.7))));
     const span = CHUNK / p;
-    const sx = (u: number) => Math.floor((u - camera.x) * camera.scale);
-    const sy = (v: number) => Math.floor((v - camera.y) * camera.scale);
+    const view = visibleWorld(camera, viewW, viewH, this.grid);
+    const s = camera.scale;
+    const start = performance.now();
     c.save();
     c.imageSmoothingEnabled = false;
-    c.beginPath();
-    c.rect(sx(0), sy(0), sx(width) - sx(0), sy(height) - sy(0));
-    c.clip();
-    const start = performance.now();
-    for (let cy = Math.max(0, Math.floor(camera.y / span)); cy * span < Math.min(height, camera.y + viewH / camera.scale); cy++) {
-      for (let cx = Math.max(0, Math.floor(camera.x / span)); cx * span < Math.min(width, camera.x + viewW / camera.scale); cx++) {
-        const x = sx(cx * span), y = sy(cy * span);
-        const w = sx((cx + 1) * span) - x, h = sy((cy + 1) * span) - y;
-        // Painting a tile is slow: after 8ms a frame, stretch a coarser one until later.
+    for (let cy = Math.floor(view.y0 / span) - 1; cy * span < view.y1 + span; cy++) {
+      for (let cx = Math.floor(view.x0 / span) - 1; cx * span < view.x1 + span; cx++) {
+        if (cx < 0 || cy < 0 || cx * span >= this.grid.width || cy * span >= this.grid.height) continue;
+        // Cull by the chunk's projected diamond (padded for upright art overhang).
+        const { X0, Y0, W, H } = TerrainArt.extent(p, cx, cy);
+        const left = (X0 - camera.x) * s, right = left + W * s / p;
+        const top = (Y0 - camera.y) * s, bottom = top + H * s / p;
+        if (right < 0 || left > viewW || bottom < 0 || top > viewH) continue;
+        // Painting a tile is slow: after 5ms a frame, stretch a coarser one until later.
         const key = `${p}:${cx}:${cy}`;
         let done = this.cache.get(key) ?? (p === 1 ? this.chunk(p, cx, cy) : undefined);
         if (!done && performance.now() - start < 5) {
@@ -292,11 +355,12 @@ export class TerrainArt {
           while (!done && performance.now() - start < 5) { const step = job.next(); if (step.done) done = step.value; }
           if (done) this.pending.delete(key);
         }
-        if (done) { c.drawImage(done, x, y, w, h); continue; }
+        if (done) { c.drawImage(done, left, top, W * s / p, H * s / p); continue; }
         let q = p / 2;
-        while (q > 1 && !this.cache.has(`${q}:${Math.floor((cx * q) / p)}:${Math.floor((cy * q) / p)}`)) q /= 2;
-        const k = p / q, size = CHUNK / k;
-        c.drawImage(this.chunk(q, Math.floor(cx / k), Math.floor(cy / k)), (cx % k) * size, (cy % k) * size, size, size, x, y, w, h);
+        while (q > 1 && !this.cache.has(`${q}:${Math.floor((cx * p) / q)}:${Math.floor((cy * p) / q)}`)) q /= 2;
+        const cxc = Math.floor((cx * p) / q), cyc = Math.floor((cy * p) / q);
+        const coarse = TerrainArt.extent(q, cxc, cyc);
+        c.drawImage(this.chunk(q, cxc, cyc), (coarse.X0 - camera.x) * s, (coarse.Y0 - camera.y) * s, coarse.W * s / q, coarse.H * s / q);
       }
     }
     c.restore();

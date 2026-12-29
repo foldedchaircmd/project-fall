@@ -1,6 +1,7 @@
 /** Mouse and keyboard input: pan, zoom, deliberate target selection. */
 
 import type { Camera } from "../render/renderer";
+import { toWorld } from "../render/iso";
 import { type Grid, idx, inBounds } from "../sim/grid";
 
 export interface InputActions {
@@ -60,10 +61,8 @@ export function setupInput(
     dragging = false;
     if (moved) return;
     const rect = canvas.getBoundingClientRect();
-    const screenX = event.clientX - rect.left;
-    const screenY = event.clientY - rect.top;
-    const tileX = Math.floor(camera.x + screenX / camera.scale);
-    const tileY = Math.floor(camera.y + screenY / camera.scale);
+    const world = toWorld(camera, event.clientX - rect.left, event.clientY - rect.top);
+    const tileX = Math.floor(world.x), tileY = Math.floor(world.y);
     if (!inBounds(grid, tileX, tileY)) return;
     const tile = idx(grid, tileX, tileY);
     actions.onTileClick(tileX, tileY, grid.owner.get(tile), tile);
@@ -78,6 +77,7 @@ export function setupInput(
     const rect = canvas.getBoundingClientRect();
     const mouseX = event.clientX - rect.left;
     const mouseY = event.clientY - rect.top;
+    // Camera x/y are projected units, so the zoom anchor math is unchanged.
     const worldX = camera.x + mouseX / camera.scale;
     const worldY = camera.y + mouseY / camera.scale;
     const factor = event.deltaY < 0 ? 1.2 : 1 / 1.2;
@@ -109,7 +109,8 @@ export function setupInput(
   canvas.addEventListener("contextmenu", (event) => {
     event.preventDefault();
     const rect = canvas.getBoundingClientRect();
-    const x = Math.floor(camera.x + (event.clientX - rect.left) / camera.scale), y = Math.floor(camera.y + (event.clientY - rect.top) / camera.scale);
+    const world = toWorld(camera, event.clientX - rect.left, event.clientY - rect.top);
+    const x = Math.floor(world.x), y = Math.floor(world.y);
     if (inBounds(grid, x, y)) canvas.dispatchEvent(new CustomEvent("nationmenu", { bubbles: true, detail: { id: grid.owner.get(idx(grid, x, y)), x: event.clientX, y: event.clientY } }));
   });
   window.addEventListener("keydown", onKeyDown);
@@ -144,9 +145,14 @@ export function setupInput(
 }
 
 export function clampCameraToView(camera: Camera, grid: Grid, viewW: number, viewH: number): void {
+  // The camera lives in projected units; the map is a diamond spanning
+  // isoX in [-grid.height, grid.width] and isoY in [0, (grid.width + grid.height) / 2].
   const visibleWidth = viewW / camera.scale;
   const visibleHeight = viewH / camera.scale;
-  camera.x = Math.max(0, Math.min(Math.max(0, grid.width - visibleWidth), camera.x));
-  camera.y = Math.max(0, Math.min(Math.max(0, grid.height - visibleHeight), camera.y));
+  const minX = -grid.height;
+  const maxX = grid.width;
+  const maxY = (grid.width + grid.height) / 2;
+  camera.x = Math.max(minX, Math.min(Math.max(minX, maxX - visibleWidth), camera.x));
+  camera.y = Math.max(0, Math.min(Math.max(0, maxY - visibleHeight), camera.y));
 }
 

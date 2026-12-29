@@ -56,18 +56,19 @@ try {
   });
   const message = () => page.locator("#game-message").textContent();
 
-  // Screen position of a tile centre, from the live camera and canvas rect
+  // Screen position of a tile centre, from the live camera and canvas rect (2:1 iso projection)
   const toScreen = (tile) => page.evaluate((t) => {
     const { world, camera, canvas } = window.__frontline;
     const r = canvas.getBoundingClientRect();
     const x = t % world.grid.width, y = (t / world.grid.width) | 0;
-    return { x: r.left + (x + 0.5 - camera.x) * camera.scale, y: r.top + (y + 0.5 - camera.y) * camera.scale };
+    return { x: r.left + (x - y + 0.5 - camera.x) * camera.scale, y: r.top + ((x + y) / 2 + 0.5 - camera.y) * camera.scale };
   }, tile);
   const findTile = (kind) => page.evaluate(([kind, ocean]) => {
     const { world, camera, canvas } = window.__frontline;
     const { width: w, height: h } = world.grid; const owner = world.grid.owner.toArray(), terrain = world.grid.terrain.toArray();
     const visible = (i) => {
-      const sx = ((i % w) + 0.5 - camera.x) * camera.scale, sy = (((i / w) | 0) + 0.5 - camera.y) * camera.scale;
+      const x = i % w, y = (i / w) | 0;
+      const sx = (x - y + 0.5 - camera.x) * camera.scale, sy = ((x + y) / 2 + 0.5 - camera.y) * camera.scale;
       return sx > 20 && sy > 20 && sx < canvas.width - 20 && sy < canvas.height - 20;
     };
     for (let i = 0; i < owner.length; i++) {
@@ -97,8 +98,9 @@ try {
     const origin = owner.findIndex((o) => o === 0);
     const ox = origin % w, oy = (origin / w) | 0;
     for (let i = 0; i < owner.length; i++) {
-      const sx = ((i % w) + 0.5 - camera.x) * camera.scale;
-      const sy = (((i / w) | 0) + 0.5 - camera.y) * camera.scale;
+      const x = i % w, y = (i / w) | 0;
+      const sx = (x - y + 0.5 - camera.x) * camera.scale;
+      const sy = ((x + y) / 2 + 0.5 - camera.y) * camera.scale;
       if (sx < 260 || sy < 120 || sx > canvas.width - 260 || sy > canvas.height - 120) continue;
       if (owner[i] !== -1 || terrain[i] === ocean) continue;
       const d = Math.abs((i % w) - ox) + Math.abs(((i / w) | 0) - oy);

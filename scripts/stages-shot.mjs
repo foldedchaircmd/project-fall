@@ -62,8 +62,8 @@ const stats = await page.evaluate(async () => {
     world.tick++; tickTowns(world);
   }
   camera.scale = 34;
-  camera.x = (s.tile % world.grid.width) - 1280 / 68;
-  camera.y = Math.floor(s.tile / world.grid.width) - 900 / 68;
+  camera.x = (s.tile % world.grid.width) - Math.floor(s.tile / world.grid.width) - 1280 / 68;
+  camera.y = ((s.tile % world.grid.width) + Math.floor(s.tile / world.grid.width)) / 2 - 900 / 68;
   const t = a.towns[s.id];
   return { tier: t.tier, culture: a.countries[0].culture, kinds: t.buildings.reduce((m, b) => (m[b.kind] = (m[b.kind] ?? 0) + 1, m), {}), layout: t.layout, buildings: t.buildings.length, turned: t.buildings.filter((b) => b.turn).length, looks: [0, 1, 2, 3].map((n) => t.buildings.filter((b) => b.kind === "house" && b.look === n).length) };
 });

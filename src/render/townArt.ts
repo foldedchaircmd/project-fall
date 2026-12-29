@@ -9,6 +9,7 @@ import { drawProp, drawTeam, dirtTile } from "./propArt";
 import { cartCount, MATURE, SCAFFOLD, type Town, type Kind, type Road } from "../sim/towns";
 import type { World } from "../sim/world";
 import type { Camera } from "./renderer";
+import { groundTransform, isoX, isoY } from "./iso";
 
 /** Sprite canvas in art pixels; on the map 28 of them span a tile, so roofs may rise above the plot. */
 const ART_PX: Record<Kind, [number, number]> = { house: [70, 98], market: [70, 82], workshop: [70, 90], barn: [70, 82], hall: [106, 126], guildHall: [106, 126], granary: [70, 86], barracks: [70, 86], academy: [70, 86], monument: [124, 120], hut: [38, 36], mine: [38, 36] };
@@ -186,8 +187,12 @@ export const settlementDetailAlpha = (scale: number) => Math.max(0, Math.min(1, 
 
 export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, width: number, height: number): void {
   const a = w.admin, s = cam.scale, detail = settlementDetailAlpha(s);
-  const X = (u: number) => (u - cam.x) * s, Y = (v: number) => (v - cam.y) * s;
+  // Flat ground marks (rivers, roads, bridges) draw through the shared projection;
+  // upright sprites draw at screen positions computed with toScreen-style helpers.
+  const S = (u: number, v: number): [number, number] => [(isoX(u, v) - cam.x) * s, (isoY(u, v) - cam.y) * s];
+  const X = (u: number, v: number) => S(u, v)[0], Y = (u: number, v: number) => S(u, v)[1];
   const onScreen = (x: number, y: number, pad: number) => x > -pad && y > -pad && x < width + pad && y < height + pad;
+  const onGround = (u: number, v: number, pad: number) => onScreen(...S(u, v), pad);
   const center = (t: number) => ({ x: (t % w.grid.width) + 0.5, y: Math.floor(t / w.grid.width) + 0.5 });
   ctx.save();
   ctx.lineCap = ctx.lineJoin = "round";
@@ -195,16 +200,16 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
   ctx.strokeStyle = "#4f86b0"; ctx.lineWidth = Math.max(1, s * 0.8);
   for (const line of a.rivers ?? []) {
     ctx.beginPath();
-    line.forEach((t, i) => { const c = center(t); if (i) ctx.lineTo(X(c.x), Y(c.y)); else ctx.moveTo(X(c.x), Y(c.y)); });
+    line.forEach((t, i) => { const c = center(t); if (i) ctx.lineTo(X(c.x, c.y), Y(c.x, c.y)); else ctx.moveTo(X(c.x, c.y), Y(c.x, c.y)); });
     ctx.stroke();
   }
 
   // Fields lie under everything else.
   if (detail) for (const [id, town] of a.towns.entries()) {
     const at = a.settlements[id], c = center(at.tile);
-    if (!town || at.country < 0 || !onScreen(X(c.x), Y(c.y), 20 * s)) continue;
+    if (!town || at.country < 0 || !onGround(c.x, c.y, 20 * s)) continue;
     [...town.fields].sort((p, q) => p.y - q.y).forEach((f) => {
-      const grown = Math.min(1, (w.tick - f.at + 1) / 40), x = X(c.x + f.x), y = Y(c.y + f.y);
+      const grown = Math.min(1, (w.tick - f.at + 1) / 40), [x, y] = S(c.x + f.x, c.y + f.y);
       ctx.globalAlpha = detail * (0.3 + 0.7 * grown);
       // A 2:1 plot, same projection as the buildings, inside the reserved 2.6 x 1.6 rectangle.
       const A = 1.5, B = 1.1;
@@ -250,7 +255,7 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
   if (s > 2) for (const r of a.roads) {
     if (!r) continue;
     const p = points(w, r);
-    if (!p.some(([u, q]) => onScreen(X(u), Y(q), 2 * s))) continue;
+    if (!p.some(([u, q]) => onGround(u, q, 2 * s))) continue;
     const upTo = r.finished ? p.length - 1 : Math.floor((r.done / (r.path.length - 1)) * (p.length - 1));
     // The stretch still to be built shows as a pegged-out road plot.
     if (!r.finished) {
@@ -260,23 +265,29 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
         gap += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
         if (gap < 1.1) continue;
         gap = 0;
-        if (onScreen(X(p[i][0]), Y(p[i][1]), s)) drawProp(ctx, "roadPlot", X(p[i][0]), Y(p[i][1]), s);
+        const [px, py] = S(p[i][0], p[i][1]);
+        if (onScreen(px, py, s)) drawProp(ctx, "roadPlot", px, py, s);
       }
     }
     if (upTo >= 1) laid.push({ p, upTo, wide: [0.42, 0.48, 0.54, 0.62][r.level], alpha: r.open ? 1 : 0.3 });
   }
   // Roads between towns are dirt (tiles are for town streets); busier ones are wider. Verges go down first so junctions merge.
   if (laid.length) {
+    // Stroked through the ground transform so the dirt grain lies on the projected ground.
+    ctx.save();
+    groundTransform(ctx, cam);
     const earth = ctx.createPattern(dirtTile(), "repeat")!;
-    earth.setTransform(new DOMMatrix([s / 32, 0, 0, s / 32, -cam.x * s, -cam.y * s])); // fixed to the ground
+    earth.setTransform(new DOMMatrix([1 / 32, 0, 0, 1 / 32, 0, 0])); // pattern space is ground units now
+    ctx.lineWidth = Math.max(1, s * 0); // lineWidth set per road below, in ground units
     for (const verge of [true, false]) for (const { p, upTo, wide, alpha } of laid) {
       ctx.globalAlpha = alpha;
       ctx.strokeStyle = verge ? "#81724a" : earth;
-      ctx.lineWidth = Math.max(1, s * (wide + (verge ? 0.1 : 0)));
+      ctx.lineWidth = wide + (verge ? 0.1 : 0);
       ctx.beginPath();
-      for (let i = 0; i <= upTo; i++) i ? ctx.lineTo(X(p[i][0]), Y(p[i][1])) : ctx.moveTo(X(p[0][0]), Y(p[0][1]));
+      for (let i = 0; i <= upTo; i++) i ? ctx.lineTo(p[i][0], p[i][1]) : ctx.moveTo(p[0][0], p[0][1]);
       ctx.stroke();
     }
+    ctx.restore();
   }
 
   // Far out, a town still reads as a cluster of terracotta roofs.
@@ -285,9 +296,11 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     const r = Math.max(1.5, s * 0.9);
     for (const [id, town] of a.towns.entries()) {
       const at = a.settlements[id], c = center(at.tile);
-      if (!town || at.country < 0 || !onScreen(X(c.x), Y(c.y), 20 * s)) continue;
+      if (!town || at.country < 0 || !onGround(c.x, c.y, 20 * s)) continue;
+      const [lx0, ly0] = S(c.x, c.y);
       for (const b of town.buildings) {
-        const x = X(c.x + b.x), y = Y(c.y + b.y);
+        // Layout offsets are already projected: they add straight onto the town's screen point.
+        const x = lx0 + b.x * s, y = ly0 + b.y * s;
         ctx.fillStyle = "#e8d9b4"; ctx.fillRect(x - r * 0.8, y, r * 1.6, r * 0.7);
         ctx.fillStyle = "#a4472b"; ctx.beginPath(); ctx.moveTo(x - r, y + 0.5); ctx.lineTo(x, y - r * 0.8); ctx.lineTo(x + r, y + 0.5); ctx.fill();
       }
@@ -296,14 +309,21 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
   }
   if (detail) for (const [id, town] of a.towns.entries()) {
     const at = a.settlements[id], c = center(at.tile);
-    if (!town || at.country < 0 || !onScreen(X(c.x), Y(c.y), 20 * s)) continue;
+    if (!town || at.country < 0 || !onGround(c.x, c.y, 20 * s)) continue;
     ctx.globalAlpha = detail;
     const layer = townLayer(w, town, id);
-    ctx.drawImage(layer.canvas, X(c.x + layer.x), Y(c.y + layer.y), layer.w * s, layer.h * s);
+    // The layer canvas is painted in projected town-local units; the town's projected
+    // ground point anchors it. Draw order across towns follows projected Y.
+    const [lx, ly] = S(c.x, c.y);
+    ctx.drawImage(layer.canvas, lx + layer.x * s, ly + layer.y * s, layer.w * s, layer.h * s);
     // Only building sites and outlying works are drawn live.
     for (const b of [...town.works, ...town.buildings.filter((q) => w.tick - q.at < SCAFFOLD)]) {
       const img = sprite(b.kind, b.stage, b.look, b.turn, b.style, b.family);
-      const bw = SIZE[b.kind][0] * s, bh = SIZE[b.kind][1] * s, x = X(c.x + b.x) - bw / 2, y = Y(c.y + b.y + FOOT[b.kind]) - bh;
+      const bw = SIZE[b.kind][0] * s, bh = SIZE[b.kind][1] * s;
+      // Works sit at world-tile offsets; construction sites at pre-projected plot offsets.
+      const world = town.works.includes(b);
+      const [bx, by] = world ? S(c.x + b.x, c.y + b.y) : [lx + b.x * s, ly + b.y * s];
+      const x = bx - bw / 2, y = by + FOOT[b.kind] * s - bh;
       const t = Math.min(1, (w.tick - b.at) / SCAFFOLD);
       if (t >= 1) {
         ctx.drawImage(img, x, y, bw, bh);
@@ -326,18 +346,19 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
         ctx.stroke();
       }
     }
-    if (s > 4) drawPeople(ctx, w, town, at, c.x, c.y, X, Y, s);
+    if (s > 4) drawPeople(ctx, w, town, at, (_u, _v) => lx, (_u, _v) => ly, s);
   }
 
-  drawSites(ctx, w, X, Y, s);
+  drawSites(ctx, w, (u, v) => X(u, v), (u, v) => Y(u, v), s);
 
   // Plank bridges where finished roads cross a river.
   if (s > 2) for (const road of a.roads) {
     if (!road?.finished) continue;
     for (const p of points(w, road)) {
-      if (!onScreen(X(p[0]), Y(p[1]), 2 * s) || !a.wet?.has(Math.floor(p[1]) * w.grid.width + Math.floor(p[0]))) continue;
-      ctx.fillStyle = "#4d3a24"; ctx.fillRect(X(p[0]) - s * 0.7, Y(p[1]) - s * 0.5, s * 1.4, s);
-      ctx.fillStyle = "#c79c63"; ctx.fillRect(X(p[0]) - s * 0.6, Y(p[1]) - s * 0.3, s * 1.2, s * 0.6);
+      if (!a.wet?.has(Math.floor(p[1]) * w.grid.width + Math.floor(p[0])) || !onGround(p[0], p[1], 2 * s)) continue;
+      const [px, py] = S(p[0], p[1]);
+      ctx.fillStyle = "#4d3a24"; ctx.fillRect(px - s * 0.7, py - s * 0.5, s * 1.4, s);
+      ctx.fillStyle = "#c79c63"; ctx.fillRect(px - s * 0.6, py - s * 0.3, s * 1.2, s * 0.6);
     }
   }
 
@@ -349,12 +370,14 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     for (let i = 0; i < carts; i++) {
       const phase = ((w.tick * 0.45 + (i * 2 * n) / carts) % (2 * n));
       const u = phase > n ? 2 * n - phase : phase, k = Math.min(n - 1, Math.floor(u)), f = u - k;
-      const x = X(p[k][0] + (p[k + 1][0] - p[k][0]) * f), y = Y(p[k][1] + (p[k + 1][1] - p[k][1]) * f);
+      const wx = p[k][0] + (p[k + 1][0] - p[k][0]) * f, wy = p[k][1] + (p[k + 1][1] - p[k][1]) * f;
+      const [x, y] = S(wx, wy);
       if (!onScreen(x, y, s)) continue;
       ctx.globalAlpha = detail;
-      // Seen from above, turned to follow the road.
+      // Turned to follow the projected road direction.
       const way = phase > n ? -1 : 1;
-      drawTeam(ctx, i % 2 ? "horse" : "ox", x, y, s, Math.atan2((p[k + 1][1] - p[k][1]) * way, (p[k + 1][0] - p[k][0]) * way));
+      const du = (p[k + 1][0] - p[k][0]) * way, dv = (p[k + 1][1] - p[k][1]) * way;
+      drawTeam(ctx, i % 2 ? "horse" : "ox", x, y, s, Math.atan2(isoY(du, dv), isoX(du, dv)));
     }
   }
   ctx.restore();

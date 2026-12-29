@@ -32,7 +32,7 @@ for (const [region, size] of [["europe", "medium"], ["world", "large"], ["britis
     const { world, camera } = window.__frontline;
     const { width } = world.grid; const owner = world.grid.owner.toArray(), terrain = world.grid.terrain.toArray();
     const t = owner.findIndex((o, i) => o === -1 && terrain[i] !== 0 && (owner[i - 1] === 0 || owner[i - width] === 0));
-    return { x: ((t % width) + 0.5 - camera.x) * camera.scale, y: (Math.floor(t / width) + 0.5 - camera.y) * camera.scale };
+    return { x: ((t % width) - Math.floor(t / width) + 0.5 - camera.x) * camera.scale, y: (((t % width) + Math.floor(t / width)) / 2 + 0.5 - camera.y) * camera.scale };
   });
   await page.mouse.click(target.x, target.y);
   await page.waitForTimeout(6000);
@@ -49,7 +49,7 @@ for (const [region, size] of [["europe", "medium"], ["world", "large"], ["britis
     const { world, camera } = window.__frontline;
     const { width } = world.grid; const owner = world.grid.owner.toArray();
     const t = owner.indexOf(0);
-    return { x: ((t % width) - camera.x) * camera.scale, y: (Math.floor(t / width) - camera.y) * camera.scale };
+    return { x: ((t % width) - Math.floor(t / width) - camera.x) * camera.scale, y: (((t % width) + Math.floor(t / width)) / 2 - camera.y) * camera.scale };
   });
   await page.mouse.move(home.x, home.y);
   for (let i = 0; i < 2; i++) await page.mouse.wheel(0, -400);

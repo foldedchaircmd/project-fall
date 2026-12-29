@@ -1,5 +1,6 @@
 /** Cartographic nation names, plus capital and town marks on the far map. */
 import type { World } from "../sim/world";
+import { isoX, isoY } from "./iso";
 
 type Cam = { x: number; y: number; scale: number };
 /** 0 when zoomed in (terrain), 1 when far out. */
@@ -90,7 +91,9 @@ function place(ctx: CanvasRenderingContext2D, w: World): Name[] {
 
 export function drawLabels(ctx: CanvasRenderingContext2D, w: World, cam: Cam): void {
   if (world !== w || performance.now() - placed > 1000) { world = w; placed = performance.now(); names = place(ctx, w); }
-  const s = cam.scale, far = farness(s), X = (v: number) => (v - cam.x) * s, Y = (v: number) => (v - cam.y) * s;
+  const s = cam.scale, far = farness(s);
+  // Name anchors and town marks are world cells/tiles: project them like everything else.
+  const X = (u: number, v: number) => (isoX(u, v) - cam.x) * s, Y = (u: number, v: number) => (isoY(u, v) - cam.y) * s;
   ctx.save();
   ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
   const fade = Math.max(0, Math.min(1, (13 - s) / 6)); // names give way to towns up close
@@ -103,7 +106,7 @@ export function drawLabels(ctx: CanvasRenderingContext2D, w: World, cam: Cam): v
     ctx.globalAlpha = fade * (minor ? 0.74 : 0.72 + 0.14 * far);
     // Letters follow a very shallow arc, spaced by their own widths.
     const span = n.em * size, radius = span * 3.5;
-    ctx.save(); ctx.translate(X(n.x), Y(n.y)); ctx.rotate(n.angle);
+    ctx.save(); ctx.translate(X(n.x, n.y), Y(n.x, n.y)); ctx.rotate(n.angle);
     let at = -span / 2;
     [...n.text].forEach((letter, i) => {
       const turn = (at + (n.widths[i] * size) / 2) / radius;
@@ -122,7 +125,8 @@ export function drawLabels(ctx: CanvasRenderingContext2D, w: World, cam: Cam): v
   ctx.globalAlpha = far;
   if (far > 0) for (const town of w.admin.settlements) {
     if (town.country < 0) continue;
-    const x = X((town.tile % w.grid.width) + 0.5), y = Y(Math.floor(town.tile / w.grid.width) + 0.5);
+    const tx = (town.tile % w.grid.width) + 0.5, ty = Math.floor(town.tile / w.grid.width) + 0.5;
+    const x = X(tx, ty), y = Y(tx, ty);
     const capital = w.admin.countries[town.country].capital === town.id;
     ctx.beginPath();
     if (capital) for (let k = 0; k < 10; k++) ctx.lineTo(x + Math.sin((k * Math.PI) / 5) * (k % 2 ? 3 : 7), y - Math.cos((k * Math.PI) / 5) * (k % 2 ? 3 : 7));
