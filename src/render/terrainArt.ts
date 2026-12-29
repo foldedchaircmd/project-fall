@@ -11,9 +11,8 @@ const SPRITES = {
   pine: ["...a...", "..aab..", ".aaabb.", "..aab..", ".aaabb.", "aaaabbb", "...t..."],
   oak: ["..aaa..", ".aaaab.", "aaaabbb", "aaabbbb", ".abbbb.", "...t...", "...t..."],
   palm: [".aa.bb.", "aaaabbb", "a..t..b", "...t...", "...t...", "..tt..."],
-  bush: [".aa.", "aabb", ".bb."],
 };
-const GREENS = [["#4f8a45", "#2f6236"], ["#3f7a4a", "#285540"], ["#6a9a45", "#47713a"]];
+const GREENS = [["#71815d", "#536b49"], ["#657853", "#4e6446"], ["#849064", "#657650"]];
 
 function hash(x: number, y: number, s: number): number {
   let v = (Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263) ^ s) | 0;
@@ -67,7 +66,8 @@ export class TerrainArt {
     const d = (this.depth = Float32Array.from(this.land, (l) => (l ? 0 : 30)));
     for (let i = 0; i < d.length; i++) d[i] = Math.min(d[i], (d[i - 1] ?? 30) + 1, (d[i - width] ?? 30) + 1);
     for (let i = d.length - 1; i >= 0; i--) d[i] = Math.min(d[i], (d[i + 1] ?? 30) + 1, (d[i + width] ?? 30) + 1);
-    this.biome = Uint8Array.from(terrain, (t) => (t === Terrain.Mountain ? 1 : 0));
+    // Preserve actual forest terrain. It must not be flattened into generic grass.
+    this.biome = Uint8Array.from(terrain, (t) => t === Terrain.Mountain ? 1 : t === Terrain.Forest ? 3 : 0);
     this.lat = new Float32Array(height).fill(45);
     if (region === "procedural") return;
 
@@ -101,7 +101,10 @@ export class TerrainArt {
       }
     }
     const pixels = m.getImageData(0, 0, width, height).data;
-    for (let i = 0; i < this.biome.length; i++) this.biome[i] = pixels[i * 4] > 128 ? 1 : pixels[i * 4 + 1] > 128 ? 2 : 0;
+    for (let i = 0; i < this.biome.length; i++) {
+      // Real-world desert/mountain masks take priority; retain forest tiles elsewhere.
+      this.biome[i] = pixels[i * 4] > 128 ? 1 : pixels[i * 4 + 1] > 128 ? 2 : this.biome[i] === 3 ? 3 : 0;
+    }
 
   }
 
@@ -153,7 +156,8 @@ export class TerrainArt {
           const shade = noise(ax, ay, 22, s + 2) + (noise(ax, ay, 7, s + 3) - 0.5) * 0.5;
           const tones = l < 0.66 ? [[213, 194, 138], [213, 194, 138]] : lat > 68 ? [[221, 226, 220], [205, 214, 211]]
             : kind === 2 ? [[210, 183, 121], [199, 169, 108]] : kind === 1 ? [[143, 145, 92], [128, 130, 84]]
-            : lat > 59 ? [[137, 151, 109], [121, 138, 100]] : [[128, 166, 83], [112, 151, 76]];
+            : kind === 3 ? [[119, 130, 94], [107, 119, 84]]
+            : lat > 59 ? [[139, 146, 111], [126, 136, 101]] : [[145, 143, 108], [131, 132, 99]];
           color = tones[shade > 0.5 ? 0 : 1];
           if (hash(ax, ay, s + 4) > 0.975) color = color.map((n) => n - 14);
         }
@@ -191,13 +195,19 @@ export class TerrainArt {
           peak(c, x + 5, y + 3, Math.ceil(h * 0.6), false);
         } else if (kind === 2) {
           if (roll < 0.08) { box(c, "#e0c88e", x - 5, y, 9, 1); box(c, "#a98d55", x - 3, y + 1, 9, 1); }
-        } else if (lat > 66) {
-          if (roll < 0.04) sprite(c, SPRITES.bush, x, y, "#8a9a7c", "#66775f");
-        } else if (wood > 0.53 && roll < 0.94) {
-          const [a, b] = GREENS[Math.floor(hash(gx, gy, s + 7) * 3)];
-          sprite(c, lat > 48 ? SPRITES.pine : lat < 23 && roll < 0.3 ? SPRITES.palm : SPRITES.oak, x, y, a, b);
-        } else if (roll > 0.96) sprite(c, SPRITES.bush, x, y, "#5f8f43", "#41692f");
-        else if (roll > 0.945) { box(c, "#f0e3a0", x, y, 1, 1); box(c, "#e9b7a2", x + 3, y + 2, 1, 1); }
+        } else if (kind === 3 && roll < 0.78) {
+          // Trees follow the actual forest biome, forming restrained woodland clusters.
+          const [a, b] = GREENS[Math.floor(hash(gx, gy, s + 7) * GREENS.length)];
+          const tree = lat > 48 ? SPRITES.pine : lat < 23 && roll < 0.3 ? SPRITES.palm : SPRITES.oak;
+          sprite(c, tree, x, y, a, b);
+          if (roll < 0.28) sprite(c, tree, x + 5, y + 2, a, b);
+        } else if (kind === 0 && wood > 0.84 && roll < 0.12 && lat < 66) {
+          // Very sparse woodland-edge trees; open grassland remains open.
+          const [a, b] = GREENS[Math.floor(hash(gx, gy, s + 7) * GREENS.length)];
+          sprite(c, lat > 48 ? SPRITES.pine : lat < 23 ? SPRITES.palm : SPRITES.oak, x, y, a, b);
+        } else if (kind === 0 && roll > 0.985) {
+          box(c, "#c9b77d", x, y, 1, 1);
+        }
       }
     }
 
