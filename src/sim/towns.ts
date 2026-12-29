@@ -9,7 +9,7 @@ import type { World } from "./world";
 
 export type Kind = "hall" | "house" | "market" | "workshop" | "barn" | "hut" | "mine" | "granary" | "barracks" | "academy" | "guildHall" | "monument";
 export interface Spot { x: number; y: number }
-export interface Built extends Spot { kind: Kind; at: number; stage?: number; look?: number; turn?: boolean; door?: [number, number]; style?: Style; family?: string }
+export interface Built extends Spot { kind: Kind; at: number; stage?: number; look?: number; turn?: boolean; door?: [number, number]; style?: Style; family?: string; /** Fields only: tick of the last growth stage, and flooded beds. */ grew?: number; paddy?: boolean }
 export interface Town { great?: Spot; /** Next rebuild; kept apart so upgrades never slow new building. */ renew?: number; construction?: import("./settlementBuildings").BuildingConstruction; walled?: boolean; revision?: number; culture?: string; family?: string; districtSeed?: number; layout: Layout; streets: Line[]; slots: (Spot & { door?: [number, number] })[]; plots: Spot[]; buildings: Built[]; fields: Built[]; works: Built[]; tier: number; next: number; nextField: number; target: number }
 export interface Road { from: number; to: number; path: number[]; done: number; finished: boolean; open: boolean; wear: number; level: number }
 
@@ -25,6 +25,35 @@ export const cartCount = (w: World, r: Road) => {
 
 export const TIERS = ["camp", "village", "town", "city", "metropolis"];
 export const SCAFFOLD = 80;
+/** A field grows from tilled beds (stage 0) through young crop to a mature farm (stage 2). */
+export const MATURE = 2;
+export const farmUnits = (fields: Built[]) => fields.reduce((n, f) => n + 1 + (f.stage ?? 0), 0);
+
+/** One step toward the farm labour available: develop a young field before breaking new ground. */
+export function growFields(fields: Built[], target: number, tick: number, breakGround: () => Built | undefined): void {
+  const young = fields.find((f) => (f.stage ?? 0) < MATURE);
+  if (farmUnits(fields) >= target) return;
+  if (young) { young.stage = (young.stage ?? 0) + 1; young.grew = tick; return; }
+  const field = breakGround();
+  if (field) fields.push(field);
+}
+
+/** Fields within three tiles of a river or the sea are flooded for water crops. */
+function nearWater(w: World, x: number, y: number): boolean {
+  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+    const i = tileAt(w, Math.floor(x + dx), Math.floor(y + dy));
+    if (i >= 0 && (w.grid.terrain.get(i) === Terrain.Ocean || w.admin.wet?.has(i))) return true;
+  }
+  return false;
+}
+
+/** Lose the newest growth first when farmers leave. */
+function shrinkFields(fields: Built[], target: number): void {
+  while (farmUnits(fields) > target) {
+    const last = fields[fields.length - 1];
+    if (last.stage) last.stage--; else fields.pop();
+  }
+}
 
 const hash = (a: number, b: number, c: number) => (Math.imul(Math.imul(a ^ 0x9e3779b9, 2654435761) ^ b, 2246822519) ^ Math.imul(c, 3266489917)) >>> 0;
 const xy = (w: World, t: number) => ({ x: t % w.grid.width, y: Math.floor(t / w.grid.width) });
@@ -242,11 +271,13 @@ export function tickTowns(w: World): void {
     };
     const inside = (f: Spot) => dry(f) && [[0, 0], [2.6, 0], [0, 1.6], [2.6, 1.6]].every(([ox, oy]) => w.grid.owner.get(tileAt(w, Math.floor(at.x + f.x + ox), Math.floor(at.y + f.y + oy))) === s.country);
     town.fields = town.fields.filter(inside);
-    if (town.fields.length > fields) town.fields.length = fields;
-    else if (w.tick >= town.nextField && town.fields.length < fields) {
-      // Farm your own land first.
-      const plot = town.plots.find((q) => open(w, s, q.x, q.y) && open(w, s, q.x + 2, q.y + 1) && inside(q));
-      if (plot) town.fields.push({ x: plot.x, y: plot.y, kind: "barn", at: w.tick });
+    shrinkFields(town.fields, fields);
+    if (w.tick >= town.nextField && farmUnits(town.fields) < fields) {
+      growFields(town.fields, fields, w.tick, () => {
+        // Farm your own land first.
+        const plot = town.plots.find((q) => open(w, s, q.x, q.y) && open(w, s, q.x + 2, q.y + 1) && inside(q));
+        return plot && { x: plot.x, y: plot.y, kind: "barn", at: w.tick, grew: w.tick, stage: 0, paddy: nearWater(w, at.x + plot.x + 1.3, at.y + plot.y + 0.8) };
+      });
       town.nextField = w.tick + 60;
     }
     if (w.tick % 20 === 0) {

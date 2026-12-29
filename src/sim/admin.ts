@@ -1,3 +1,4 @@
+import { farmUnits } from "./towns";
 import { gold } from "./ledger";
 import { TUNING } from "./tuning";
 /** Administrative layer: settlements, provinces, regions. Reads ownership, never writes it. */
@@ -338,7 +339,7 @@ export function tickAdmin(w: World): void {
     const members = a.settlements.filter((s) => s.province === p.id && s.country === country);
     const housing = members.map((s) => 10
       + (a.towns[s.id]?.buildings.filter((b) => b.kind === "house" || b.kind === "hall").length ?? 0) * 1.5
-      + (a.towns[s.id]?.fields.length ?? 0) * 1.5
+      + farmUnits(a.towns[s.id]?.fields ?? []) * 1.5
       + p.development * 20 + Math.sqrt(land / members.length) + (state.capital === s.id ? 8 : 0));
     const room = Math.max(1, 8 + land * quality * 0.5 - serving(w, p.id) / 1000);
     const fit = Math.min(1, room / Math.max(1, housing.reduce((x, y) => x + y, 0)));

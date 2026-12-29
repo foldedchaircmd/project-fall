@@ -6,7 +6,7 @@ import { drawSites } from "./siteArt";
 import { drawPeople } from "./peopleArt";
 import { drawProp, outline } from "./propArt";
 /** Original pixel art for towns, fields, roads and carts. Sprites are drawn once, then scaled. */
-import { cartCount, SCAFFOLD, type Town, type Kind, type Road } from "../sim/towns";
+import { cartCount, MATURE, SCAFFOLD, type Town, type Kind, type Road } from "../sim/towns";
 import type { World } from "../sim/world";
 import type { Camera } from "./renderer";
 
@@ -204,7 +204,7 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
   if (detail) for (const [id, town] of a.towns.entries()) {
     const at = a.settlements[id], c = center(at.tile);
     if (!town || at.country < 0 || !onScreen(X(c.x), Y(c.y), 20 * s)) continue;
-    town.fields.forEach((f, i) => {
+    [...town.fields].sort((p, q) => p.y - q.y).forEach((f) => {
       const grown = Math.min(1, (w.tick - f.at + 1) / 40), x = X(c.x + f.x), y = Y(c.y + f.y);
       ctx.globalAlpha = detail * (0.3 + 0.7 * grown);
       // A 2:1 plot, same projection as the buildings, inside the reserved 2.6 x 1.6 rectangle.
@@ -215,24 +215,35 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
         for (const [u, v] of [[m, m], [A - m, m], [A - m, B - m], [m, B - m]]) { const [px, py] = P(u, v); ctx.lineTo(px, py + drop * s); }
         ctx.fill();
       };
+      const stage = f.stage ?? 0, ease = Math.min(1, (w.tick - (f.grew ?? f.at) + 1) / 40);
+      const growth = stage ? (stage - 1 + ease) / MATURE : 0; // 0 bare beds, 1 ready to reap
       const row = (color: string, v: number, wide: number, dash: number[] = []) => {
         ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, s * wide); ctx.setLineDash(dash.map((d) => d * s));
         ctx.beginPath(); ctx.moveTo(...P(0.1, v)); ctx.lineTo(...P(0.1 + (A - 0.2) * grown, v)); ctx.stroke();
       };
-      quad("#4a3a22", 0, 0.08); quad("#8d7a4c", 0); quad("#6d5331", 0.07);
+      // Dry crops sit in tilled earth; water crops stand in flooded beds behind mud bunds.
+      const paddy = !!f.paddy, seed = Math.abs(Math.round(f.x * 7 + f.y * 13)), wheat = seed % 3 !== 0;
+      quad("#4a3a22", 0, 0.08); quad(paddy ? "#a58a5c" : "#8d7a4c", 0); quad(paddy ? "#4f7f86" : "#6d5331", 0.07);
       for (let k = 0; k < 5; k++) {
         const v = 0.15 + k * 0.2;
-        row("#4f3820", v + 0.07, 0.06);
-        const wheat = i % 3 !== 0, tall = (0.05 + 0.13 * grown) * s;
-        for (let u = 0.14; u < A - 0.1; u += s > 6 ? 0.11 : 0.22) {
-          const jit = ((k * 7 + Math.round(u * 40) + i) % 3) * 0.012, [px, py] = P(u + jit, v);
-          ctx.fillStyle = wheat ? "#a8842f" : "#4f6d2c"; ctx.fillRect(px - s * 0.03, py - tall * 0.6, s * 0.06, tall * 0.6);
-          ctx.fillStyle = wheat ? (grown > 0.6 ? "#e8c766" : "#a9b255") : "#8cb04e"; ctx.fillRect(px - s * 0.045, py - tall, s * 0.09, tall * 0.5);
+        if (!paddy) row("#4f3820", v + 0.07, 0.06);
+        else if (k % 2) row("#a9cfd0", v + 0.08, 0.025, [0.16, 0.3]); // glints on the water
+        if (!stage) continue;
+        const tall = (0.05 + 0.15 * growth) * s, ripe = stage === MATURE && ease > 0.6;
+        for (let u = 0.14; u < A - 0.1; u += s > 6 ? (stage === MATURE ? 0.11 : 0.17) : 0.22) {
+          const jit = ((k * 7 + Math.round(u * 40) + seed) % 3) * 0.012, [px, py] = P(u + jit, v);
+          const stalk = paddy ? "#3f6b34" : wheat ? "#a8842f" : "#4f6d2c";
+          const head = paddy ? (ripe ? "#c9c65a" : "#7fb552") : wheat ? (ripe ? "#e8c766" : "#8fa844") : "#8cb04e";
+          ctx.fillStyle = stalk; ctx.fillRect(px - s * 0.03, py - tall * 0.6, s * 0.06, tall * 0.6);
+          ctx.fillStyle = head; ctx.fillRect(px - s * 0.045, py - tall, s * 0.09, tall * 0.5);
         }
       }
+      if (paddy) for (const u of [A / 3, (A * 2) / 3]) { ctx.strokeStyle = "#a58a5c"; ctx.lineWidth = Math.max(1, s * 0.05); ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(...P(u, 0.07)); ctx.lineTo(...P(u, B - 0.07)); ctx.stroke(); }
       ctx.setLineDash([]);
-      // Fence posts along the two near edges.
-      if (s > 6) for (let k = 0; k <= 6; k++) for (const [px, py] of [P((A * k) / 6, B), P(A, (B * k) / 6)]) { ctx.fillStyle = "#3f2f1c"; ctx.fillRect(px - s * 0.03, py - s * 0.1, s * 0.06, s * 0.13); }
+      // Fence posts along the two near edges of a worked dry field.
+      if (s > 6 && stage && !paddy) for (let k = 0; k <= 6; k++) for (const [px, py] of [P((A * k) / 6, B), P(A, (B * k) / 6)]) { ctx.fillStyle = "#3f2f1c"; ctx.fillRect(px - s * 0.03, py - s * 0.1, s * 0.06, s * 0.13); }
+      // A mature farm keeps its own silo at the back corner.
+      if (stage === MATURE) drawProp(ctx, "silo", x + 0.3 * s, y + 0.5 * s, s * 0.75);
     });
   }
 

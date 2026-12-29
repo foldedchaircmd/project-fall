@@ -27,8 +27,8 @@ export function paintProp(g: G, kind: Prop): void {
     const c: [number, number][] = [[ox - 11, oy], [ox, oy - 5.5], [ox + 11, oy], [ox, oy + 5.5]];
     shape("#9c7d4f99", c);
     for (const [dx, dy] of [[-4, 0], [2, -2], [3, 2], [-1, 1]]) rect("#6d5331", ox + dx, oy + dy, 2, 1);
-    c.forEach((p, i) => line("#efe3c0", [p[0], p[1] - 4], [c[(i + 1) % 4][0], c[(i + 1) % 4][1] - 4], 0.8));
-    for (const [x, y] of c) { rect("#5a3b22", x - 1, y - 6, 2, 7); rect("#c0402c", x - 1, y - 7, 2, 2); }
+    // Short pegs only, so it reads as marked ground and not as a fenced pen.
+    for (const [x, y] of c) { rect("#5a3b22", x - 0.5, y - 3, 1, 4); rect("#c0402c", x - 1, y - 4, 2, 1); }
     return;
   }
   if (kind === "silo") {
