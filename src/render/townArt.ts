@@ -4,6 +4,7 @@ import type { Style } from "../sim/culture";
 import { PLOT, ROAD, along } from "../sim/layout";
 import { drawSites } from "./siteArt";
 import { drawPeople } from "./peopleArt";
+import { drawProp, outline } from "./propArt";
 /** Original pixel art for towns, fields, roads and carts. Sprites are drawn once, then scaled. */
 import { cartCount, SCAFFOLD, type Town, type Kind, type Road } from "../sim/towns";
 import type { World } from "../sim/world";
@@ -41,14 +42,6 @@ function sprite(kind: keyof typeof ART | Kind, stage = 0, look = 0, turn = false
   }
   sprites.set(key, c);
   return c;
-}
-
-/** A dark rim keeps silhouettes clear against any terrain. */
-function outline(g: CanvasRenderingContext2D, w: number, h: number): void {
-  const image = g.getImageData(0, 0, w, h), d = image.data, solid: boolean[] = [];
-  for (let i = 0; i < w * h; i++) solid[i] = d[i * 4 + 3] > 200;
-  for (let i = 0; i < w * h; i++) if (!solid[i] && ((i % w > 0 && solid[i - 1]) || (i % w < w - 1 && solid[i + 1]) || solid[i - w] || solid[i + w])) d.set([42, 29, 18, 215], i * 4);
-  g.putImageData(image, 0, 0);
 }
 
 const layers = new WeakMap<Town, Layer>();
@@ -260,6 +253,17 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     const p = points(w, r);
     if (!p.some(([u, q]) => onScreen(X(u), Y(q), 2 * s))) continue;
     const upTo = r.finished ? p.length - 1 : Math.floor((r.done / (r.path.length - 1)) * (p.length - 1));
+    // The stretch still to be built shows as a pegged-out road plot.
+    if (!r.finished) {
+      ctx.globalAlpha = r.open ? 1 : 0.4;
+      let gap = 0;
+      for (let i = Math.max(1, upTo + 1); i < p.length; i++) {
+        gap += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+        if (gap < 1.1) continue;
+        gap = 0;
+        if (onScreen(X(p[i][0]), Y(p[i][1]), s)) drawProp(ctx, "roadPlot", X(p[i][0]), Y(p[i][1]), s);
+      }
+    }
     if (upTo < 1) continue;
     ctx.globalAlpha = r.open ? 0.95 : 0.3;
     ctx.beginPath();
