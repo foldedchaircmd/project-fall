@@ -3,7 +3,11 @@ import type { World } from "../sim/world";
 
 type Cam = { x: number; y: number; scale: number };
 /** 0 when zoomed in (terrain), 1 when far out. */
-export const farness = (s: number) => Math.max(0, Math.min(1, (4.5 - s) / 2));
+/** Zoom scale where the parchment starts to fade in, and where it is fully on. Tune these two. */
+export const PARCHMENT_FADE_START = 2.4;
+export const PARCHMENT_FADE_FULL = 1.2;
+export const farness = (s: number) =>
+  Math.max(0, Math.min(1, (PARCHMENT_FADE_START - s) / (PARCHMENT_FADE_START - PARCHMENT_FADE_FULL)));
 
 type Name = { id: number; x: number; y: number; angle: number; fit: number; text: string; widths: number[]; em: number; people: string };
 let names: Name[] = [], placed = 0, world: World | undefined;
