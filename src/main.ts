@@ -59,7 +59,7 @@ function startMatch(options: StartOptions): void {
   resize();
   centerOnPlayer(world, camera, canvas);
 
-  let attackRatio = 0.5;
+  let attackRatio = 0.8;
   let hud: Hud;
   hud = new Hud(world, {
     onRatioChange: (ratio) => { attackRatio = ratio; },
