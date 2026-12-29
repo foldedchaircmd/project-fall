@@ -36,28 +36,3 @@ export function outlines(cols: number, size: number, map: Int32Array, keyOf: (id
     return { key, path };
   });
 }
-
-/** A district around the capital that widens as the town grows, kept inside the country. */
-export function capitalArea(w: World, tile: number, country: number, people: number): Path2D {
-  const { width, height } = w.grid, cx = (tile % width) + 0.5, cy = Math.floor(tile / width) + 0.5;
-  const reach = 9 + Math.sqrt(people) * 1.6, n = 40;
-  const radii = Array.from({ length: n }, (_, i) => {
-    const a = (i / n) * Math.PI * 2;
-    let r = 1;
-    for (; r < reach; r++) {
-      const x = Math.floor(cx + Math.cos(a) * (r + 1)), y = Math.floor(cy + Math.sin(a) * (r + 1));
-      if (x < 0 || y < 0 || x >= width || y >= height || w.grid.owner.get(y * width + x) !== country) break;
-    }
-    return r;
-  });
-  const pts = radii.map((r, i) => {
-    const soft = (radii[(i + n - 1) % n] + r * 2 + radii[(i + 1) % n]) / 4, a = (i / n) * Math.PI * 2;
-    return [cx + Math.cos(a) * soft, cy + Math.sin(a) * soft];
-  });
-  const between = (i: number) => [(pts[i][0] + pts[(i + 1) % n][0]) / 2, (pts[i][1] + pts[(i + 1) % n][1]) / 2] as const;
-  const path = new Path2D();
-  path.moveTo(...between(n - 1));
-  pts.forEach((p, i) => path.quadraticCurveTo(p[0], p[1], ...between(i)));
-  path.closePath();
-  return path;
-}
