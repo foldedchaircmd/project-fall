@@ -91,7 +91,7 @@ export function foundSettlement(w: World, country: number, tile: number, free = 
   const host = a.provinces[a.map[cellOf(w, tile)] - 1];
   const joins = host && host.country === country && near(a.settlements[host.seat].tile) < REACH * 0.6;
   const settlement = { id, name, tile, country, province: joins ? host.id : a.provinces.length,
-    population: state.capital === null ? 10 : 0.5 + ((id * 37) % 150) / 1000 };
+    population: 0.5 + ((id * 37) % 150) / 1000 };
   reconcile(a);
   a.settlements.push(settlement);
   if (!joins) {
