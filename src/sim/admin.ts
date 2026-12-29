@@ -328,7 +328,7 @@ export function tickAdmin(w: World): void {
     const state = a.countries[country];
     const work = provinceWork[country];
     for (const item of work) {
-      const { p, land, distance, academyCount, facilityUpkeep } = item;
+      const { p, land, distance, facilityUpkeep } = item;
       p.income = p.income * 0.75 + (p.eco?.value ?? 0) * 0.5;
       const tax = p.income * (1 - p.autonomy);
       const works = p.development * 0.4;
