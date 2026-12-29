@@ -74,6 +74,26 @@ describe("economy", () => {
     expect(p.troops).toBeGreaterThan(1000);
     expect(p.troops).toBeLessThan(2000);
   });
+
+  it("uses diminishing land returns while adding population capacity separately", () => {
+    const p = createPlayer(0, "Test", "#ffffff", false, DEFAULT_CONFIG);
+    p.tiles = 1_000;
+    p.capBonus = 2_000;
+    const atOneThousand = troopCap(p, 1);
+    expect(atOneThousand).toBeCloseTo(32_000, 4);
+
+    p.tiles = 4_000;
+    const atFourThousand = troopCap(p, 1);
+    expect(atFourThousand - p.capBonus).toBeCloseTo(30_000 * Math.pow(4, 0.6), 4);
+    expect((atFourThousand - p.capBonus) / (atOneThousand - p.capBonus)).toBeCloseTo(Math.pow(4, 0.6), 6);
+  });
+
+  it("keeps the separate minor-nation reserve scaling", () => {
+    const p = createPlayer(0, "Minor", "#ffffff", false, DEFAULT_CONFIG);
+    p.minor = true;
+    p.tiles = 1_000;
+    expect(troopCap(p, 1)).toBe(10_500);
+  });
 });
 
 describe("expansion", () => {
