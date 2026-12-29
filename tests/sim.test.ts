@@ -105,9 +105,9 @@ describe("economy", () => {
     const p = createPlayer(0, "Minor", "#ffffff", false, DEFAULT_CONFIG);
     p.minor = true;
     p.tiles = 49;
-    expect(troopCap(p, 1)).toBeCloseTo(2500 + 20 * Math.pow(49, 0.6), 6);
+    expect(troopCap(p, 1)).toBeCloseTo(2500 + 38 * Math.pow(49, 0.6), 6);
     p.tiles = 1_000;
-    expect(troopCap(p, 1)).toBeCloseTo(2500 + 20 * Math.pow(1000, 0.6), 6);
+    expect(troopCap(p, 1)).toBeCloseTo(2500 + 38 * Math.pow(1000, 0.6), 6);
   });
 });
 
