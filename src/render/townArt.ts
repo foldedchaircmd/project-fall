@@ -4,7 +4,7 @@ import type { Style } from "../sim/culture";
 import { PLOT, ROAD, along } from "../sim/layout";
 import { drawSites } from "./siteArt";
 import { drawPeople } from "./peopleArt";
-import { drawProp, drawTeam, outline, pavingTile } from "./propArt";
+import { drawProp, drawTeam, outline, dirtTile } from "./propArt";
 /** Original pixel art for towns, fields, roads and carts. Sprites are drawn once, then scaled. */
 import { cartCount, MATURE, SCAFFOLD, type Town, type Kind, type Road } from "../sim/towns";
 import type { World } from "../sim/world";
@@ -266,14 +266,14 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     }
     if (upTo >= 1) laid.push({ p, upTo, wide: [0.42, 0.48, 0.54, 0.62][r.level], alpha: r.open ? 1 : 0.3 });
   }
-  // Every built road is tiled like the town streets; busier ones are wider. Kerbs go down first so junctions merge.
+  // Roads between towns are dirt (tiles are for town streets); busier ones are wider. Verges go down first so junctions merge.
   if (laid.length) {
-    const setts = ctx.createPattern(pavingTile(), "repeat")!;
-    setts.setTransform(new DOMMatrix([s / 32, 0, 0, s / 32, -cam.x * s, -cam.y * s])); // fixed to the ground
-    for (const kerb of [true, false]) for (const { p, upTo, wide, alpha } of laid) {
+    const earth = ctx.createPattern(dirtTile(), "repeat")!;
+    earth.setTransform(new DOMMatrix([s / 32, 0, 0, s / 32, -cam.x * s, -cam.y * s])); // fixed to the ground
+    for (const verge of [true, false]) for (const { p, upTo, wide, alpha } of laid) {
       ctx.globalAlpha = alpha;
-      ctx.strokeStyle = kerb ? "#857860" : setts;
-      ctx.lineWidth = Math.max(1, s * (wide + (kerb ? 0.1 : 0)));
+      ctx.strokeStyle = verge ? "#81724a" : earth;
+      ctx.lineWidth = Math.max(1, s * (wide + (verge ? 0.1 : 0)));
       ctx.beginPath();
       for (let i = 0; i <= upTo; i++) i ? ctx.lineTo(X(p[i][0]), Y(p[i][1])) : ctx.moveTo(X(p[0][0]), Y(p[0][1]));
       ctx.stroke();

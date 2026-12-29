@@ -118,17 +118,20 @@ export function drawTeam(ctx: G, kind: Team, x: number, y: number, s: number, an
   }
 }
 
-let paving: HTMLCanvasElement | undefined;
-/** Seamless 2:1 setts, the same stone as the town streets. */
-export function pavingTile(): HTMLCanvasElement {
-  if (paving) return paving;
-  paving = document.createElement("canvas");
-  paving.width = 16; paving.height = 8;
-  const g = paving.getContext("2d")!;
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 16; x++) {
-    const d = Math.abs(x + 0.5 - 8) / 8 + Math.abs(y + 0.5 - 4) / 4;
-    g.fillStyle = Math.abs(d - 1) < 0.2 ? "#a89c82" : d < 1 ? "#d2c8b0" : "#c3b79b";
-    g.fillRect(x, y, 1, 1);
+let dirt: HTMLCanvasElement | undefined;
+/** Seamless trodden earth with a few pebbles, in the colours of a young town's streets. */
+export function dirtTile(): HTMLCanvasElement {
+  if (dirt) return dirt;
+  dirt = document.createElement("canvas");
+  dirt.width = dirt.height = 32;
+  const g = dirt.getContext("2d")!;
+  g.fillStyle = "#a58a5c"; g.fillRect(0, 0, 32, 32);
+  for (let i = 0; i < 70; i++) {
+    // Separate scrambles for x and y, or the pebbles fall into diagonal rows.
+    const mix = (n: number) => { let h = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return (h ^ (h >>> 15)) >>> 0; };
+    const x = mix(i * 3 + 1), y = mix(i * 3 + 2), tone = mix(i * 3 + 3);
+    g.fillStyle = ["#977d52", "#b29766", "#8a7048", "#c3ac7e"][tone % 4];
+    g.fillRect(x % 31, y % 31, 2, 1 + ((tone >>> 3) & 1));
   }
-  return paving;
+  return dirt;
 }
