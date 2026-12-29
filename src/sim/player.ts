@@ -76,7 +76,7 @@ export function tickEconomy(player: Player, config: WorldConfig, maxTroopsForTil
 }
 
 /** Troops lost when a tile changes hands — attackers bleed a bit per tile claimed. */
-export const ATTACK_COST_PER_TILE = 3;
+export const ATTACK_COST_PER_TILE = 0.8;
 
 /** Defender losses when one of their tiles is taken. */
 export const DEFENSE_LOSS_PER_TILE = 12;
