@@ -19,6 +19,11 @@ export function along(line: Line, step = 0.25): Line {
 }
 
 export function streets(kind: Layout, seed: number, vertical = false): Line[] {
+  // Every plan is turned onto the 2:1 isometric axes the buildings are drawn on.
+  return plan(kind, seed, vertical).map((line) => line.map(([x, y]): [number, number] => [x - y, (x + y) / 2]));
+}
+
+function plan(kind: Layout, seed: number, vertical: boolean): Line[] {
   let h = seed >>> 0;
   const rnd = () => (h = (Math.imul(h, 1664525) + 1013904223) >>> 0) / 4294967296;
   if (kind === "grid") return [...[-7, -2.6, 2.6, 7].map((x) => seg(x, -6.6, x, 6.6)), ...[-6.6, -2.2, 2.2, 6.6].map((y) => seg(-9.5, y, 9.5, y))];
@@ -47,12 +52,12 @@ const clash = (a: { x: number; y: number }, b: { x: number; y: number }) => Math
 
 /** Plots beside the streets: none overlap, none cover a street or the centre, all have a door on a street. */
 export function plots(lines: Line[]): Plot[] {
-  const road = lines.flatMap((l) => along(l)), out: Plot[] = [];
+  const road = lines.flatMap((l) => along(l, 0.1)), out: Plot[] = [];
   const covers = (p: { x: number; y: number }) => road.some(([x, y]) => Math.abs(x - p.x) < PLOT.w / 2 + ROAD - 0.01 && Math.abs(y - p.y) < PLOT.h / 2 + ROAD - 0.01);
   for (const line of lines) for (let i = 1; i < line.length; i++) {
     const [ax, ay] = line[i - 1], [bx, by] = line[i], len = Math.hypot(bx - ax, by - ay), nx = (ay - by) / len, ny = (bx - ax) / len;
     for (const door of along([line[i - 1], line[i]], 0.4)) for (const side of [1, -1]) {
-      const d = side * (Math.abs(nx) * PLOT.w / 2 + Math.abs(ny) * PLOT.h / 2 + ROAD + 0.02);
+      const d = side * (Math.abs(nx) * (PLOT.w / 2 + ROAD) + Math.abs(ny) * (PLOT.h / 2 + ROAD) + 0.02);
       const p = { x: door[0] + nx * d, y: door[1] + ny * d, door };
       if (Math.abs(p.x) < (CENTRE.w + PLOT.w) / 2 && Math.abs(p.y) < (CENTRE.h + PLOT.h) / 2) continue;
       if (!out.some((o) => clash(o, p)) && !covers(p)) out.push(p);

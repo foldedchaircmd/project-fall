@@ -13,9 +13,13 @@ export function drawPeople(ctx: CanvasRenderingContext2D, w: World, town: Town, 
   const count = (share = 0) => Math.min(5, Math.ceil((share * people) / 2));
   const box = (color: string, x: number, y: number, bw: number, bh: number) => { ctx.fillStyle = color; ctx.fillRect(X(x), Y(y), bw * s, bh * s); };
   const person = (x: number, y: number, shirt: string, step: number) => {
-    box("#e5b98c", x - 0.06, y - 0.5, 0.12, 0.12);
-    box(shirt, x - 0.09, y - 0.38, 0.18, 0.2);
-    for (const side of [-1, 1]) box("#3b2c1d", x + side * (step & 1 ? 0.07 : 0.04) - 0.025, y - 0.18, 0.05, 0.18);
+    const dot = (color: string, px: number, py: number, rx: number, ry: number) => { ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(X(px), Y(py), rx * s, ry * s, 0, 0, 7); ctx.fill(); };
+    dot("#1c140c55", x + 0.06, y, 0.16, 0.08);
+    for (const side of [-1, 1]) box("#3b2c1d", x + side * (step & 1 ? 0.07 : 0.04) - 0.025, y - 0.18 - (side > 0 ? 0.03 : 0), 0.05, 0.18);
+    dot(shirt, x, y - 0.28, 0.1, 0.13);
+    dot("#1c140c40", x + 0.04, y - 0.27, 0.05, 0.11); // shaded side, same sun as the buildings
+    dot("#e5b98c", x, y - 0.45, 0.075, 0.075);
+    dot("#4a3320", x, y - 0.5, 0.075, 0.045);
   };
   /** There and back again, carrying something on the way home. */
   const walk = (from: Spot, to: Spot, i: number, shirt: string, load?: string) => {
@@ -36,11 +40,9 @@ export function drawPeople(ctx: CanvasRenderingContext2D, w: World, town: Town, 
   // Farmers plough with oxen, then sow, then harvest, strip by strip.
   town.fields.slice(0, count(jobs?.farms) || 1).forEach((f) => {
     const phase = ((t + f.at * 3) / 160) % 3, stage = Math.floor(phase), done = (phase - stage) * 4, row = Math.floor(done), along = done - row;
-    const before = ["#b59a62", "#7a5a34", "#d9b64e"][stage], after = ["#7a5a34", "#8aa044", "#b59a62"][stage];
-    const fx = cx + f.x, fy = cy + f.y;
-    for (let r = 0; r < 4; r++) box(r < row ? after : before, fx, fy + r * 0.43, 2.7, 0.36);
-    box(after, fx, fy + row * 0.43, 2.7 * along, 0.36);
-    const x = fx + along * 2.4, y = fy + row * 0.43 + 0.36;
+    // Walk the furrows of the 2:1 plot (townArt paints the field itself).
+    const u = 0.15 + along * 1.2, v = 0.15 + row * 0.22;
+    const x = cx + f.x + 1.1 + u - v, y = cy + f.y + 0.15 + (u + v) / 2;
     if (stage === 0) {
       box("#8b6a48", x + 0.25, y - 0.34, 0.42, 0.22); // ox
       box("#8b6a48", x + 0.62, y - 0.42, 0.16, 0.16);

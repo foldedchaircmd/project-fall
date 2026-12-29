@@ -80,7 +80,8 @@ function townLayer(w: World, town: Town, id: number): Layer {
   const run = (p: [number, number][]) => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)))); g.stroke(); };
   const road = ["#a58a5c", "#c3ac7e", "#bfb194", "#c9bea3", "#d8cfba"][town.tier];
   for (const [color, extra] of [["#66533a", 0.12], [road, 0]] as const) { g.strokeStyle = color; g.lineWidth = (ROAD * (town.tier ? 2 : 1.5) + extra) * PX; served.forEach(run); }
-  if (done.length) { g.fillStyle = "#66533a"; g.fillRect(X(-2.2) - 2, Y(-1.5) - 2, 4.4 * PX + 4, 3.2 * PX + 4); g.fillStyle = road; g.fillRect(X(-2.2), Y(-1.5), 4.4 * PX, 3.2 * PX); }
+  const diamond = (c: CanvasRenderingContext2D, x: number, y: number, hw: number) => { c.beginPath(); c.moveTo(x - hw, y); c.lineTo(x, y - hw / 2); c.lineTo(x + hw, y); c.lineTo(x, y + hw / 2); c.fill(); };
+  if (done.length) { g.fillStyle = "#66533a"; diamond(g, X(0), Y(0), 2.9 * PX + 3); g.fillStyle = road; diamond(g, X(0), Y(0), 2.9 * PX); }
   // Staggered setts and kerb stones on paved streets; loose pebbles on earth ones. Drawn once into the cached layer.
   const half = (ROAD * (town.tier ? 2 : 1.5) * PX) / 2;
   for (const p of served) {
@@ -94,8 +95,8 @@ function townLayer(w: World, town: Town, id: number): Layer {
       } else if (k % 2) stone((((k * 7) % 5) / 5 - 0.4) * half * 1.6, k % 3 ? "#8a7048" : "#d3bd90", 2, 2);
     }
   }
-  // The square is paved in offset courses.
-  if (paved && done.length) { g.fillStyle = "#a89c82"; for (let row = 0; row < 12; row++) for (let col = 0; col < 16; col++) g.fillRect(X(-2.15) + col * 9 + (row % 2) * 4, Y(-1.45) + row * 8, 4, 2); }
+  // Setts on the square run along the same two axes as the streets.
+  if (paved && done.length) { g.fillStyle = "#a89c82"; for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) g.fillRect(X(0) + (i - j) * 8 - 2, Y(0) + (i + j) * 4 - 1, 4, 2); }
   g.strokeStyle = road;
   // A footpath from each street to its plot.
   g.lineWidth = 0.22 * PX;
@@ -113,15 +114,22 @@ function townLayer(w: World, town: Town, id: number): Layer {
   g.shadowColor = "#2a1a10b0"; g.shadowBlur = 4; g.shadowOffsetY = 2;
   const yard = (b: Town["buildings"][number]) => {
     if (!town.tier || !["house", "hall", "workshop", "market", "granary"].includes(b.kind)) return;
-    const l = X(b.x - PLOT.w / 2) + 2, t = Y(b.y - PLOT.h / 2) + 2, rr = X(b.x + PLOT.w / 2) - 2, bt = Y(b.y + PLOT.h / 2) - 2;
+    const hw = Math.min(PLOT.w / 2, PLOT.h) * PX - 2, mx = X(b.x), my = Y(b.y);
+    const c: [number, number][] = [[mx - hw, my], [mx, my - hw / 2], [mx + hw, my], [mx, my + hw / 2]];
     g.shadowColor = "transparent";
-    g.fillStyle = "#b8a47688"; g.fillRect(l, t, rr - l, bt - t);
-    const wall = (x: number, y: number, ww: number, h: number) => { g.fillStyle = "#6f5538"; g.fillRect(x, y, ww, h + 3); g.fillStyle = "#cbb083"; g.fillRect(x, y, ww, h); };
-    // The side facing the door is left open as a gateway.
-    const dx = b.door ? b.door[0] - b.x : 0, dy = b.door ? b.door[1] - b.y : 1, side = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "r" : "l") : dy > 0 ? "b" : "t";
-    const across = (y: number, open: boolean) => { if (!open) return wall(l, y, rr - l, 3); wall(l, y, (rr - l) * 0.3, 3); wall(rr - (rr - l) * 0.3, y, (rr - l) * 0.3, 3); };
-    const down = (x: number, open: boolean) => { if (!open) return wall(x, t, 3, bt - t); wall(x, t, 3, (bt - t) * 0.3); wall(x, bt - (bt - t) * 0.3, 3, (bt - t) * 0.3); };
-    across(t, side === "t"); down(l, side === "l"); down(rr - 3, side === "r"); across(bt - 3, side === "b");
+    g.fillStyle = "#b8a47666"; g.beginPath(); c.forEach((q) => g.lineTo(...q)); g.fill();
+    // The lower side nearest the door is left open as a gateway.
+    const gate = b.door && b.door[0] < b.x ? 3 : 2;
+    g.lineCap = "butt";
+    c.forEach((a, i) => {
+      const z = c[(i + 1) % 4];
+      for (const [from, to] of i === gate ? [[0, 0.3], [0.7, 1]] : [[0, 1]]) for (const [color, drop] of [["#6f5538", 3], ["#cbb083", 0]] as const) {
+        g.strokeStyle = color; g.lineWidth = 3; g.beginPath();
+        g.moveTo(a[0] + (z[0] - a[0]) * from, a[1] + (z[1] - a[1]) * from + drop); g.lineTo(a[0] + (z[0] - a[0]) * to, a[1] + (z[1] - a[1]) * to + drop); g.stroke();
+      }
+    });
+    g.lineCap = "round";
+    const l = mx - hw / 2, bt = my + 9;
     // A shrub or storage jar in the corner of the yard.
     const odd = Math.abs(Math.round(b.x * 7 + b.y * 13)) % 2;
     g.fillStyle = odd ? "#4f6b34" : "#a5552f"; g.beginPath(); g.arc(l + 8, bt - 9, odd ? 5 : 3.5, 0, 7); g.fill();
@@ -160,10 +168,10 @@ function ground(g: CanvasRenderingContext2D, town: Town, done: Town["buildings"]
   for (const p of served) run(p, 2);
   for (const b of done) {
     const big = b.kind === "monument" ? 1.6 : 1;
-    c.fillRect(b.x - 1.6 * big, b.y - 0.9 * big, 3.2 * big, 2.1 * big);
+    c.beginPath(); c.moveTo(b.x - 2.4 * big, b.y); c.lineTo(b.x, b.y - 1.2 * big); c.lineTo(b.x + 2.4 * big, b.y); c.lineTo(b.x, b.y + 1.4 * big); c.fill();
     if (b.door) run([b.door, [b.x, b.y]], 2);
   }
-  if (done.length) c.fillRect(-3, -2.2, 6, 4.6);
+  if (done.length) { c.beginPath(); c.moveTo(-4, 0); c.lineTo(0, -2.4); c.lineTo(4, 0); c.lineTo(0, 2.4); c.fill(); }
   c.globalCompositeOperation = "source-in"; c.fillStyle = town.tier >= 2 ? "#a2926a" : "#97875a"; c.fillRect(x0, y0, wide, high);
   c.globalCompositeOperation = "source-atop";
   for (let i = 0; i < wide * high * 5; i++) {
@@ -295,17 +303,21 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
         ctx.drawImage(img, x, y, bw, bh);
         continue;
       }
-      // Foundation, frame, walls, roof.
-      const stage = Math.floor(t * 4);
-      ctx.fillStyle = "#9a9283"; ctx.fillRect(x, y + bh - s * 0.2, bw, s * 0.2);
+      // Foundation, frame, walls, roof, all on the same 2:1 footprint as the finished house.
+      const stage = Math.floor(t * 4), hw = bw * 0.42, mx = x + bw / 2, my = y + bh - hw / 2, up = bh * 0.45;
+      const corners: [number, number][] = [[mx - hw, my], [mx, my - hw / 2], [mx + hw, my], [mx, my + hw / 2]];
+      const ring = (lift: number) => { ctx.beginPath(); corners.forEach(([px, py], i) => (i ? ctx.lineTo(px, py - lift) : ctx.moveTo(px, py - lift))); ctx.closePath(); };
+      ctx.fillStyle = "#9a9283"; ring(0); ctx.fill();
       if (stage >= 2) {
         const part = stage === 2 ? 0.6 : 1;
         ctx.drawImage(img, 0, img.height * (1 - part), img.width, img.height * part, x, y + bh * (1 - part), bw, bh * part);
       }
       if (stage >= 1) {
         ctx.strokeStyle = "#7a5530"; ctx.lineWidth = Math.max(1, s * 0.08);
-        ctx.strokeRect(x, y + bh * 0.35, bw, bh * 0.65);
-        ctx.beginPath(); ctx.moveTo(x, y + bh); ctx.lineTo(x + bw / 2, y + bh * 0.35); ctx.lineTo(x + bw, y + bh); ctx.stroke();
+        ring(up); ctx.stroke(); ring(up / 2); ctx.stroke();
+        ctx.beginPath(); for (const [px, py] of corners) { ctx.moveTo(px, py); ctx.lineTo(px, py - up); }
+        ctx.moveTo(...corners[0]); ctx.lineTo(corners[3][0], corners[3][1] - up); ctx.lineTo(...corners[2]);
+        ctx.stroke();
       }
     }
     if (s > 4) drawPeople(ctx, w, town, at, c.x, c.y, X, Y, s);
