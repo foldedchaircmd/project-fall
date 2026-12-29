@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { populationLabel, type Settlement } from "../src/sim/admin";
 import { national, produce } from "../src/sim/economy";
+import { settlementDetailAlpha } from "../src/render/townArt";
 import type { Country, Province } from "../src/sim/admin";
 
 test("each settlement labels its own population", () => {
@@ -14,4 +15,12 @@ test("more towns work more farmland, and Food priority adds output", () => {
   };
   expect(food(3, "balanced")).toBeGreaterThan(45 * 0.02);
   expect(food(1, "farms")).toBeGreaterThan(food(1, "balanced"));
+});
+
+test("settlement buildings fade in at medium zoom, independently of terrain detail LOD", () => {
+  expect(settlementDetailAlpha(2)).toBe(0);
+  expect(settlementDetailAlpha(2.5)).toBe(0);
+  expect(settlementDetailAlpha(3.5)).toBeCloseTo(0.5);
+  expect(settlementDetailAlpha(4.5)).toBe(1);
+  expect(settlementDetailAlpha(8)).toBe(1);
 });
