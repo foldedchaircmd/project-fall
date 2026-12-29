@@ -1,5 +1,4 @@
 /** Smooth outlines of administrative areas, traced around cells and rounded. Cached until the map changes. */
-import type { World } from "../sim/world";
 
 export interface Outline { key: number; path: Path2D }
 
