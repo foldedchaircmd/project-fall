@@ -27,26 +27,35 @@ import { tickTowns } from "./towns";
 import { createAIState, tickAI } from "./ai";
 import type { AIState } from "./ai";
 
+/** Curated historical-map palette: muted earth, mineral and textile dyes. */
 export const PLAYER_COLORS = [
-  "#e6194b", // red
-  "#4363d8", // blue
-  "#3cb44b", // green
-  "#f58231", // orange
-  "#911eb4", // purple
-  "#42d4f4", // cyan
-  "#f032e6", // magenta
-  "#c8b400", // yellow (darkened for map contrast)
-  "#469990", // teal
-  "#e08fd0", // light magenta
-  "#9a6324", // brown
-  "#8c4a4a", // muted maroon
+  "#a65f50", // terracotta
+  "#54718b", // slate blue
+  "#7a8750", // olive
+  "#b18a4c", // ochre
+  "#79658d", // plum
+  "#4e817d", // teal
+  "#a76f78", // dusty rose
+  "#b2a05b", // antique gold
+  "#66805d", // moss
+  "#b46f43", // rust
+  "#8d7770", // warm stone
+  "#8e5556", // wine
+  "#4e7f94", // sea blue
+  "#87966c", // sage
+  "#957d9a", // mauve
+  "#99744d", // bronze
+  "#596b9a", // indigo
+  "#b36f5d", // copper
+  "#4e7564", // pine
+  "#b79a73", // sand
 ];
 
-/** Forty well-separated hues, muted so majors stand out. */
-/** Minor nations are always grey; three shades keep neighbours apart. */
-const MINOR_COLORS = ["#5c5c5c", "#777777", "#909090"];
-
-PLAYER_COLORS.push("#b0306a", "#1f8a8a", "#c9a227", "#5b3fa8", "#2f6b2f", "#a8501f", "#3a5fcd", "#7a1f1f", "#d4668f", "#62b01e");
+/** Minor nations use subdued but distinguishable regional dyes, not repeated greys. */
+const MINOR_COLORS = [
+  "#7e8b78", "#8f8066", "#7d8291", "#a07867", "#6e878a",
+  "#92808d", "#8d8e65", "#9a8260", "#6f806c", "#8c7270",
+];
 
 type Home = [string, number, number];
 const homes = (list: string): Home[] => list.split(";").map((e) => { const [n, lon, lat] = e.split(","); return [n, +lon, +lat]; });
@@ -139,7 +148,7 @@ export function createWorld(options: MatchOptions): World {
     const isAI = i !== 0;
     const name = isAI ? names[i] ?? `Clan ${i}` : options.playerName;
     const minor = i > majors;
-    players.push(createPlayer(i, name, minor ? MINOR_COLORS[i % MINOR_COLORS.length] : PLAYER_COLORS[i], isAI, DEFAULT_CONFIG));
+    players.push(createPlayer(i, name, minor ? MINOR_COLORS[(i - majors - 1) % MINOR_COLORS.length] : PLAYER_COLORS[i], isAI, DEFAULT_CONFIG));
     if (minor) { players[i].minor = true; players[i].troops = 1200; }
     claimStarterTerritory(grid, players[i], spawns[i], radius);
   }
