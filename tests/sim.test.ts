@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { Terrain, countLandInRadius, createGrid, generateTerrain, largestLandmassMask, makeRng, landTileCount } from "../src/sim/grid";
 import { DEFAULT_CONFIG, createPlayer, tickEconomy } from "../src/sim/player";
-import { launchAttack, recountTiles, tickAttack } from "../src/sim/expansion";
+import { directionalBias, launchAttack, recountTiles, tickAttack } from "../src/sim/expansion";
 import { createAIState, tickAI } from "../src/sim/ai";
 import { canSelectAttackTarget, createWorld, findReachableTargetTile, playerAttack, tickWorld } from "../src/sim/world";
 
@@ -67,6 +67,12 @@ describe("economy", () => {
 });
 
 describe("expansion", () => {
+  it("strongly favours the cursor bearing while preserving side-front alternatives", () => {
+    expect(directionalBias(10, 0, 10, 0)).toBeCloseTo(1);
+    expect(directionalBias(0, 10, 10, 0)).toBeCloseTo(0);
+    expect(directionalBias(-10, 0, 10, 0)).toBeCloseTo(-1);
+    expect(directionalBias(0, 0, 10, 0)).toBe(0);
+  });
   function flatWorld(): {
     grid: ReturnType<typeof createGrid>;
     players: ReturnType<typeof createPlayer>[];
