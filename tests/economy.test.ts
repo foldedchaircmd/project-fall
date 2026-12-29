@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { Country, Province } from "../src/sim/admin";
 import { foundSettlement, tickAdmin } from "../src/sim/admin";
 import { Terrain } from "../src/sim/grid";
-import { agriculturalCapacity, FOOD_RESERVE_BUFFER_SECONDS, national, produce, settleFood } from "../src/sim/economy";
+import { agriculturalCapacity, FOOD_RESERVE_BUFFER_SECONDS, national, produce, settleFood, settleResources } from "../src/sim/economy";
 import { createWorld } from "../src/sim/world";
 
 const prov = () => ({ cells: 10, lowland: 4, forest: 3, mountain: 3, coast: 0, development: 4, population: 60 }) as Province;
@@ -108,6 +108,79 @@ test("tickAdmin aggregates food from all provinces before updating national stoc
   expect(country.eco.foodConsumed).toBeCloseTo(consumed);
   expect(country.eco.flow.food).toBeCloseTo(produced - consumed);
   expect(country.eco.stock.food).toBeCloseTo(Math.max(0, Math.min(500, opening + produced - consumed)));
+});
+
+test("national non-food resources and factory inputs settle independently of province order", () => {
+  const run = (reverse: boolean) => {
+    const s = state();
+    s.eco.stock.timber = 10;
+    s.eco.stock.iron = 8;
+    s.eco.stock.coal = 12;
+    s.eco.stock.goods = 0;
+    const smallFactory = {
+      workforce: 100, jobs: { farms: 0, forestry: 0, mines: 0, industry: 100, services: 0 }, unemployed: 0,
+      output: { food: 0, timber: 0, iron: 0, coal: 0, goods: 0 },
+      used: { food: 0, timber: 0, iron: 0, coal: 0, goods: 0 }, value: 0, reserve: 0,
+    };
+    const largeFactory = {
+      workforce: 1000, jobs: { farms: 0, forestry: 0, mines: 0, industry: 1000, services: 0 }, unemployed: 0,
+      output: { food: 0, timber: 0, iron: 0, coal: 0, goods: 0 },
+      used: { food: 0, timber: 0, iron: 0, coal: 0, goods: 0 }, value: 0, reserve: 0,
+    };
+    const entries = [
+      { economy: smallFactory, tradeBonus: 0.1 },
+      { economy: largeFactory, tradeBonus: 0.3 },
+    ];
+    if (reverse) entries.reverse();
+    settleResources(s.eco, entries);
+    return {
+      stock: { ...s.eco.stock },
+      flow: { ...s.eco.flow },
+      smallGoods: smallFactory.output.goods,
+      largeGoods: largeFactory.output.goods,
+      totalGoods: smallFactory.output.goods + largeFactory.output.goods,
+      totalInput: smallFactory.used.timber + largeFactory.used.timber,
+    };
+  };
+
+  const forward = run(false), backward = run(true);
+  expect(forward.stock.timber).toBeCloseTo(2);
+  expect(forward.stock.iron).toBeCloseTo(0);
+  expect(forward.stock.coal).toBeCloseTo(4);
+  expect(forward.stock.goods).toBeCloseTo(8);
+  expect(forward.flow.timber).toBeCloseTo(-8);
+  expect(forward.flow.iron).toBeCloseTo(-8);
+  expect(forward.flow.coal).toBeCloseTo(-8);
+  expect(forward.flow.goods).toBeCloseTo(8);
+  expect(forward.totalGoods).toBeCloseTo(8);
+  expect(forward.totalInput).toBeCloseTo(8);
+  expect(forward.smallGoods / forward.largeGoods).toBeCloseTo(0.1);
+  expect(backward.stock).toEqual(forward.stock);
+  expect(backward.flow).toEqual(forward.flow);
+  expect(backward.smallGoods).toBeCloseTo(forward.smallGoods);
+  expect(backward.largeGoods).toBeCloseTo(forward.largeGoods);
+});
+
+test("raw materials produced this tick cannot be spent by factories in the same settlement", () => {
+  const s = state();
+  s.eco.stock.timber = 0;
+  s.eco.stock.iron = 10;
+  s.eco.stock.coal = 10;
+  const forestry = {
+    workforce: 0, jobs: { farms: 0, forestry: 0, mines: 0, industry: 0, services: 0 }, unemployed: 0,
+    output: { food: 0, timber: 5, iron: 0, coal: 0, goods: 0 },
+    used: { food: 0, timber: 0, iron: 0, coal: 0, goods: 0 }, value: 0, reserve: 0,
+  };
+  const factory = {
+    workforce: 100, jobs: { farms: 0, forestry: 0, mines: 0, industry: 100, services: 0 }, unemployed: 0,
+    output: { food: 0, timber: 0, iron: 0, coal: 0, goods: 0 },
+    used: { food: 0, timber: 0, iron: 0, coal: 0, goods: 0 }, value: 0, reserve: 0,
+  };
+  settleResources(s.eco, [{ economy: factory }, { economy: forestry }]);
+  expect(factory.output.goods).toBe(0);
+  expect(factory.used.timber).toBe(0);
+  expect(s.eco.stock.timber).toBe(5);
+  expect(s.eco.stock.goods).toBe(0);
 });
 
 test("deposits run out", () => {
