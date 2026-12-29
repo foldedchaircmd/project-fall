@@ -17,7 +17,7 @@ const ROOFS: Record<Style, Mat[]> = { classical: [THATCH, TILE, TILE, TILE, RED]
 /** House footprints: cottage, narrow tall house, long house, house with side wing. */
 const HOUSES: [number, number][] = [[34, 28], [25, 27], [40, 23], [37, 26]];
 
-export function paintBuilding(g: G, kind: Art, stage: number, W: number, H: number, look = 0, turn = false, style: Style = "classical", _family = style): void {
+export function paintBuilding(g: G, kind: Art, stage: number, W: number, H: number, look = 0, turn = false, style: Style = "classical", _family: string = style): void {
   const size: Record<Art, [number, number]> = { house: [34, 28], market: [35, 31], workshop: [34, 29], barn: [36, 27], hall: [52, 44], hut: [18, 15], mine: [18, 15], granary: [34, 28], barracks: [36, 28], academy: [34, 30], monument: [56, 52] };
   const [A, B] = kind === "house" ? HOUSES[look] : size[kind], ox = W / 2 - ((turn ? B - A : A - B)) / 2, oy = H - 3 - (A + B) / 2;
   const screen = (u: number, v: number, z = 0): [number, number] => [Math.round(ox + u - v), Math.round(oy + (u + v) / 2 - z)];
