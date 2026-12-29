@@ -149,6 +149,13 @@ function rivers(w: World): void {
   }
 }
 
+/** The open plot that best continues the built-up area: near the centre and touching neighbours. */
+function clustered(town: Town, open: Town["slots"]): Town["slots"][number] | undefined {
+  const score = (q: { x: number; y: number }) => Math.hypot(q.x * 0.8, q.y)
+    - 1.5 * Math.min(3, town.buildings.filter((b) => Math.abs(b.x - q.x) < PLOT.w * 1.7 && Math.abs(b.y - q.y) < PLOT.h * 1.7).length);
+  return open.reduce<Town["slots"][number] | undefined>((best, q) => (!best || score(q) < score(best) ? q : best), undefined);
+}
+
 /** What the surrounding land makes of a town. */
 function trade(w: World, s: Settlement): Kind {
   const c = xy(w, s.tile);
@@ -210,9 +217,9 @@ export function tickTowns(w: World): void {
       const preferred = kind === "workshop" ? "industrial" : "residential";
       const slot: Town["slots"][number] | undefined = kind === "hall"
         ? { x: 0, y: 0 }
-        // Slots run centre-outwards, so homes fill the core first and the town stays in one piece.
-        : town.slots.find((q) => open(w, s, q.x, q.y) && (district(q, seed, town.layout) === preferred || (preferred === "residential" && district(q, seed, town.layout) === "civic")))
-          ?? town.slots.find((q) => open(w, s, q.x, q.y) && district(q, seed, town.layout) === "residential");
+        // Homes grow into blocks: a plot beside existing buildings beats a slightly nearer lonely one.
+        : clustered(town, town.slots.filter((q) => open(w, s, q.x, q.y) && (district(q, seed, town.layout) === preferred || (preferred === "residential" && district(q, seed, town.layout) === "civic"))))
+          ?? clustered(town, town.slots.filter((q) => open(w, s, q.x, q.y) && district(q, seed, town.layout) === "residential"));
       if (!slot) { town.next = w.tick + 90; continue; }
       const same = town.buildings.filter((b) => b.kind === kind);
       const form = appearance(slot, slot.door, same, hash(a.seed, s.id, Math.round(slot.x * 31 + slot.y * 977)));

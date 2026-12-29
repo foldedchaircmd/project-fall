@@ -128,6 +128,17 @@ function townLayer(w: World, town: Town, id: number): Layer {
   };
   // All yards go down first, so no wall is ever drawn over a neighbouring building.
   done.forEach(yard);
+  // Empty plots hemmed in by buildings become orchard gardens, so blocks have no bald gaps.
+  g.shadowColor = "transparent";
+  for (const q of town.slots) {
+    const close = (b: { x: number; y: number }, k: number) => Math.abs(b.x - q.x) < PLOT.w * k && Math.abs(b.y - q.y) < PLOT.h * k;
+    if (town.buildings.some((b) => close(b, 0.9)) || done.filter((b) => close(b, 1.7)).length < 2) continue;
+    for (const [ox, oy] of [[-0.45, -0.2], [0.35, -0.35], [0, 0.3]]) {
+      const x = X(q.x + ox * PLOT.w), y = Y(q.y + oy * PLOT.h);
+      const dot = (c: string, dx: number, dy: number, r: number) => { g.fillStyle = c; g.beginPath(); g.arc(x + dx, y + dy, r, 0, 7); g.fill(); };
+      dot("#2a1a1055", 3, 4, 6); dot("#45602f", 0, 0, 6.5); dot("#6c8a42", -2, -2, 3.5);
+    }
+  }
   g.shadowColor = "#2a1a10b0";
   for (const b of done) {
     const img = sprite(b.kind, b.stage, b.look, b.turn, b.style, b.family);
