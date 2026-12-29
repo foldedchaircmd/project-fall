@@ -1,8 +1,9 @@
 /** Every balance number for refill, defence, war pacing and difficulty. */
 export const TUNING = {
   unrestFloor: 0.8, // slowest regen for an overextended empire
-  regenBase: 0.0015, // share of the cap per tick when empty
-  regenGain: 0.004, // added as the army fills, before the (1 - full) slowdown
+  regenBase: 0.000075, // share of reserve cap per 0.1s tick when empty
+  regenGain: 0.0002, // gradual reinforcement as the reserve fills; roughly 20x slower than the old refill
+  populationGrowthPerSecond: 0.0015, // logistic annualised-style growth coefficient applied once per simulation second
   rally: 0.3, // extra refill per attacker
   enemyCost: 2.4,
   minorCost: 0.8,
