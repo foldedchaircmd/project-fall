@@ -348,12 +348,12 @@ export function tickAdmin(w: World): void {
       ? Math.max(0, Math.min(1, state.eco.stock.timber / (0.2 * projects.length)))
       : 0;
     let timberUsed = 0;
-    for (const { p } of projects) {
+    for (const { p, academyCount } of projects) {
       const spend = Math.min(p.funds, (2 + p.development) * (0.5 + 0.5 * timberShare));
       if (spend <= 0) continue;
       p.funds -= spend;
       timberUsed += 0.2 * timberShare;
-      p.progress += spend * (1 + Math.min(0.45, provinceWork[country].find((item) => item.p === p)?.academyCount ?? 0) * 0.15);
+      p.progress += spend * (1 + Math.min(0.45, academyCount * 0.15));
       if (p.progress >= levelCost(p)) { p.progress -= levelCost(p); p.development++; }
     }
     if (timberUsed > 0) {
