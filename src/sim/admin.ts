@@ -1,4 +1,5 @@
 import { gold } from "./ledger";
+import { TUNING } from "./tuning";
 /** Administrative layer: settlements, provinces, regions. Reads ownership, never writes it. */
 import { tickAdminAI } from "./aiAdmin";
 import { serving } from "./military";
@@ -356,7 +357,7 @@ export function tickAdmin(w: World): void {
       } else if (road && rate > 0) rate *= 1.25;
       const prosperityChange = (fed < 0.98 ? -(1 - fed) : rate > 0 ? (road ? 0.3 : 0.2) : 0)
         + (fed >= 0.98 ? Math.min(0.12, academyCount * 0.04) : 0);
-      s.population = Math.max(0.5, s.population + 0.005 * (0.5 + p.autonomy) * s.population * rate);
+      s.population = Math.max(0.5, s.population + TUNING.populationGrowthPerSecond * (0.5 + p.autonomy) * s.population * rate);
       s.prosperity = Math.max(0, Math.min(100, (s.prosperity ?? 0) + prosperityChange));
       p.capacity += cap;
     });
