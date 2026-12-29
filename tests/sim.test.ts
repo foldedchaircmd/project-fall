@@ -85,7 +85,17 @@ describe("economy", () => {
     p.tiles = 4_000;
     const atFourThousand = troopCap(p, 1);
     expect(atFourThousand - p.capBonus).toBeCloseTo(30_000 * Math.pow(4, 0.6), 4);
-    expect((atFourThousand - p.capBonus) / (atOneThousand - p.capBonus)).toBeCloseTo(Math.pow(4, 0.6), 6);
+    const startBase = 2500;
+    const landScale = (30_000 - startBase) / (Math.pow(1_000, 0.6) - Math.pow(49, 0.6));
+    const expectedRatio = (Math.pow(4_000, 0.6) - Math.pow(49, 0.6))
+      / (Math.pow(1_000, 0.6) - Math.pow(49, 0.6));
+    expect(atFourThousand - p.capBonus).toBeCloseTo(
+      startBase + landScale * (Math.pow(4_000, 0.6) - Math.pow(49, 0.6)), 4);
+    expect((atFourThousand - startBase - p.capBonus) / (atOneThousand - startBase - p.capBonus))
+      .toBeCloseTo(expectedRatio, 6);
+
+    p.tiles = 49;
+    expect(troopCap(p, 1)).toBe(2500 + p.capBonus);
   });
 
   it("keeps the separate minor-nation reserve scaling", () => {
