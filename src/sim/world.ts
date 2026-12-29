@@ -27,35 +27,17 @@ import { tickTowns } from "./towns";
 import { createAIState, tickAI } from "./ai";
 import type { AIState } from "./ai";
 
-/** Curated historical-map palette: muted earth, mineral and textile dyes. */
+/** Restrained map dyes. Neighbouring entries differ in hue and depth; borders darken these. */
 export const PLAYER_COLORS = [
-  "#a65f50", // terracotta
-  "#54718b", // slate blue
-  "#7a8750", // olive
-  "#b18a4c", // ochre
-  "#79658d", // plum
-  "#4e817d", // teal
-  "#a76f78", // dusty rose
-  "#b2a05b", // antique gold
-  "#66805d", // moss
-  "#b46f43", // rust
-  "#8d7770", // warm stone
-  "#8e5556", // wine
-  "#4e7f94", // sea blue
-  "#87966c", // sage
-  "#957d9a", // mauve
-  "#99744d", // bronze
-  "#596b9a", // indigo
-  "#b36f5d", // copper
-  "#4e7564", // pine
-  "#b79a73", // sand
-  "#6f7e70", // grey-green
+  "#a8503f", "#4a6d8c", "#6f8a45", "#c09a52", "#7a577f", "#3f7d74", "#b8747a",
+  "#8b6b3d", "#4f7a4c", "#c4774a", "#5f5f8f", "#8a3f45", "#5b93a3", "#9a9a5c",
+  "#a3688f", "#6b5844", "#3f5577", "#c9985f", "#2f6458", "#96564a", "#748094",
 ];
 
-/** Minor nations use subdued but distinguishable regional dyes, not repeated greys. */
+/** Minor nations are pale washes, so the great powers read first. */
 const MINOR_COLORS = [
-  "#7e8b78", "#8f8066", "#7d8291", "#a07867", "#6e878a",
-  "#92808d", "#8d8e65", "#9a8260", "#6f806c", "#8c7270",
+  "#b9b48f", "#a3b496", "#c4a98c", "#9fb0b4", "#bda3a0",
+  "#b3a7b8", "#c6b67c", "#a9ab92", "#b89a78", "#94aca2",
 ];
 
 type Home = [string, number, number];

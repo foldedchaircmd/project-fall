@@ -2,7 +2,7 @@
 
 export interface Outline { key: number; path: Path2D }
 
-export function outlines(cols: number, size: number, map: Int32Array, keyOf: (id: number) => number): Outline[] {
+export function outlines(cols: number, size: number, map: Int32Array, keyOf: (id: number) => number, crisp = false): Outline[] {
   const edges = new Map<number, Map<number, number[]>>(), v = cols + 1;
   const at = (i: number) => (i >= 0 && i < map.length && map[i] ? keyOf(map[i]) : 0);
   for (let i = 0; i < map.length; i++) {
@@ -28,8 +28,12 @@ export function outlines(cols: number, size: number, map: Int32Array, keyOf: (id
         return [(((p % v) + (q % v)) / 2) * size, ((Math.floor(p / v) + Math.floor(q / v)) / 2) * size];
       });
       const between = (i: number) => [(mid[i][0] + mid[(i + 1) % mid.length][0]) / 2, (mid[i][1] + mid[(i + 1) % mid.length][1]) / 2] as const;
-      path.moveTo(...between(mid.length - 1));
-      mid.forEach((p, i) => path.quadraticCurveTo(p[0], p[1], ...between(i)));
+      // Crisp keeps straight pixel chamfers; otherwise corners are rounded.
+      if (crisp) mid.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
+      else {
+        path.moveTo(...between(mid.length - 1));
+        mid.forEach((p, i) => path.quadraticCurveTo(p[0], p[1], ...between(i)));
+      }
       path.closePath();
     }
     return { key, path };

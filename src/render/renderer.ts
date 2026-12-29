@@ -86,8 +86,6 @@ export class Renderer {
             if (x >= width || y >= height) continue;
             const i = y * width + x, id = owner.get(i);
             if (id < 0) continue;
-            const edge = (x >= step && owner.get(i - step) !== id) || (x < width - step && owner.get(i + step) !== id)
-              || (y >= step && owner.get(i - width * step) !== id) || (y < height - step && owner.get(i + width * step) !== id);
             const bright = 0.89 + (Math.min(grid.density.get(i), 1023) / 1023) * 0.11;
             const [r, g, b] = colors[id];
             // A deterministic, very small tile-level variation gives the ownership
@@ -97,15 +95,17 @@ export class Renderer {
               r * bright + grain,
               g * bright + grain,
               b * bright + grain,
-              edge ? 182 : 143,
+              200, // thinned at draw time, by zoom
             ], p * 4);
           }
           c.putImageData(image, 0, 0);
           layer.version = version;
         }
+        this.ctx.globalAlpha = 0.7 + 0.22 * farness(camera.scale); // stronger dye on the far, political view
         this.ctx.drawImage(layer.canvas, sx(cx * CHUNK), sy(cy * CHUNK), sx((cx + 1) * CHUNK) - sx(cx * CHUNK), sy((cy + 1) * CHUNK) - sy(cy * CHUNK));
       }
     }
+    this.ctx.globalAlpha = 1;
   }
 
   /** Pixel-clean national outlines, sampled to a fixed viewport budget at every useful zoom. */
@@ -144,44 +144,27 @@ export class Renderer {
           ids[y * sampleCols + x] = owner.get(gy * width + gx) + 1;
         }
       }
-      this.countryLines = outlines(sampleCols, sampleStep, ids, (id) => id);
+      this.countryLines = outlines(sampleCols, sampleStep, ids, (id) => id, true);
     }
 
     const ctx = this.ctx;
     ctx.save();
     ctx.setTransform(s, 0, 0, s, (x0 - camera.x) * s, (y0 - camera.y) * s);
-    ctx.lineJoin = ctx.lineCap = "round";
-    const rimPx = s < 1.1 ? 1.45 : s < 2.5 ? 1.75 : s < 5 ? 2 : 2.2;
-    const colorPx = s < 1.1 ? 0.55 : s < 2.5 ? 0.7 : s < 5 ? 0.85 : 1;
+    ctx.lineJoin = "round";
+    // Each nation inks only its own side: a fine dark line and a soft inner band in its dye.
+    const line = s < 1.1 ? 0.8 : s < 5 ? 1.1 : 1.35, band = s < 1.1 ? 2 : Math.min(6, 2 + s * 0.5);
     for (const { key, path } of this.countryLines) {
       const player = this.world.players[key - 1];
       if (!player) continue;
-
-      // A soft ink rim separates neighbouring fills; the faction-colour core
-      // preserves identity, with a restrained warm glint for a handcrafted edge.
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = "rgba(31,26,21,0.76)";
-      ctx.lineWidth = rimPx / s;
-      ctx.stroke(path);
-      ctx.globalAlpha = 0.9;
-      ctx.strokeStyle = player.color;
-      ctx.lineWidth = colorPx / s;
-      ctx.stroke(path);
-      ctx.globalAlpha = 0.2;
-      ctx.strokeStyle = "#f3e2bd";
-      ctx.lineWidth = 0.45 / s;
-      ctx.stroke(path);
-
-      // Diplomatic status is a fine dashed accent, not a second heavy outline.
-      const tie = farness(s) === 0 || key === 1 ? "" : allied(this.world, 0, key - 1) ? "#2f9e44" : truced(this.world, 0, key - 1) ? "#f2c94c" : "";
-      if (tie) {
-        ctx.globalAlpha = 0.88;
-        ctx.strokeStyle = tie;
-        ctx.lineWidth = 1.25 / s;
-        ctx.setLineDash([4 / s, 2.5 / s]);
-        ctx.stroke(path);
-        ctx.setLineDash([]);
-      }
+      const [r, g, b] = parseColor(player.color);
+      ctx.save();
+      ctx.clip(path, "evenodd");
+      ctx.strokeStyle = `rgba(${r * 0.66},${g * 0.66},${b * 0.66},0.5)`; ctx.lineWidth = (band * 2) / s; ctx.stroke(path);
+      ctx.strokeStyle = `rgb(${r * 0.44},${g * 0.42},${b * 0.4})`; ctx.lineWidth = (line * 2) / s; ctx.stroke(path);
+      // Diplomatic status is a fine dashed accent inside the border.
+      const tie = farness(s) === 0 || key === 1 ? "" : allied(this.world, 0, key - 1) ? "#7f9f58" : truced(this.world, 0, key - 1) ? "#d3b25c" : "";
+      if (tie) { ctx.strokeStyle = tie; ctx.lineWidth = ((line + 1.6) * 2) / s; ctx.setLineDash([5 / s, 4 / s]); ctx.stroke(path); }
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -226,6 +209,7 @@ export class Renderer {
     ctx.setLineDash([]);
     ctx.restore();
     drawTowns(ctx, this.world, camera, this.canvas.width, this.canvas.height);
+    drawLabels(ctx, this.world, camera); // nation names lie under town names
 
     ctx.textAlign = "center";
     ctx.lineJoin = "round";
@@ -275,7 +259,6 @@ export class Renderer {
     this.drawOwnership(camera);
     this.drawCountryLines(camera);
     this.drawAdmin(camera);
-    drawLabels(this.ctx, this.world, camera);
     drawArmies(ctx, world, camera, canvas.width, canvas.height, this.selectedArmy);
 
     if (this.selectedTile !== null && this.selectedTile >= 0 && this.selectedTile < world.grid.owner.length) {
