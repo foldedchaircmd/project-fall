@@ -178,17 +178,32 @@ export class Renderer {
     ctx.restore();
   }
 
+  /** For drawing only: land beyond a seat's reach joins its nearest province, so lines mark splits, not reach. */
+  private provinceMap(): Int32Array {
+    const { admin, grid } = this.world, { cols, cell } = admin, map = admin.map.slice();
+    const ownerAt = (c: number) => grid.owner.get(Math.min(grid.height - 1, Math.floor(c / cols) * cell + (cell >> 1)) * grid.width + Math.min(grid.width - 1, (c % cols) * cell + (cell >> 1)));
+    const queue: number[] = [];
+    map.forEach((id, c) => { if (id) queue.push(c); });
+    for (let head = 0; head < queue.length; head++) {
+      const c = queue[head], x = c % cols, id = map[c], country = admin.provinces[id - 1].country;
+      for (const n of [x > 0 ? c - 1 : -1, x < cols - 1 ? c + 1 : -1, c - cols, c + cols])
+        if (n >= 0 && n < map.length && !map[n] && ownerAt(n) === country) { map[n] = id; queue.push(n); }
+    }
+    return map;
+  }
+
   /** Areas first, then the living map, then names on top. */
   private drawAdmin(camera: Camera): void {
     const { admin, grid, players } = this.world;
     const s = camera.scale, ctx = this.ctx, own = admin.provinces;
     if (this.adminVersion !== admin.version) {
       this.adminVersion = admin.version;
+      const map = this.provinceMap();
       let sum = 0;
-      for (let i = 0; i < admin.map.length; i++) if (admin.map[i]) sum = (Math.imul(sum, 31) + i * 7 + admin.map[i]) | 0;
+      for (let i = 0; i < map.length; i++) if (map[i]) sum = (Math.imul(sum, 31) + i * 7 + map[i]) | 0;
       if (sum !== this.mapSum) {
         this.mapSum = sum;
-        this.provinceLines = outlines(admin.cols, admin.cell, admin.map, (id) => id);
+        this.provinceLines = outlines(admin.cols, admin.cell, map, (id) => id);
       }
     }
     ctx.save();
