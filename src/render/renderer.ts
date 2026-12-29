@@ -1,11 +1,11 @@
 import { populationLabel } from "../sim/admin";
 import { allied, truced } from "../sim/pacts";
-import { drawLabels, drawParchment, farness } from "./parchment";
+import { drawLabels, farness } from "./parchment";
 /** Canvas renderer: textured geography, transparent ownership overlay and borders. */
 
 import type { MapId } from "../geo/regions";
 import { outlines, type Outline } from "./borders";
-import { detailAlpha, settlementDetailAlpha, drawTowns } from "./townArt";
+import { settlementDetailAlpha, drawTowns } from "./townArt";
 import { drawArmies } from "./armyArt";
 import { TerrainArt } from "./terrainArt";
 import { CHUNK } from "../sim/grid";
@@ -61,7 +61,7 @@ export class Renderer {
     const { grid, players } = this.world;
     const { owner, width, height } = grid;
     const step = camera.scale < 0.6 ? 4 : 1, size = CHUNK / step;
-    const close = detailAlpha(camera.scale) > 0, look = close ? step + 100 : step;
+    const look = step;
     const colors = players.map((p) => parseColor(p.color));
     const sx = (u: number) => Math.round((u - camera.x) * camera.scale);
     const sy = (v: number) => Math.round((v - camera.y) * camera.scale);
@@ -88,9 +88,17 @@ export class Renderer {
             if (id < 0) continue;
             const edge = (x >= step && owner.get(i - step) !== id) || (x < width - step && owner.get(i + step) !== id)
               || (y >= step && owner.get(i - width * step) !== id) || (y < height - step && owner.get(i + width * step) !== id);
-            const bright = 0.85 + (Math.min(grid.density.get(i), 1023) / 1023) * 0.15;
+            const bright = 0.89 + (Math.min(grid.density.get(i), 1023) / 1023) * 0.11;
             const [r, g, b] = colors[id];
-            image.data.set([r * bright, g * bright, b * bright, edge && !close ? 235 : 150], p * 4);
+            // A deterministic, very small tile-level variation gives the ownership
+            // tint a printed/pixel surface without competing with the terrain.
+            const grain = ((Math.imul(x + 1, 374761393) ^ Math.imul(y + 1, 668265263)) >>> 29) - 3.5;
+            image.data.set([
+              r * bright + grain,
+              g * bright + grain,
+              b * bright + grain,
+              edge ? 182 : 143,
+            ], p * 4);
           }
           c.putImageData(image, 0, 0);
           layer.version = version;
@@ -100,35 +108,80 @@ export class Renderer {
     }
   }
 
-  /** Smooth thin country lines for the tiles in view, refreshed only when the view or the land changes. */
+  /** Pixel-clean national outlines, sampled to a fixed viewport budget at every useful zoom. */
   private drawCountryLines(camera: Camera): void {
     const { owner, width, height } = this.world.grid, s = camera.scale;
-    // Borders cover a padded block, reused while the view stays inside it.
-    const vw = this.canvas.width / s, vh = this.canvas.height / s, had = this.viewStamp.split(",").map(Number);
-    const inside = had.length === 4 && camera.x >= had[0] && camera.y >= had[1] && Math.min(width, camera.x + vw) <= had[0] + had[2] && Math.min(height, camera.y + vh) <= had[1] + had[3] && had[2] <= vw * 3 + 128;
-    const x0 = inside ? had[0] : Math.max(0, Math.floor(camera.x / 64) * 64 - 64), y0 = inside ? had[1] : Math.max(0, Math.floor(camera.y / 64) * 64 - 64);
-    const cols = inside ? had[2] : Math.min(width - x0, Math.ceil(vw / 64) * 64 + 192), rows = inside ? had[3] : Math.min(height - y0, Math.ceil(vh / 64) * 64 + 192);
-    const stamp = `${x0},${y0},${cols},${rows}`;
+    if (s < 0.28) return;
+
+    // Keep outline work bounded on very large maps and at world view. Each sampled
+    // cell still covers roughly one to a few screen pixels, so the silhouette stays crisp.
+    const vw = this.canvas.width / s, vh = this.canvas.height / s;
+    const sampleStep = Math.max(1, Math.ceil(Math.sqrt((vw * vh) / 400_000)), Math.ceil(1.25 / s));
+    const had = this.viewStamp.split(",").map(Number);
+    const pad = 64 * sampleStep;
+    const inside = had.length === 5 && had[4] === sampleStep
+      && camera.x >= had[0] && camera.y >= had[1]
+      && Math.min(width, camera.x + vw) <= had[0] + had[2]
+      && Math.min(height, camera.y + vh) <= had[1] + had[3]
+      && had[2] <= vw * 3 + pad * 2;
+    const x0 = inside ? had[0] : Math.max(0, Math.floor(camera.x / pad) * pad - pad);
+    const y0 = inside ? had[1] : Math.max(0, Math.floor(camera.y / pad) * pad - pad);
+    const cols = inside ? had[2] : Math.min(width - x0, Math.ceil(vw) + pad * 2);
+    const rows = inside ? had[3] : Math.min(height - y0, Math.ceil(vh) + pad * 2);
+    const stamp = `${x0},${y0},${cols},${rows},${sampleStep}`;
+
     let changes = 0;
     for (const v of Object.values(owner.versions)) changes += v ?? 0;
     const now = performance.now();
     if (stamp !== this.viewStamp || (changes !== this.viewChanges && now - this.viewAt > 400)) {
       this.viewStamp = stamp; this.viewChanges = changes; this.viewAt = now;
-      const ids = new Int32Array(cols * rows);
-      for (let i = 0; i < ids.length; i++) ids[i] = owner.get((y0 + Math.floor(i / cols)) * width + x0 + (i % cols)) + 1;
-      this.countryLines = outlines(cols, 1, ids, (id) => id);
+      const sampleCols = Math.ceil(cols / sampleStep), sampleRows = Math.ceil(rows / sampleStep);
+      const ids = new Int32Array(sampleCols * sampleRows);
+      for (let y = 0; y < sampleRows; y++) {
+        const gy = Math.min(height - 1, y0 + y * sampleStep);
+        for (let x = 0; x < sampleCols; x++) {
+          const gx = Math.min(width - 1, x0 + x * sampleStep);
+          ids[y * sampleCols + x] = owner.get(gy * width + gx) + 1;
+        }
+      }
+      this.countryLines = outlines(sampleCols, sampleStep, ids, (id) => id);
     }
+
     const ctx = this.ctx;
-    drawParchment(ctx, this.world, camera);
     ctx.save();
     ctx.setTransform(s, 0, 0, s, (x0 - camera.x) * s, (y0 - camera.y) * s);
-    ctx.lineWidth = 1.5 / s;
-    ctx.globalAlpha = 1;
+    ctx.lineJoin = ctx.lineCap = "round";
+    const rimPx = s < 1.1 ? 1.45 : s < 2.5 ? 1.75 : s < 5 ? 2 : 2.2;
+    const colorPx = s < 1.1 ? 0.55 : s < 2.5 ? 0.7 : s < 5 ? 0.85 : 1;
     for (const { key, path } of this.countryLines) {
-      ctx.strokeStyle = this.world.players[key - 1].color; ctx.stroke(path);
-      // Zoomed out, allies are outlined green and truces yellow.
+      const player = this.world.players[key - 1];
+      if (!player) continue;
+
+      // A soft ink rim separates neighbouring fills; the faction-colour core
+      // preserves identity, with a restrained warm glint for a handcrafted edge.
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = "rgba(31,26,21,0.76)";
+      ctx.lineWidth = rimPx / s;
+      ctx.stroke(path);
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = player.color;
+      ctx.lineWidth = colorPx / s;
+      ctx.stroke(path);
+      ctx.globalAlpha = 0.2;
+      ctx.strokeStyle = "#f3e2bd";
+      ctx.lineWidth = 0.45 / s;
+      ctx.stroke(path);
+
+      // Diplomatic status is a fine dashed accent, not a second heavy outline.
       const tie = farness(s) === 0 || key === 1 ? "" : allied(this.world, 0, key - 1) ? "#2f9e44" : truced(this.world, 0, key - 1) ? "#f2c94c" : "";
-      if (tie) { ctx.strokeStyle = tie; ctx.lineWidth = 4 / s; ctx.stroke(path); ctx.lineWidth = 1.5 / s; }
+      if (tie) {
+        ctx.globalAlpha = 0.88;
+        ctx.strokeStyle = tie;
+        ctx.lineWidth = 1.25 / s;
+        ctx.setLineDash([4 / s, 2.5 / s]);
+        ctx.stroke(path);
+        ctx.setLineDash([]);
+      }
     }
     ctx.restore();
   }
@@ -149,16 +202,28 @@ export class Renderer {
     }
     ctx.save();
     ctx.setTransform(s, 0, 0, s, -camera.x * s, -camera.y * s);
-    ctx.lineJoin = "round";
-    const far = s < 2.5;
-    for (const { key, path } of farness(s) > 0.5 ? [] : far ? this.regionLines : this.provinceLines) {
-      const p = own[key - 1], country = far ? Math.floor(key / 100) : p.country;
-      if (country < 0) continue;
-      ctx.strokeStyle = ctx.fillStyle = players[country].color;
-      if (!far && (key - 1 === this.hover || key - 1 === this.selected)) { ctx.globalAlpha = 0.09; ctx.fill(path); }
-      ctx.globalAlpha = 0.9; ctx.lineWidth = 1.5 / s; ctx.stroke(path);
+    ctx.lineJoin = ctx.lineCap = "round";
+    const regional = s < 2.5;
+    // Regions become legible before provinces; neither internal layer should
+    // compete with the stronger national outline.
+    if (s >= 1.6) {
+      const lines = regional ? this.regionLines : this.provinceLines;
+      for (const { key, path } of lines) {
+        const p = own[key - 1], country = regional ? Math.floor(key / 100) : p?.country;
+        if (country === undefined || country < 0 || !players[country]) continue;
+        if (!regional && (key - 1 === this.hover || key - 1 === this.selected)) {
+          ctx.globalAlpha = 0.09;
+          ctx.fillStyle = players[country].color;
+          ctx.fill(path);
+        }
+        ctx.globalAlpha = regional ? 0.34 : 0.22;
+        ctx.strokeStyle = "rgba(43,36,29,0.9)";
+        ctx.lineWidth = (regional ? 0.9 : 0.65) / s;
+        ctx.stroke(path);
+      }
     }
     ctx.globalAlpha = 1;
+    ctx.setLineDash([]);
     ctx.restore();
     drawTowns(ctx, this.world, camera, this.canvas.width, this.canvas.height);
 
@@ -208,7 +273,7 @@ export class Renderer {
     const f = world.grid.width / world.base.width;
     this.art.draw(ctx, { x: camera.x / f, y: camera.y / f, scale: camera.scale * f }, canvas.width, canvas.height);
     this.drawOwnership(camera);
-    if (detailAlpha(camera.scale) > 0) this.drawCountryLines(camera);
+    this.drawCountryLines(camera);
     this.drawAdmin(camera);
     drawLabels(this.ctx, this.world, camera);
     drawArmies(ctx, world, camera, canvas.width, canvas.height, this.selectedArmy);
