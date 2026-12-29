@@ -72,8 +72,8 @@ describe("economy", () => {
     p.tiles = 49;
     p.troops = 1000;
     const firstTick = tickEconomy(p, DEFAULT_CONFIG, 2500, 1, 100_000);
-    expect(firstTick).toBeGreaterThan(5);
-    expect(firstTick).toBeLessThan(5.2);
+    expect(firstTick).toBeGreaterThan(5.8);
+    expect(firstTick).toBeLessThan(5.9);
     for (let i = 0; i < 600; i++) tickEconomy(p, DEFAULT_CONFIG, 10_000, 1, 100_000);
     expect(p.troops).toBeGreaterThan(5000);
     expect(p.troops).toBeLessThanOrEqual(10_000);
