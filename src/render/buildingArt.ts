@@ -60,6 +60,11 @@ export function paintBuilding(g: G, kind: Art, stage: number, W: number, H: numb
   };
   /** Gable roof with overhang and tile rows. The ridge runs along u or along v. */
   const roof = (u0: number, v0: number, u1: number, v1: number, z: number, rise: number, t: Mat, alongV = false, wall: Mat = PLASTER) => {
+    // Eaves shade the walls they cover, never the air beside them.
+    g.globalCompositeOperation = "source-atop";
+    shape("#1c140c45", [at(u0, v1, z - 4), at(u1, v1, z - 4), at(u1, v1, z), at(u0, v1, z)]);
+    shape("#1c140c45", [at(u1, v0, z - 4), at(u1, v1, z - 4), at(u1, v1, z), at(u1, v0, z)]);
+    g.globalCompositeOperation = "source-over";
     if (style === "eastern") { // flat roof behind a parapet
       box(u0 - 1, v0 - 1, u1 + 1, v1 + 1, z, z + 3, wall); flat(t[1], u0 + 1, v0 + 1, u1 - 1, v1 - 1, z + 3);
       for (let u = u0; u < u1; u += 5) box(u, v1 - 1, u + 2, v1 + 1, z + 3, z + 5, wall);

@@ -210,7 +210,8 @@ export function tickTowns(w: World): void {
       const preferred = kind === "workshop" ? "industrial" : "residential";
       const slot: Town["slots"][number] | undefined = kind === "hall"
         ? { x: 0, y: 0 }
-        : town.slots.find((q) => open(w, s, q.x, q.y) && district(q, seed, town.layout) === preferred)
+        // Slots run centre-outwards, so homes fill the core first and the town stays in one piece.
+        : town.slots.find((q) => open(w, s, q.x, q.y) && (district(q, seed, town.layout) === preferred || (preferred === "residential" && district(q, seed, town.layout) === "civic")))
           ?? town.slots.find((q) => open(w, s, q.x, q.y) && district(q, seed, town.layout) === "residential");
       if (!slot) { town.next = w.tick + 90; continue; }
       const same = town.buildings.filter((b) => b.kind === kind);

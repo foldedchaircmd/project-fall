@@ -37,9 +37,18 @@ function sprite(kind: keyof typeof ART | Kind, stage = 0, look = 0, turn = false
     [c.width, c.height] = ART_PX[kind];
     const artKind = kind === "guildHall" ? "hall" : kind;
     paintBuilding(g, artKind as Art, stage, c.width, c.height, look, turn, style, family);
+    outline(g, c.width, c.height);
   }
   sprites.set(key, c);
   return c;
+}
+
+/** A dark rim keeps silhouettes clear against any terrain. */
+function outline(g: CanvasRenderingContext2D, w: number, h: number): void {
+  const image = g.getImageData(0, 0, w, h), d = image.data, solid: boolean[] = [];
+  for (let i = 0; i < w * h; i++) solid[i] = d[i * 4 + 3] > 200;
+  for (let i = 0; i < w * h; i++) if (!solid[i] && ((i % w > 0 && solid[i - 1]) || (i % w < w - 1 && solid[i + 1]) || solid[i - w] || solid[i + w])) d.set([42, 29, 18, 215], i * 4);
+  g.putImageData(image, 0, 0);
 }
 
 const layers = new WeakMap<Town, Layer>();
@@ -61,23 +70,30 @@ function townLayer(w: World, town: Town, id: number): Layer {
   g.imageSmoothingEnabled = false;
   const X = (x: number) => (x - x0) * PX, Y = (y: number) => (y - y0) * PX;
   const paved = town.tier >= 2;
-  g.strokeStyle = ["#a88a58", "#d6c59a", "#cfc6ae", "#d9d2bf", "#ece6d6"][town.tier]; g.lineWidth = ROAD * (town.tier ? 2 : 1.2) * PX; g.lineCap = "round";
-  for (const line of town.streets) {
-    const pts = along(line, 0.5);
-    for (let i = 1; i < pts.length; i++) {
-      const [x, y] = pts[i];
-      if (!town.buildings.some((b) => Math.abs(b.x - x) < 3 && Math.abs(b.y - y) < 2.6)) continue;
-      g.beginPath(); g.moveTo(X(pts[i - 1][0]), Y(pts[i - 1][1])); g.lineTo(X(x), Y(y)); g.stroke();
-    }
-  }
-  if (paved) for (const line of town.streets) for (const [x, y] of along(line, 0.3)) {
-    if (town.buildings.some((b) => Math.abs(b.x - x) < 3 && Math.abs(b.y - y) < 2.6)) { g.fillStyle = "#8f8670"; g.fillRect(X(x) - 3, Y(y) - 2, 4, 2); g.fillRect(X(x) + 2, Y(y) + 2, 4, 2); }
-  }
+  const near = (x: number, y: number) => (Math.abs(x) < 3 && Math.abs(y) < 2.6) || done.some((b) => Math.abs(b.x - x) < 3 && Math.abs(b.y - y) < 2.6);
+  // Each street runs unbroken between the first and last places it serves.
+  const served = done.length ? town.streets.map((line) => { const p = along(line, 0.5), i = p.findIndex(([x, y]) => near(x, y)); let j = p.length - 1; while (j > i && !near(p[j][0], p[j][1])) j--; return i < 0 ? [] : p.slice(i, j + 1); }) : [];
+  // Lanes from the square to streets that stop just short of it.
+  for (const line of town.streets) for (const end of [line[0], line[line.length - 1]]) if (done.length && Math.hypot(end[0], end[1]) < 4.2) served.push([[0, 0], end]);
+  ground(g, town, done, served, x0, y0, wide, high);
+  g.lineCap = g.lineJoin = "round";
+  const run = (p: [number, number][]) => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)))); g.stroke(); };
+  const road = ["#a58a5c", "#c3ac7e", "#bfb194", "#c9bea3", "#d8cfba"][town.tier];
+  for (const [color, extra] of [["#66533a", 0.12], [road, 0]] as const) { g.strokeStyle = color; g.lineWidth = (ROAD * (town.tier ? 2 : 1.5) + extra) * PX; served.forEach(run); }
+  if (done.length) { g.fillStyle = "#66533a"; g.fillRect(X(-2.2) - 2, Y(-1.5) - 2, 4.4 * PX + 4, 3.2 * PX + 4); g.fillStyle = road; g.fillRect(X(-2.2), Y(-1.5), 4.4 * PX, 3.2 * PX); }
+  if (paved) { g.fillStyle = "#8f8268"; for (const p of served) for (const [x, y] of along(p, 0.35)) g.fillRect(X(x) - 3, Y(y) - 2, 4, 2); }
+  g.strokeStyle = road;
   // A footpath from each street to its plot.
   g.lineWidth = 0.22 * PX;
   for (const b of done) if (b.door) { g.beginPath(); g.moveTo(X(b.door[0]), Y(b.door[1])); g.lineTo(X(b.x), Y(b.y + 0.6)); g.stroke(); }
   const walls = (front: boolean) => { if (town.walled) drawWalls(g, w, id, town, done, X, Y, PX, front); };
   walls(false);
+  // Towns without a hall gather round a stone fountain.
+  if (done.length > 2 && !done.some((b) => b.kind === "hall")) {
+    const oval = (c: string, y: number, rx: number, ry: number) => { g.fillStyle = c; g.beginPath(); g.ellipse(X(0), Y(0) + y, rx, ry, 0, 0, 7); g.fill(); };
+    oval("#3a2a1c55", 6, 26, 13); oval("#8d8676", 2, 22, 12); oval("#d8d0bc", -2, 22, 12); oval("#4f86b0", -2, 16, 8);
+    g.fillStyle = "#8d8676"; g.fillRect(X(0) - 3, Y(0) - 20, 6, 20); oval("#d8d0bc", -20, 8, 4); oval("#b8953e", -25, 3, 3);
+  }
   // Back to front, each sprite standing on the front of its plot.
   for (const b of done) {
     const img = sprite(b.kind, b.stage, b.look, b.turn, b.style, b.family);
@@ -86,6 +102,30 @@ function townLayer(w: World, town: Town, id: number): Layer {
   }
   walls(true);
   return layer;
+}
+
+/** One trodden footprint under the whole town: plots, lanes and streets merged, with pixel edges. */
+function ground(g: CanvasRenderingContext2D, town: Town, done: Town["buildings"], served: [number, number][][], x0: number, y0: number, wide: number, high: number): void {
+  const k = 8, m = document.createElement("canvas");
+  m.width = Math.ceil(wide * k); m.height = Math.ceil(high * k);
+  const c = m.getContext("2d")!;
+  c.scale(k, k); c.translate(-x0, -y0); c.lineCap = c.lineJoin = "round";
+  const run = (p: [number, number][], w: number) => { c.lineWidth = w; c.beginPath(); p.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); };
+  for (const p of served) run(p, 2);
+  for (const b of done) {
+    const big = b.kind === "monument" ? 1.6 : 1;
+    c.fillRect(b.x - 1.6 * big, b.y - 0.9 * big, 3.2 * big, 2.1 * big);
+    if (b.door) run([b.door, [b.x, b.y]], 2);
+  }
+  if (done.length) c.fillRect(-3, -2.2, 6, 4.6);
+  c.globalCompositeOperation = "source-in"; c.fillStyle = town.tier >= 2 ? "#a2926a" : "#97875a"; c.fillRect(x0, y0, wide, high);
+  c.globalCompositeOperation = "source-atop";
+  for (let i = 0; i < wide * high * 5; i++) {
+    const h = Math.imul(i + 1, 2654435761) >>> 0;
+    c.fillStyle = h & 1 ? "#85764e" : "#b0a076";
+    c.fillRect(x0 + ((h >>> 3) % 997) / 997 * wide, y0 + ((h >>> 13) % 991) / 991 * high, 1 / k, 1 / k);
+  }
+  g.globalAlpha = 0.82; g.drawImage(m, 0, 0, wide * PX, high * PX); g.globalAlpha = 1;
 }
 
 /** Road points in tile units, corners rounded once per road. */
@@ -132,10 +172,13 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     town.fields.forEach((f, i) => {
       const grown = Math.min(1, (w.tick - f.at + 1) / 40), x = X(c.x + f.x), y = Y(c.y + f.y);
       ctx.globalAlpha = detail * (0.3 + 0.7 * grown);
-      ctx.fillStyle = i % 3 ? "#c9a84a" : "#8aa044";
-      ctx.fillRect(x, y, 2.7 * s, 1.7 * s);
-      ctx.fillStyle = i % 3 ? "#a8862f" : "#6d8233";
-      for (let row = 0.25; row < 1.7; row += 0.45) ctx.fillRect(x, y + row * s, 2.7 * s * grown, s * 0.15);
+      // Ploughed soil with crop rows, in the terrain's muted tones.
+      ctx.fillStyle = "#5c4a2c"; ctx.fillRect(x - s * 0.08, y - s * 0.08, 2.76 * s, 1.76 * s);
+      ctx.fillStyle = "#7d6540"; ctx.fillRect(x, y, 2.6 * s, 1.6 * s);
+      for (let row = 0; row < 5; row++) {
+        ctx.fillStyle = i % 3 ? "#ab944f" : "#6f8440";
+        for (let k = 0; k < 9 * grown; k++) ctx.fillRect(x + (k * 0.28 + (row % 2) * 0.08) * s, y + (row * 0.32 + 0.06) * s, s * 0.2, s * 0.18);
+      }
     });
   }
 

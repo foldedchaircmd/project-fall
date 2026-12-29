@@ -117,13 +117,14 @@ export class AdminPanel {
       : "No construction in progress";
     const buildings = town ? BUILDING_CATALOGUE.map((def) => {
       const count = buildingCount(w, s.id, def.id), blocked = canStartConstruction(w, s.id, def.id);
-      const cost = `${def.cost.gold.toLocaleString()} gold · ${def.cost.timber} timber · ${def.cost.iron} iron · ${def.cost.goods} goods`;
-      const status = def.id === "walls" ? (town.walled ? "Built" : "Not built") : count ? `Built: ${count}` : "Not built";
-      return `<article class="build-option"><div><strong>${def.name}</strong><small>${def.effect}</small><small>Unlock: ${def.minPopulation.toFixed(1)}k inhabitants · ${TIERS[def.minTier]}</small><small>Cost: ${cost}</small><small>${status}${blocked ? ` · ${blocked}` : " · Ready to construct"}</small></div><button data-act="build" data-id="${def.id}" ${blocked ? "disabled" : ""}>Build</button></article>`;
+      const materials = `${def.cost.timber} timber, ${def.cost.iron} iron, ${def.cost.goods} goods`;
+      const built = def.id === "walls" ? (town.walled ? "Built" : "") : count ? `Built: ${count}` : "";
+      return `<article class="build-option" title="${def.effect} Needs ${def.minPopulation.toFixed(1)}k inhabitants, ${TIERS[def.minTier]}. Also costs ${materials}."><div><strong>${def.name}</strong><small${blocked ? ` class="blocked"` : ""}>${blocked ?? materials}${built ? ` (${built.toLowerCase()})` : ""}</small></div><button data-act="build" data-id="${def.id}" ${blocked ? "disabled" : ""} aria-label="Build ${def.name}">${def.cost.gold.toLocaleString()}g</button></article>`;
     }).join("") : "";
     this.paint(this.card, `<button data-act="close" class="close" aria-label="Close">×</button>
       <h3>${state.capital === s.id ? "★ " : ""}${s.name}</h3>
-      <p class="sub">${TIERS[town?.tier ?? 0]} · ${populationLabel(s)} civilians · prosperity ${Math.round(s.prosperity ?? 0)}% · ${((p.income * (1 - p.autonomy)) / share).toFixed(1)} gold/s</p>
+      <p class="sub">${state.capital === s.id ? "Capital " : ""}${TIERS[town?.tier ?? 0]}</p>
+      <dl class="facts"><div><dt>Civilians</dt><dd>${populationLabel(s)}</dd></div><div><dt>Prosperity</dt><dd>${Math.round(s.prosperity ?? 0)}%</dd></div><div><dt>Gold / s</dt><dd>${((p.income * (1 - p.autonomy)) / share).toFixed(1)}</dd></div></dl>
       <div class="bar">${work.map(([k, , color]) => `<i style="background:${color};width:${(jobs![k] / total) * 100}%"></i>`).join("")}</div>
       <p class="legend">${work.map(([, label, color]) => `<span><i style="background:${color}"></i>${label}</span>`).join("")}</p>
       <p>${building}<br>${road}</p>

@@ -183,7 +183,17 @@ export class Renderer {
       taken.push([x, top]);
       ctx.strokeStyle = "rgba(20,14,8,0.85)"; ctx.lineWidth = 3; ctx.fillStyle = "#fff4d6";
       const line = (text: string, font: string, at: number) => { ctx.font = font; ctx.strokeText(text, x, at); ctx.fillText(text, x, at); };
-      line((isCapital ? "★ " : "") + town.name, "700 15px 'Barlow Condensed', sans-serif", top);
+      if (isCapital) { // a gilded nameplate marks the seat of power
+        ctx.font = "700 15px 'Palatino Linotype', 'Book Antiqua', Georgia, serif";
+        const wide = ctx.measureText("★ " + town.name).width + 18, high = near ? 32 : 18;
+        ctx.save();
+        ctx.fillStyle = "rgba(27,23,21,0.9)"; ctx.fillRect(x - wide / 2, top - 14, wide, high);
+        ctx.strokeStyle = "#b8953e"; ctx.lineWidth = 1.5; ctx.strokeRect(x - wide / 2, top - 14, wide, high);
+        ctx.restore();
+        ctx.fillStyle = "#f0d88c";
+      }
+      line((isCapital ? "★ " : "") + town.name, "700 15px 'Palatino Linotype', 'Book Antiqua', Georgia, serif", top);
+      ctx.fillStyle = "#fff4d6";
       line(populationLabel(town), "600 11px 'Barlow Condensed', sans-serif", near ? top + 12 : y + 18);
     }
   }
