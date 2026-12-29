@@ -2,6 +2,7 @@ import { crowded as tooClose } from "./towns";
 /** Rival administration. Uses the same actions, prices and treasury rules as the player. */
 import { cityCost, foundSettlement, invest } from "./admin";
 import { Terrain } from "./grid";
+import { BUILDING_CATALOGUE, canStartConstruction, startConstruction } from "./settlementBuildings";
 import type { World } from "./world";
 
 /** Best spot for a new town: unorganised land first, then far from existing towns. */
@@ -46,6 +47,24 @@ export function tickAdminAI(w: World): void {
     }
     if (deficit) continue;
     const reserve = 20 + state.upkeep * 10;
+    // AI towns invest using the exact same unlock, stock, price and build-time rules as the player.
+    if (!deficit) {
+      const foodNeedsStorage = state.eco.stock.food > 350 && state.eco.flow.food > 0;
+      const order = ["market", ...(foodNeedsStorage ? ["granary"] : []), "barracks", "guildHall", "academy"] as const;
+      const candidates = [...towns].sort((x, y) => y.population - x.population);
+      let started = false;
+      for (const settlement of candidates) {
+        const town = w.admin.towns[settlement.id];
+        if (!town || town.construction) continue;
+        for (const id of order) {
+          const def = BUILDING_CATALOGUE.find((item) => item.id === id)!;
+          if (state.treasury < def.cost.gold + reserve) continue;
+          if (canStartConstruction(w, settlement.id, id) !== null) continue;
+          if (startConstruction(w, settlement.id, id) === null) { started = true; break; }
+        }
+        if (started) break;
+      }
+    }
     const crowded = own.some((p) => p.population > p.capacity * 0.8 && w.admin.settlements.filter((s) => s.province === p.id).length < 3);
     const sprawling = state.unorganised * w.grid.unit > player.tiles * 0.25;
     const site = crowded || sprawling ? findSite(w, c) : null;

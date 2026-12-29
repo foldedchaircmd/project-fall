@@ -5,6 +5,8 @@ import "./admin.css";
 import { canSplit, cityCost, invest, mergeProvince, mergeTarget, splitProvince } from "../sim/admin";
 import type { Focus } from "../sim/economy";
 import { SCAFFOLD, TIERS } from "../sim/towns";
+import { BUILDING_CATALOGUE, buildingCount, canStartConstruction, startConstruction } from "../sim/settlementBuildings";
+import type { BuildingId } from "../sim/settlementBuildings";
 import type { World } from "../sim/world";
 
 const JOBS = [["farms", "Farming", "#d8b34a"], ["forestry", "Wood", "#5f8f4a"], ["mines", "Mining", "#9a9a9a"], ["industry", "Crafts", "#c4663c"], ["services", "Trade", "#5b8fc9"]] as const;
@@ -54,6 +56,10 @@ export class AdminPanel {
     if (act === "focus") { this.world.admin.countries[0].eco.focus = id as Focus; this.priority = false; }
     if (act === "merc") hireMercenaries(this.world, 0);
     if (act === "close") this.selected = null;
+    if (act === "build" && this.selected !== null) {
+      const error = startConstruction(this.world, this.selected, id as BuildingId);
+      if (error) this.notice(error);
+    }
     if (act === "more") this.more = !this.more;
     if (act === "invest") invest(this.world, 0, [Number(id)], 25);
     if (act === "split") splitProvince(this.world, 0, Number(id));
@@ -105,6 +111,16 @@ export class AdminPanel {
     const work = JOBS.filter(([k]) => jobs && jobs[k] > 0.05);
     const into = mergeTarget(w, p);
     const splits = a.settlements.filter((o) => o.province === p.id && canSplit(w, 0, o.id));
+    const construction = town?.construction;
+    const currentBuild = construction
+      ? `${BUILDING_CATALOGUE.find((b) => b.id === construction.id)?.name ?? construction.id} — ${Math.floor(100 * (w.tick - construction.started) / Math.max(1, construction.finishes - construction.started))}%`
+      : "No construction in progress";
+    const buildings = town ? BUILDING_CATALOGUE.map((def) => {
+      const count = buildingCount(w, s.id, def.id), blocked = canStartConstruction(w, s.id, def.id);
+      const cost = `${def.cost.gold.toLocaleString()} gold · ${def.cost.timber} timber · ${def.cost.iron} iron · ${def.cost.goods} goods`;
+      const status = def.id === "walls" ? (town.walled ? "Built" : "Not built") : count ? `Built: ${count}` : "Not built";
+      return `<article class="build-option"><div><strong>${def.name}</strong><small>${def.effect}</small><small>Unlock: ${def.minPopulation.toFixed(1)}k inhabitants · ${TIERS[def.minTier]}</small><small>Cost: ${cost}</small><small>${status}${blocked ? ` · ${blocked}` : " · Ready to construct"}</small></div><button data-act="build" data-id="${def.id}" ${blocked ? "disabled" : ""}>Build</button></article>`;
+    }).join("") : "";
     this.paint(this.card, `<button data-act="close" class="close" aria-label="Close">×</button>
       <h3>${state.capital === s.id ? "★ " : ""}${s.name}</h3>
       <p class="sub">${TIERS[town?.tier ?? 0]} · ${populationLabel(s)} civilians · prosperity ${Math.round(s.prosperity ?? 0)}% · ${((p.income * (1 - p.autonomy)) / share).toFixed(1)} gold/s</p>
@@ -115,7 +131,8 @@ export class AdminPanel {
       <button data-act="more" aria-expanded="${this.more}">More</button>
       ${this.more ? `<label>Province keeps ${Math.round(p.autonomy * 100)}%<input type="range" min="0" max="80" step="10" value="${Math.round(p.autonomy * 100)}"></label>
         ${splits.map((o) => `<button data-act="split" data-id="${o.id}" ${state.treasury < 40 ? "disabled" : ""}>Give ${o.name} its own province (40 gold)</button>`).join("")}
-        ${into ? `<button data-act="merge" data-id="${p.id}">Join ${into.name}</button>` : ""}` : ""}`);
+        ${into ? `<button data-act="merge" data-id="${p.id}">Join ${into.name}</button>` : ""}` : ""}
+      <p class="build-current">${currentBuild}</p><h4>Construct buildings</h4><div class="build-catalogue">${buildings}</div>`);
   }
 
   dispose(): void {

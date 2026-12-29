@@ -9,6 +9,8 @@ import {
   DEFENSE_LOSS_PER_TILE,
 } from "./player";
 import type { Player } from "./player";
+import { wallProtection } from "./settlementBuildings";
+import type { World } from "./world";
 
 /** An active offensive: attacker pours `committed` troops across their borders. */
 export interface Attack {
@@ -42,15 +44,15 @@ const NEIGHBOR_OFFSETS = [
  *
  * Returns troops actually spent this tick.
  */
-export function tickAttack(grid: Grid, players: Player[], attack: Attack): number {
+export function tickAttack(grid: Grid, players: Player[], attack: Attack, world?: World): number {
   // Larger worlds advance several rings per tick.
   let spent = 0;
   if (players[attack.targetId]?.shield) attack.finished = true;
-  for (let ring = Math.min(4, Math.round(Math.sqrt(grid.unit))); ring > 0 && !attack.finished; ring--) spent += advance(grid, players, attack);
+  for (let ring = Math.min(4, Math.round(Math.sqrt(grid.unit))); ring > 0 && !attack.finished; ring--) spent += advance(grid, players, attack, world);
   return spent;
 }
 
-function advance(grid: Grid, players: Player[], attack: Attack): number {
+function advance(grid: Grid, players: Player[], attack: Attack, world?: World): number {
   const attacker = players[attack.attackerId];
   if (!attacker || !attacker.alive || attack.troops <= 0) {
     attack.finished = true;
@@ -131,6 +133,7 @@ function advance(grid: Grid, players: Player[], attack: Attack): number {
       // A well-held realm is hard to crack; a thin one is weak.
       const held = target ? Math.max(0.7, Math.min(2.5, ((target.troops + target.committed) * grid.unit) / Math.max(1, target.tiles) / TUNING.denseRef)) : 1;
       cost = BASE_COMBAT_LOSS * densityScale * (1 + size / 8000) * (target?.minor ? TUNING.minorCost : TUNING.enemyCost) * held * (1 + TUNING.siegeCost * Math.max(0, (target?.besieged ?? 0) - 1));
+      if (world) cost *= 1 + wallProtection(world, attack.targetId, tile);
       // Defenders lose troops when their territory is contested.
       if (target) {
         const loss = Math.min(target.troops, DEFENSE_LOSS_PER_TILE / grid.unit, cost * TUNING.defenderShare);

@@ -89,9 +89,43 @@ export function greatSite(lines: Line[], fits: (x: number, y: number) => boolean
 }
 
 export type District = "civic" | "commercial" | "industrial" | "military" | "residential";
-/** Neighbourhoods: a civic core, then one sector each for trade, craft and soldiers. */
-export function district(p: { x: number; y: number }, seed: number): District {
-  if (Math.hypot(p.x / 1.3, p.y) < 5) return "civic";
-  const turn = ((Math.atan2(p.y, p.x / 1.3) / (Math.PI * 2) + 1 + (seed % 8) / 8) % 1) * 6;
-  return turn < 1.5 ? "commercial" : turn < 2.5 ? "industrial" : turn < 3.3 ? "military" : "residential";
+/** Stable neighbourhood assignment tied to the town's actual street plan. */
+export function district(p: { x: number; y: number }, seed: number, layout: Layout = "hybrid"): District {
+  const x = p.x, y = p.y, r = Math.hypot(x / 1.3, y), side = seed & 1 ? 1 : -1;
+  if (r < 4.7) return "civic";
+  const angle = ((Math.atan2(y, x / 1.3) / (Math.PI * 2) + 1 + (seed % 8) / 8) % 1);
+  if (layout === "linear") {
+    if (Math.abs(y) < 2.8 && Math.abs(x) > 3.5) return "commercial";
+    if (y * side > 3.2) return "industrial";
+    if (y * side < -3.2) return "military";
+    return "residential";
+  }
+  if (layout === "grid") {
+    if (Math.abs(y) < 1.7 || (Math.abs(x) < 1.8 && r < 9)) return "commercial";
+    if (x * side > 3.5 && y > 2.8) return "industrial";
+    if (x * side < -3.5 && y < -2.8) return "military";
+    return "residential";
+  }
+  if (layout === "superblock") {
+    if (x * side < -3.5 && y < -2.5) return "commercial";
+    if (x * side > 3.5 && y > 2.5) return "industrial";
+    if (x * side > 3.5 && y < -2.5) return "military";
+    return "residential";
+  }
+  if (layout === "radial") {
+    if (r < 7.8) return "commercial";
+    if (angle < 0.22 || angle > 0.82) return "industrial";
+    if (angle > 0.42 && angle < 0.68) return "military";
+    return "residential";
+  }
+  if (layout === "organic") {
+    if (angle < 0.18 || (angle > 0.48 && angle < 0.62)) return "commercial";
+    if (angle > 0.2 && angle < 0.38) return "industrial";
+    if (angle > 0.68 && angle < 0.82) return "military";
+    return "residential";
+  }
+  if (r < 7.4) return "commercial";
+  if (x * side > 4 && y > 0) return "industrial";
+  if (x * side > 4 && y < 0) return "military";
+  return "residential";
 }

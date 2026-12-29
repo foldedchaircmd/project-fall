@@ -10,6 +10,7 @@ import { troopCap } from "./player";
 import { tickSites } from "./sites";
 import { CAPITAL_PRICE, tickGold } from "./gold";
 import { projection } from "../geo/regions";
+import { CULTURE_PROFILES } from "./culture";
 /** Match/world simulation: composes grid, players, expansion, AI into a ticking world. */
 
 import { Terrain, createGrid, makeRng, idx, inBounds, countLandInRadius } from "./grid";
@@ -178,7 +179,11 @@ export function createWorld(options: MatchOptions): World {
   // The player builds like the historic homeland nearest the chosen start.
   const start = players.length && options.startTile !== undefined ? options.startTile : null;
   const near = project && start !== null ? [...MAJORS, ...MINORS].map(([name, lon, lat]) => { const [x, y] = project(lon, lat); return { name, d: Math.hypot(x - (start % grid.width) * base.width / grid.width, y - Math.floor(start / grid.width) * base.height / grid.height) }; }).sort((p, q) => p.d - q.d)[0].name : ["Rome", "Babylon", "Gaul"][options.seed % 3];
-  world.admin.countries[0].culture = near;
+  const fallbackCultures = ["Rome", "Babylon", "Gaul", "Egypt", "Athens", "Persis", "Han", "Maurya", "Xiongnu", "Germania"];
+  for (let i = 0; i < world.admin.countries.length; i++) {
+    const candidate = i === 0 ? near : players[i].name;
+    world.admin.countries[i].culture = CULTURE_PROFILES[candidate] ? candidate : fallbackCultures[(options.seed + i) % fallbackCultures.length];
+  }
 
   return world;
 }
@@ -363,7 +368,7 @@ export function tickWorld(world: World): void {
 function resolveAttacks(world: World): void {
   const stillActive: Attack[] = [];
   for (const attack of world.attacks) {
-    tickAttack(world.grid, world.players, attack);
+    tickAttack(world.grid, world.players, attack, world);
     if (attack.troops > 0 && !attack.finished) {
       stillActive.push(attack);
     } else {

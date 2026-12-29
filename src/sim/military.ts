@@ -1,5 +1,6 @@
 import { gold } from "./ledger";
 import { moveCivilians } from "./admin";
+import { buildingCount, recruitmentSlots, recruitmentSpeed } from "./settlementBuildings";
 /**
  * Campaign armies. Renderer-free.
  * Population model: province.population holds CIVILIANS only (thousands). Recruiting moves people
@@ -76,6 +77,8 @@ export function recruitBlock(w: World, town: number, type: UnitType): string | n
   const people = u.men / 1000, soldiers = serving(w, p.id) / 1000;
   const limit = (p.population + soldiers) * (M.levyShare + (capital ? 0.03 : 0) + p.development * 0.01);
   if (soldiers + people > limit || p.population - people < M.civilianFloor) return "Not enough manpower";
+  const occupiedSlots = (w.military.garrisons[town]?.length ?? 0) + w.military.queue.filter((q) => q.town === town).length;
+  if (occupiedSlots >= recruitmentSlots(w, town)) return buildingCount(w, town, "barracks") ? "Garrison capacity is full." : "A settlement can maintain one regiment; construct a barracks for a larger garrison.";
   if (w.military.queue.filter((q) => q.town === town).length >= M.queueLimit) return "Queue is full";
   if (state.treasury < u.gold) return `Needs ${u.gold} gold`;
   if (state.eco.stock.timber < u.timber) return `Needs ${u.timber} timber`;
@@ -88,7 +91,7 @@ export function recruit(w: World, town: number, type: UnitType): boolean {
   const u = UNITS[type], country = w.admin.settlements[town].country, state = w.admin.countries[country];
   gold(state, "recruitment", -u.gold); state.eco.stock.timber -= u.timber; state.eco.stock.iron -= u.iron;
   moveCivilians(w.admin, town, -u.men / 1000);
-  w.military.queue.push({ id: w.military.next++, type, town, country, done: 0, need: u.seconds });
+  w.military.queue.push({ id: w.military.next++, type, town, country, done: 0, need: Math.max(10, Math.ceil(u.seconds / recruitmentSpeed(w, town))) });
   return true;
 }
 

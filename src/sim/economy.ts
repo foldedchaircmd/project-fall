@@ -54,12 +54,13 @@ export interface FoodBalance {
  * Reserve stock buffers temporary deficits across a short planning horizon;
  * all settlements in the country then use this same sufficiency ratio.
  */
-export function settleFood(eco: National, produced: number, consumed: number): FoodBalance {
-  const openingStock = Math.max(0, Math.min(FOOD_STORAGE_CAP, eco.stock.food));
+export function settleFood(eco: National, produced: number, consumed: number, storageCap = FOOD_STORAGE_CAP): FoodBalance {
+  const cap = Math.max(FOOD_STORAGE_CAP, Number.isFinite(storageCap) ? storageCap : FOOD_STORAGE_CAP);
+  const openingStock = Math.max(0, Math.min(cap, eco.stock.food));
   const output = Math.max(0, Number.isFinite(produced) ? produced : 0);
   const demand = Math.max(0, Number.isFinite(consumed) ? consumed : 0);
   const net = output - demand;
-  const closingStock = Math.max(0, Math.min(FOOD_STORAGE_CAP, openingStock + net));
+  const closingStock = Math.max(0, Math.min(cap, openingStock + net));
   const reserveSupport = openingStock / FOOD_RESERVE_BUFFER_SECONDS;
   const fed = demand <= 1e-9 ? 1 : Math.max(0, Math.min(1, (output + reserveSupport) / demand));
 
@@ -79,6 +80,7 @@ export function produce(
   seatTile: number,
   distance: number,
   deferFoodSettlement = false,
+  tradeBonus = 0,
 ): Economy {
   const eco = state.eco, stock = eco.stock, n = Math.max(1, p.cells);
   const workforce = p.population * 0.65 * 0.92; // working age, then participation
@@ -131,7 +133,7 @@ export function produce(
     stock[k] = next;
   }
 
-  const value = output.food * 0.2 + output.timber * 0.4 + (output.iron + output.coal) * 0.6 + made * 3;
+  const value = output.food * 0.2 + output.timber * 0.4 + (output.iron + output.coal) * 0.6 + made * 3 * (1 + Math.max(0, Math.min(0.75, tradeBonus)));
   return (p.eco = { workforce, jobs, unemployed: free, output, used, value, reserve: reserve - dug });
 }
 

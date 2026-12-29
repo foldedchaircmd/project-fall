@@ -281,3 +281,16 @@ Unfinished / limits
 - `src/render/buildingArt.ts` paints all buildings, huts and mines in a 2:1 dimetric view, lit from the upper left. Sprite canvas sizes are `ART_PX` in `townArt.ts`.
 - Streets stay square to the screen; building walls sit at an angle to them. Awaiting user approval of this look before adding new building types.
 - Not yet done: culture variants, barracks, granary, guild hall, port, walls, bridge art.
+
+
+## 2026-12-29: functional settlement construction and cultural identity (ChatGPT implementation)
+- Added `src/sim/settlementBuildings.ts` as the shared catalogue and construction authority. Special facilities are premium, population/stage-gated investments with centralized gold/material costs, build durations, prerequisites, operating upkeep and persistent completion state.
+- Crownage-inspired initial costs/unlocks: Market Stalls 1,500 gold / 1.5k people; Granary 900 / 2.5k; Barracks 2,200 / 5k; Guild Hall 3,000 / 8k (requires Market); Academy 3,800 / 12k (requires Guild Hall); Defensive Walls 4,800 / 15k and City tier. Timber/iron/goods costs and construction time are also required.
+- Functional effects: markets/guild halls increase actual rendered caravan capacity; market and guild trade bonuses modify the value of the existing manufactured-goods economy; granaries increase national food storage capacity without producing food; barracks increase settlement garrison slots and shorten recruitment time; academies improve provincial development progress and prosperity; walls raise actual territorial attack costs in the immediate area of a walled town.
+- Ordinary houses/workshops/barns continue to grow autonomously. Special facilities no longer appear for free by replacing houses; player and AI use the same paid construction function, requirements, resources, reserved district plot and timer.
+- Existing six layout patterns are retained; neighbourhood assignment now uses layout-dependent spatial rules. Special-building plots are selected from the appropriate district type. This is a first functional district pass, not a fully polygonized block/plot zoning system.
+- Added explicit historical culture profiles and AI/player culture assignment. Current painter still has three broad material families (classical/eastern/timber); profiles add distinct faction family and landmark eligibility. Rome receives an amphitheatre, Athens a theatre, Babylon a ziggurat, Persian peoples a great hall, and nomadic steppe peoples no automatic stone monument. Claude's separate sprite-generation work is still needed to supply truly distinct art for all these families.
+- Existing sprites are reused. Guild Hall temporarily uses the existing hall sprite. Unique visual identity for additional factions/buildings remains an art-generation task.
+- Ports and bridges remain deferred until real naval trade and proper river-crossing pathfinding exist; do not expose decorative-only construction options.
+- Updated settlement cache invalidation to include position, kind, stage, appearance, orientation, culture style, doors, walls and town revision. This avoids stale sprites when built facilities or upgrades change the town.
+- Follow-up validation: run type-check, full test suite and production build on this commit. Browser gameplay and real frame-time testing remain unverified unless separately performed.

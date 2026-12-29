@@ -163,16 +163,28 @@ export function paintBuilding(g: G, kind: Art, stage: number, W: number, H: numb
     walls(6, 6, 28, 21, h, mat); for (const v of [9, 15]) win("r", 28, v, 12); hole("l", 21, 14, 6, 6, 10);
     for (let u = 7; u <= 27; u += 5) column(u, 25, 6, h - 2);
     box(5, 20, 29, 27, h - 2, h + 1, MARBLE); roof(5, 5, 29, 27, h + 1, 9, tile, true, mat);
-  } else if (kind === "monument" && style === "eastern") { // stepped temple
+  } else if (kind === "monument" && (look === 2 || (style === "eastern" && look !== 3))) { // stepped temple / ziggurat
     for (let k = 0; k < 3; k++) { const i = k * 8; walls(2 + i, 2 + i, 54 - i, 50 - i, 14, SAND); if (k) box(2 + i, 2 + i, 54 - i, 50 - i, k * 14, k * 14 + 14, SAND); else continue; for (let u = 6 + i; u < 50 - i; u += 7) line(SAND[2], at(u, 50 - i, k * 14), at(u, 50 - i, k * 14 + 11), 2); }
     for (let k = 0; k < 9; k++) box(24, 34 + (8 - k) * 2, 32, 36 + (8 - k) * 2, 0, (k + 1) * 4.6, MUD);
     box(20, 20, 36, 32, 42, 54, MARBLE); hole("l", 32, 25, 6, 42, 8); box(19, 19, 37, 33, 54, 57, ["#4f86b0", "#33607f", "#254a63"]);
-  } else if (kind === "monument" && style === "timber") { // great hall
+  } else if (kind === "monument" && (look === 3 || style === "timber")) { // great hall
     box(2, 2, 54, 50, 0, 3, STONE);
     walls(8, 10, 48, 40, 22, HALF); hole("l", 40, 24, 9, 3, 13); for (const u of [12, 39]) win("l", 40, u, 12);
     roof(8, 10, 48, 40, 22, 24, stage === 4 ? SLATE : SHINGLE, false, HALF);
     for (const u of [5, 51]) flag(u, 46, 3, "#3f6ea5");
-  } else if (kind === "monument") { // amphitheatre
+  } else if (kind === "monument" && look === 1) { // open-air Hellenic theatre
+    const [x, y] = at(28, 27), rx = 51, ry = 27;
+    oval("#1c140c48", x + 6, y + 3, rx, ry);
+    oval(STONE[1], x, y, rx, ry);
+    for (let row = 0; row < 5; row++) {
+      const inset = row * 6;
+      oval(row % 2 ? "#b9a987" : "#c9bd9c", x, y - 2 - row * 2, rx - inset, ry - row * 3);
+      oval("#71644d", x, y - 1 - row * 2, rx - inset - 5, Math.max(3, ry - row * 3 - 4));
+    }
+    box(18, 30, 38, 42, 0, 15, STONE); box(20, 31, 36, 38, 15, 18, MARBLE);
+    for (const u of [22, 28, 34]) column(u, 37, 3, 13);
+    roof(18, 30, 38, 42, 18, 5, TILE, true, STONE);
+  } else if (kind === "monument") { // Roman amphitheatre
     const [x, y] = at(28, 26), rx = 56, ry = 29, tall = stage === 4 ? 34 : 26;
     oval("#1c140c48", x + 7, y + 3, rx, ry);
     oval(STONE[1], x, y, rx, ry); g.fillStyle = STONE[1]; g.fillRect(x - rx, y - tall, rx * 2, tall);

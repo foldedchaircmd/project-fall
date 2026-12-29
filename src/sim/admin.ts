@@ -2,7 +2,8 @@ import { gold } from "./ledger";
 /** Administrative layer: settlements, provinces, regions. Reads ownership, never writes it. */
 import { tickAdminAI } from "./aiAdmin";
 import { serving } from "./military";
-import { aiFocus, national, produce, settleFood, GOODS, type Economy, type National } from "./economy";
+import { aiFocus, national, produce, settleFood, GOODS, FOOD_STORAGE_CAP, type Economy, type National } from "./economy";
+import { buildingCount, buildingUpkeep, foodStorageBonus, tradeValueBonus } from "./settlementBuildings";
 import { Terrain } from "./grid";
 import type { Road, Town } from "./towns";
 import type { World } from "./world";
@@ -263,11 +264,16 @@ export function tickAdmin(w: World): void {
     organised[p.country] += land;
     // Each town grows from its own housing, fields, roads and safety; the land caps the province.
     const members = a.settlements.filter((s) => s.province === p.id && s.country === p.country);
-    const housing = members.map((s) => 10 + (a.towns[s.id]?.buildings.length ?? 0) * 1.5 + (a.towns[s.id]?.fields.length ?? 0) * 1.5
+    const housing = members.map((s) => 10
+      + (a.towns[s.id]?.buildings.filter((b) => b.kind === "house" || b.kind === "hall").length ?? 0) * 1.5
+      + (a.towns[s.id]?.fields.length ?? 0) * 1.5
       + p.development * 20 + Math.sqrt(land / members.length) + (state.capital === s.id ? 8 : 0));
     const room = Math.max(1, 8 + land * quality * 0.5 - serving(w, p.id) / 1000);
     const fit = Math.min(1, room / Math.max(1, housing.reduce((x, y) => x + y, 0)));
     const fed = Math.max(0, Math.min(1, state.eco.fed));
+    const academyCount = members.reduce((n, s) => n + buildingCount(w, s.id, "academy"), 0);
+    const tradeBonus = members.reduce((n, s) => n + tradeValueBonus(w, s.id), 0);
+    const facilityUpkeep = members.reduce((n, s) => n + buildingUpkeep(w, s.id), 0);
     p.capacity = 0;
     members.forEach((s, k) => {
       // Food availability affects growth and prosperity, not the settlement's physical housing capacity.
@@ -278,7 +284,8 @@ export function tickAdmin(w: World): void {
         const shortage = 1 - fed;
         rate = Math.max(-1, rate >= 0 ? rate * fed - shortage * 0.1 : rate - shortage * 0.1);
       } else if (road && rate > 0) rate *= 1.25;
-      const prosperityChange = fed < 0.98 ? -(1 - fed) : rate > 0 ? (road ? 0.3 : 0.2) : 0;
+      const prosperityChange = (fed < 0.98 ? -(1 - fed) : rate > 0 ? (road ? 0.3 : 0.2) : 0)
+        + (fed >= 0.98 ? Math.min(0.12, academyCount * 0.04) : 0);
       s.population = Math.max(0.5, s.population + 0.005 * (0.5 + p.autonomy) * s.population * rate);
       s.prosperity = Math.max(0, Math.min(100, (s.prosperity ?? 0) + prosperityChange));
       p.capacity += cap;
@@ -288,13 +295,13 @@ export function tickAdmin(w: World): void {
     const distance = state.capital === null ? 0 : cellsApart(w, a.settlements[state.capital].tile, a.settlements[p.seat].tile) / (REACH * 4);
     const linked = a.roads.some((r) => r?.finished && r.open && (a.settlements[r.from].province === p.id || a.settlements[r.to].province === p.id));
     // A finished road halves what is lost on the way.
-    const made = produce(p, state, a.settlements[p.seat].tile, linked ? distance * 0.5 : distance, true);
+    const made = produce(p, state, a.settlements[p.seat].tile, linked ? distance * 0.5 : distance, true, tradeBonus);
     foodProduced[p.country] += made.output.food;
     foodConsumed[p.country] += made.used.food;
     p.income = p.income * 0.75 + made.value * 0.5;
     const tax = p.income * (1 - p.autonomy);
     const works = p.development * 0.4;
-    p.upkeep = land * 0.0002 * (1 + distance) + works;
+    p.upkeep = land * 0.0002 * (1 + distance) + works + facilityUpkeep;
     development[p.country] += works;
     state.income += tax;
     state.upkeep += p.upkeep;
@@ -305,7 +312,7 @@ export function tickAdmin(w: World): void {
       const spend = Math.min(p.funds, (2 + p.development) * (timber ? 1 : 0.5));
       if (timber && spend > 0) state.eco.stock.timber -= 0.2;
       p.funds -= spend;
-      p.progress += spend;
+      p.progress += spend * (1 + Math.min(0.45, academyCount * 0.15));
       if (p.progress >= levelCost(p)) { p.progress -= levelCost(p); p.development++; }
     }
     w.players[p.country].capBonus += Math.round(p.population) * 50; // manpower
@@ -313,7 +320,8 @@ export function tickAdmin(w: World): void {
 
   // Commit national food once, after every province has contributed production and demand.
   for (let country = 0; country < a.countries.length; country++) {
-    settleFood(a.countries[country].eco, foodProduced[country], foodConsumed[country]);
+    const granaries = a.settlements.filter((s) => s.country === country).reduce((n, s) => n + foodStorageBonus(w, s.id), 0);
+    settleFood(a.countries[country].eco, foodProduced[country], foodConsumed[country], FOOD_STORAGE_CAP + granaries);
   }
 
   a.countries.forEach((state, country) => {
