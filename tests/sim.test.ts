@@ -84,7 +84,6 @@ describe("economy", () => {
 
     p.tiles = 4_000;
     const atFourThousand = troopCap(p, 1);
-    expect(atFourThousand - p.capBonus).toBeCloseTo(30_000 * Math.pow(4, 0.6), 4);
     const startBase = 2500;
     const landScale = (30_000 - startBase) / (Math.pow(1_000, 0.6) - Math.pow(49, 0.6));
     const expectedRatio = (Math.pow(4_000, 0.6) - Math.pow(49, 0.6))
