@@ -20,6 +20,17 @@ describe("administration", () => {
     expect(foundSettlement(world, 0, at(60, 100))).toBeNull();
     expect(a.countries[0].capital).not.toBeNull();
   });
+
+  it("keeps a 20k settlement from doubling its population within five minutes", () => {
+    const { world, at, a } = setup();
+    expect(foundSettlement(world, 0, at(60, 100))).toBeNull();
+    const town = a.settlements[a.countries[0].capital!];
+    const province = a.provinces[town.province];
+    town.population = province.population = province.counted = 20;
+    for (let i = 0; i < 300; i++) tickAdmin(world);
+    expect(town.population).toBeGreaterThan(20);
+    expect(town.population).toBeLessThan(40);
+  });
   it("makes nearby cities join a province and distant ones start a new one", () => {
     const { world, at, a } = setup();
     a.countries[0].treasury = 10_000;
