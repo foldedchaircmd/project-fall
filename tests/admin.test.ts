@@ -97,6 +97,40 @@ describe("regions, reorganisation, economy and rivals", () => {
     expect(new Set(mine().map((p) => p.region)).size).toBeGreaterThan(1);
     expect(a.provinces[a.settlements[a.countries[0].capital!].province].region).toBe(0);
   });
+  it("keeps each generated region contiguous across shared province borders", () => {
+    const { world, at, mine, a } = wide();
+    for (const x of [60, 160, 500, 720]) expect(foundSettlement(world, 0, at(x))).toBeNull();
+
+    const adjacent = new Map<number, Set<number>>();
+    for (const p of mine()) adjacent.set(p.id, new Set());
+    const connect = (left: number, right: number) => {
+      if (left < 0 || right < 0 || left === right || !adjacent.has(left) || !adjacent.has(right)) return;
+      adjacent.get(left)!.add(right);
+      adjacent.get(right)!.add(left);
+    };
+    const rows = a.map.length / a.cols;
+    for (let y = 0; y < rows; y++) for (let x = 0; x < a.cols; x++) {
+      const cell = y * a.cols + x, here = a.map[cell] - 1;
+      if (here < 0) continue;
+      if (x + 1 < a.cols) connect(here, a.map[cell + 1] - 1);
+      if (y + 1 < rows) connect(here, a.map[cell + a.cols] - 1);
+    }
+
+    const groups = new Map<number, Set<number>>();
+    for (const p of mine()) {
+      let ids = groups.get(p.region);
+      if (!ids) groups.set(p.region, (ids = new Set()));
+      ids.add(p.id);
+    }
+    for (const ids of groups.values()) {
+      const first = ids.values().next().value as number;
+      const reached = new Set([first]), queue = [first];
+      for (let head = 0; head < queue.length; head++) for (const next of adjacent.get(queue[head]) ?? []) {
+        if (ids.has(next) && !reached.has(next)) { reached.add(next); queue.push(next); }
+      }
+      expect(reached.size).toBe(ids.size);
+    }
+  });
   it("splits a town into its own province and merges it back", () => {
     const { world, at, mine, a } = wide();
     foundSettlement(world, 0, at(60));
