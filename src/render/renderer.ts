@@ -205,9 +205,8 @@ export class Renderer {
         const p = own[key - 1], country = regional ? Math.floor(key / 100) : p?.country;
         if (country === undefined || country < 0 || !players[country]) continue;
         if (!regional && (key - 1 === this.hover || key - 1 === this.selected)) {
-          ctx.globalAlpha = 0.09;
-          ctx.fillStyle = players[country].color;
-          ctx.fill(path);
+          // Outline only: this path is loose border segments, and filling it draws a checkerboard.
+          ctx.globalAlpha = 0.6; ctx.strokeStyle = players[country].color; ctx.lineWidth = 2 / s; ctx.stroke(path);
         }
         ctx.globalAlpha = regional ? 0.2 : 0.14; // internal divisions stay well under national borders
         ctx.strokeStyle = "rgba(43,36,29,0.9)";

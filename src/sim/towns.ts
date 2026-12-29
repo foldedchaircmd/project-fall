@@ -72,6 +72,7 @@ function layout(w: World, s: Settlement, capital: boolean): Town {
 /** True if no building or field of any town already covers this spot (offsets from town s). */
 function open(w: World, s: Settlement, dx: number, dy: number): boolean {
   const c = xy(w, s.tile), x = c.x + dx, y = c.y + dy;
+  for (const ox of [-1, 1]) for (const oy of [-1, 1]) if (w.grid.terrain.get(tileAt(w, Math.floor(x + ox), Math.floor(y + oy))) === Terrain.Mountain) return false;
   return w.admin.settlements.every((o) => {
     const town = w.admin.towns[o.id];
     if (!town) return true;
@@ -235,7 +236,7 @@ export function tickTowns(w: World): void {
       for (let y = Math.floor(at.y + f.y - 0.5); y <= Math.floor(at.y + f.y + 2.1); y++)
         for (let x = Math.floor(at.x + f.x - 0.5); x <= Math.floor(at.x + f.x + 3.1); x++) {
           const i = tileAt(w, x, y);
-          if (i < 0 || w.grid.terrain.get(i) === Terrain.Ocean || w.admin.wet?.has(i)) return false;
+          if (i < 0 || w.grid.terrain.get(i) === Terrain.Ocean || w.grid.terrain.get(i) === Terrain.Mountain || w.admin.wet?.has(i)) return false;
         }
       return true;
     };

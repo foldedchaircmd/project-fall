@@ -79,7 +79,8 @@ export function foundSettlement(w: World, country: number, tile: number, free = 
   if (g.terrain.get(tile) === Terrain.Ocean || g.owner.get(tile) !== country) return "Found settlements on your own land.";
   if (g.terrain.get(tile) === Terrain.Mountain) return "Mountains are too steep to settle.";
   const width = g.width, near = (t: number) => Math.hypot((t % width) - (tile % width), Math.floor(t / width) - Math.floor(tile / width)) / a.cell;
-  if (a.settlements.some((s) => near(s.tile) < 4)) return "Too close to another settlement.";
+  if (a.settlements.some((s) => near(s.tile) < 7)) return "Too close to another settlement.";
+  for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) if (g.terrain.get(tile + y * width + x) === Terrain.Mountain) return "Too close to the mountains to build a town.";
   const cost = free ? 0 : cityCost(w, country);
   if (state.treasury < cost) return `A new city costs ${cost}. Treasury: ${Math.floor(state.treasury)}.`;
   gold(state, "founding", -cost);
@@ -427,7 +428,9 @@ export function tickAdmin(w: World): void {
     state.unorganised = Math.max(0, w.players[country].tiles / unit - organised[country]);
     // Running land never takes more than 70% of tax, so sprawl hurts without locking a country up.
     const land = state.upkeep - development[country] + state.unorganised * 0.0001;
-    state.upkeep = Math.min(land, state.income * 0.7) + development[country];
+    // Running costs, works included, never exceed 80% of tax, so a town always saves something.
+    state.upkeep = Math.min(land + development[country], state.income * 0.8);
+    if (state.capital !== null) gold(state, "crown rents", 0.5);
     gold(state, "tax", state.income);
     gold(state, "upkeep", -state.upkeep);
     if (state.treasury >= 0) return;

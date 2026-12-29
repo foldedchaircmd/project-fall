@@ -79,9 +79,9 @@ function townLayer(w: World, town: Town, id: number): Layer {
   g.lineCap = g.lineJoin = "round";
   const run = (p: [number, number][]) => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)))); g.stroke(); };
   const road = ["#a58a5c", "#c3ac7e", "#bfb194", "#c9bea3", "#d8cfba"][town.tier];
-  for (const [color, extra] of [["#66533a", 0.12], [road, 0]] as const) { g.strokeStyle = color; g.lineWidth = (ROAD * (town.tier ? 2 : 1.5) + extra) * PX; served.forEach(run); }
+  for (const [color, extra] of [[road, 0]] as const) { g.strokeStyle = color; g.lineWidth = (ROAD * (town.tier ? 2 : 1.5) + extra) * PX; served.forEach(run); }
   const diamond = (c: CanvasRenderingContext2D, x: number, y: number, hw: number) => { c.beginPath(); c.moveTo(x - hw, y); c.lineTo(x, y - hw / 2); c.lineTo(x + hw, y); c.lineTo(x, y + hw / 2); c.fill(); };
-  if (done.length) { g.fillStyle = "#66533a"; diamond(g, X(0), Y(0), 2.9 * PX + 3); g.fillStyle = road; diamond(g, X(0), Y(0), 2.9 * PX); }
+  if (done.length) { g.fillStyle = road; diamond(g, X(0), Y(0), 2.9 * PX); }
   // Staggered setts and kerb stones on paved streets; loose pebbles on earth ones. Drawn once into the cached layer.
   const half = (ROAD * (town.tier ? 2 : 1.5) * PX) / 2;
   for (const p of served) {
@@ -241,9 +241,13 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
       quad("#4a3a22", 0, 0.08); quad("#8d7a4c", 0); quad("#6d5331", 0.07);
       for (let k = 0; k < 5; k++) {
         const v = 0.15 + k * 0.2;
-        row("#563f25", v + 0.07, 0.05);
-        row(i % 3 ? "#b89c4e" : "#718a42", v, 0.09, [0.13, 0.04]);
-        if (s > 6) row(i % 3 ? "#dcc476" : "#93aa58", v - 0.025, 0.035, [0.06, 0.11]);
+        row("#4f3820", v + 0.07, 0.06);
+        const wheat = i % 3 !== 0, tall = (0.05 + 0.13 * grown) * s;
+        for (let u = 0.14; u < A - 0.1; u += s > 6 ? 0.11 : 0.22) {
+          const jit = ((k * 7 + Math.round(u * 40) + i) % 3) * 0.012, [px, py] = P(u + jit, v);
+          ctx.fillStyle = wheat ? "#a8842f" : "#4f6d2c"; ctx.fillRect(px - s * 0.03, py - tall * 0.6, s * 0.06, tall * 0.6);
+          ctx.fillStyle = wheat ? (grown > 0.6 ? "#e8c766" : "#a9b255") : "#8cb04e"; ctx.fillRect(px - s * 0.045, py - tall, s * 0.09, tall * 0.5);
+        }
       }
       ctx.setLineDash([]);
       // Fence posts along the two near edges.
@@ -262,8 +266,8 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     for (let i = 0; i <= upTo; i++) i ? ctx.lineTo(X(p[i][0]), Y(p[i][1])) : ctx.moveTo(X(p[0][0]), Y(p[0][1]));
     const line = (color: string, wide: number, dash: number[] = []) => { ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, s * wide); ctx.setLineDash(dash.map((d) => d * s)); ctx.stroke(); };
     if (r.level === 0) line("#8a6c42", 0.14, [0.5, 0.35]);
-    else if (r.level === 1) { line("#5c4a2c66", 0.62); line("#6e5433", 0.42); line("#b59462", 0.28); line("#8a6c42", 0.08, [0.3, 0.2]); line("#d8c090", 0.05, [0.08, 0.55]); }
-    else if (r.level === 2) { line("#5c4a2c66", 0.76); line("#4d3a24", 0.55); line("#c2a574", 0.42); line("#8a6c42", 0.26); line("#c2a574", 0.12); line("#e2cfa0", 0.05, [0.1, 0.4]); } // ruts
+    else if (r.level === 1) { line("#b59462", 0.28); line("#8a6c42", 0.08, [0.3, 0.2]); line("#d8c090", 0.05, [0.08, 0.55]); }
+    else if (r.level === 2) { line("#c2a574", 0.42); line("#8a6c42", 0.26); line("#c2a574", 0.12); line("#e2cfa0", 0.05, [0.1, 0.4]); } // ruts
     else {
       line("#4d3a24", 0.75);
       line("#eee8d6", 0.66, [0.22, 0.22]); // edge stones
