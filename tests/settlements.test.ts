@@ -18,9 +18,9 @@ test("more towns work more farmland, and Food priority adds output", () => {
 });
 
 test("settlement buildings fade in at medium zoom, independently of terrain detail LOD", () => {
-  expect(settlementDetailAlpha(2)).toBe(0);
-  expect(settlementDetailAlpha(2.5)).toBe(0);
-  expect(settlementDetailAlpha(3.5)).toBeCloseTo(0.5);
-  expect(settlementDetailAlpha(4.5)).toBe(1);
+  expect(settlementDetailAlpha(1)).toBe(0);
+  expect(settlementDetailAlpha(1.5)).toBe(0);
+  expect(settlementDetailAlpha(2.5)).toBeCloseTo(0.5);
+  expect(settlementDetailAlpha(3.5)).toBe(1);
   expect(settlementDetailAlpha(8)).toBe(1);
 });
