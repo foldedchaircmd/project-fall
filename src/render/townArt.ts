@@ -21,8 +21,8 @@ const SIZE = Object.fromEntries(Object.entries(ART_PX).map(([k, [w, h]]) => [k, 
 const FOOT: Record<Kind, number> = { house: 1, market: 1, workshop: 1, barn: 1, granary: 1, barracks: 1, academy: 1, guildHall: 1.8, monument: 1.9, hall: 1.8, hut: 0.6, mine: 0.6 };
 const PX = 32; // cached pixels per tile
 const sprites = new Map<string, HTMLCanvasElement>();
-function sprite(kind: keyof typeof ART | Kind, stage = 0, look = 0, turn = false, style: Style = "classical"): HTMLCanvasElement {
-  const key = `${kind}${stage}:${look}${turn}${style}`;
+function sprite(kind: keyof typeof ART | Kind, stage = 0, look = 0, turn = false, style: Style = "classical", family = style): HTMLCanvasElement {
+  const key = `${kind}${stage}:${look}${turn}${style}:${family}`;
   let c = sprites.get(key);
   if (c) return c;
   c = document.createElement("canvas");
@@ -35,7 +35,7 @@ function sprite(kind: keyof typeof ART | Kind, stage = 0, look = 0, turn = false
   } else {
     [c.width, c.height] = ART_PX[kind];
     const artKind = kind === "guildHall" ? "hall" : kind;
-    paintBuilding(g, artKind as Art, stage, c.width, c.height, look, turn, style);
+    paintBuilding(g, artKind as Art, stage, c.width, c.height, look, turn, style, family);
   }
   sprites.set(key, c);
   return c;
@@ -46,7 +46,7 @@ type Layer = { key: string; canvas: HTMLCanvasElement; x: number; y: number; w: 
 /** Streets, walls and finished buildings, redrawn only when the town changes. */
 function townLayer(w: World, town: Town, id: number): Layer {
   const done = town.buildings.filter((b) => w.tick - b.at >= SCAFFOLD).sort((p, q) => p.y - q.y);
-  const key = JSON.stringify([id, town.tier, town.walled, town.revision ?? 0, done.map((b) => [b.x, b.y, b.kind, b.stage ?? 0, b.look ?? 0, b.turn ?? false, b.style ?? "classical", b.door ?? null])]);
+  const key = JSON.stringify([id, town.tier, town.walled, town.culture ?? null, town.family ?? null, town.revision ?? 0, done.map((b) => [b.x, b.y, b.kind, b.stage ?? 0, b.look ?? 0, b.turn ?? false, b.style ?? "classical", b.family ?? null, b.door ?? null])]);
   let layer = layers.get(town);
   if (layer?.key === key) return layer;
   const canvas = layer?.canvas ?? document.createElement("canvas");
@@ -88,7 +88,7 @@ function townLayer(w: World, town: Town, id: number): Layer {
   walls(false);
   // Back to front, each sprite standing on the front of its plot.
   for (const b of done) {
-    const img = sprite(b.kind, b.stage, b.look, b.turn, b.style);
+    const img = sprite(b.kind, b.stage, b.look, b.turn, b.style, b.family);
     const [bw, bh] = SIZE[b.kind].map((n) => n * PX);
     g.drawImage(img, Math.round(X(b.x) - bw / 2), Math.round(Y(b.y + FOOT[b.kind]) - bh), Math.round(bw), Math.round(bh));
   }
@@ -173,7 +173,7 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     ctx.drawImage(layer.canvas, X(c.x + layer.x), Y(c.y + layer.y), layer.w * s, layer.h * s);
     // Only building sites and outlying works are drawn live.
     for (const b of [...town.works, ...town.buildings.filter((q) => w.tick - q.at < SCAFFOLD)]) {
-      const img = sprite(b.kind, b.stage, b.look, b.turn, b.style);
+      const img = sprite(b.kind, b.stage, b.look, b.turn, b.style, b.family);
       const bw = SIZE[b.kind][0] * s, bh = SIZE[b.kind][1] * s, x = X(c.x + b.x) - bw / 2, y = Y(c.y + b.y + FOOT[b.kind]) - bh;
       const t = Math.min(1, (w.tick - b.at) / SCAFFOLD);
       if (t >= 1) {

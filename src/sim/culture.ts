@@ -31,4 +31,4 @@ export function cultureProfile(name: string | undefined): CultureProfile {
 }
 export const STYLES: Record<string, Style> = Object.fromEntries(Object.entries(CULTURE_PROFILES).map(([name, value]) => [name, value.style]));
 export const landmarkLook = (landmark: Landmark): number =>
-  landmark === "amphitheatre" ? 0 : landmark === "theatre" ? 1 : landmark === "temple" || landmark === "ziggurat" ? 2 : landmark === "greatHall" ? 3 : -1;
+  landmark === "amphitheatre" ? 0 : landmark === "theatre" ? 1 : landmark === "temple" ? 2 : landmark === "greatHall" ? 3 : landmark === "ziggurat" ? 4 : -1;

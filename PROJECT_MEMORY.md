@@ -294,3 +294,6 @@ Unfinished / limits
 - Ports and bridges remain deferred until real naval trade and proper river-crossing pathfinding exist; do not expose decorative-only construction options.
 - Updated settlement cache invalidation to include position, kind, stage, appearance, orientation, culture style, doors, walls and town revision. This avoids stale sprites when built facilities or upgrades change the town.
 - Follow-up validation: run type-check, full test suite and production build on this commit. Browser gameplay and real frame-time testing remain unverified unless separately performed.
+
+- Follow-up implementation detail: each settlement stores its deterministic district seed and cultural family. The family identifier is carried on individual buildings, passed through the sprite cache and exposed to the painter as a future art-family hook. The current painter still renders the three established material palettes until Claude supplies family-specific artwork; the simulation no longer loses the exact family identity.
+- Follow-up compile-safety: AI's shared construction priority is explicitly typed as BuildingId. District classification uses the same persisted seed during natural growth and player/AI construction, so quarters do not shift between systems.

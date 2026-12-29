@@ -9,8 +9,8 @@ import type { World } from "./world";
 
 export type Kind = "hall" | "house" | "market" | "workshop" | "barn" | "hut" | "mine" | "granary" | "barracks" | "academy" | "guildHall" | "monument";
 export interface Spot { x: number; y: number }
-export interface Built extends Spot { kind: Kind; at: number; stage?: number; look?: number; turn?: boolean; door?: [number, number]; style?: Style }
-export interface Town { great?: Spot; /** Next rebuild; kept apart so upgrades never slow new building. */ renew?: number; construction?: import("./settlementBuildings").BuildingConstruction; walled?: boolean; revision?: number; layout: Layout; streets: Line[]; slots: (Spot & { door?: [number, number] })[]; plots: Spot[]; buildings: Built[]; fields: Built[]; works: Built[]; tier: number; next: number; nextField: number; target: number }
+export interface Built extends Spot { kind: Kind; at: number; stage?: number; look?: number; turn?: boolean; door?: [number, number]; style?: Style; family?: string }
+export interface Town { great?: Spot; /** Next rebuild; kept apart so upgrades never slow new building. */ renew?: number; construction?: import("./settlementBuildings").BuildingConstruction; walled?: boolean; revision?: number; culture?: string; family?: string; districtSeed?: number; layout: Layout; streets: Line[]; slots: (Spot & { door?: [number, number] })[]; plots: Spot[]; buildings: Built[]; fields: Built[]; works: Built[]; tier: number; next: number; nextField: number; target: number }
 export interface Road { from: number; to: number; path: number[]; done: number; finished: boolean; open: boolean; wear: number; level: number }
 
 /** 0 faint track, 1 dirt, 2 packed, 3 paved (which also needs development). */
@@ -66,7 +66,7 @@ function layout(w: World, s: Settlement, capital: boolean): Town {
   const great = greatSite(lines, (x, y) => mine(x, y) && slots.every((q) => Math.abs(q.x - x) >= (GREAT.w + PLOT.w) / 2 || Math.abs(q.y - y) >= (GREAT.h + PLOT.h) / 2) && [-2, 2].every((ox) => [-2, 2].every((oy) => dry(w, c.x + x + ox, c.y + y + oy * 0.8))));
   const clear = (x: number, y: number, hw: number, hh: number) => !great || Math.abs(great.x - x) >= GREAT.w / 2 + hw || Math.abs(great.y - y) >= GREAT.h / 2 + hh;
   const byD = (a: { d: number }, b: { d: number }) => a.d - b.d;
-  return { layout: kind, streets: lines, great, slots: slots.sort(byD), plots: plots.filter((q) => clear(q.x + 1.3, q.y + 0.8, 1.3, 0.8)).sort(byD), buildings: [], fields: [], works: [], tier: 0, next: w.tick + 5, nextField: w.tick + 20, target: 4, walled: false, revision: 0 };
+  return { layout: kind, streets: lines, great, slots: slots.sort(byD), plots: plots.filter((q) => clear(q.x + 1.3, q.y + 0.8, 1.3, 0.8)).sort(byD), buildings: [], fields: [], works: [], tier: 0, next: w.tick + 5, nextField: w.tick + 20, target: 4, walled: false, revision: 0, districtSeed: hash(seed, s.id, 23) };
 }
 
 /** True if no building or field of any town already covers this spot (offsets from town s). */
@@ -89,7 +89,10 @@ function nearby(w: World, s: Settlement, terrain: number, count: number, kind: K
     const a = ((i + (s.id % 7)) / (r * 6)) * Math.PI * 2;
     const x = Math.round(Math.cos(a) * r), y = Math.round(Math.sin(a) * r);
     const t = tileAt(w, c.x + x, c.y + y);
-    if (t >= 0 && w.grid.terrain.get(t) === terrain && found.every((f) => Math.hypot(f.x - x, f.y - y) > 3)) found.push({ x, y, kind, at: w.tick });
+    if (t >= 0 && w.grid.terrain.get(t) === terrain && found.every((f) => Math.hypot(f.x - x, f.y - y) > 3)) {
+      const profile = cultureProfile(w.admin.countries[s.country]?.culture);
+      found.push({ x, y, kind, at: w.tick, style: profile.style, family: profile.family });
+    }
   }
   return found;
 }
@@ -180,12 +183,15 @@ export function tickTowns(w: World): void {
     const pros = s.prosperity ?? 0, dev = p.development;
     const tier = people >= (capital ? 40 : 60) && pros >= 85 && dev >= 4 ? 4 : people >= 25 && pros >= 80 && dev >= 3 ? 3 : people >= 12 && pros >= 50 && dev >= 2 ? 2 : people >= 4 && pros >= 20 ? 1 : 0;
     town.tier = tier;
-    const profile = cultureProfile(a.countries[s.country].culture ?? w.players[s.country]?.name);
+    const culture = a.countries[s.country].culture ?? w.players[s.country]?.name ?? "unknown";
+    const profile = cultureProfile(culture);
     const style = profile.style;
-    const seed = hash(a.seed, s.id, 23);
+    town.culture = culture;
+    town.family = profile.family;
+    const seed = town.districtSeed ?? hash(a.seed, s.id, 23);
     // Only cultures with a defined landmark tradition receive one; mobile peoples do not get an arbitrary monument.
     if (tier >= 3 && profile.landmark !== "none" && town.great && town.buildings.length > 5 && w.tick >= town.next && !town.buildings.some((b) => b.kind === "monument")) {
-      town.buildings.push({ x: town.great.x, y: town.great.y, kind: "monument", at: w.tick, stage: tier, style, look: landmarkLook(profile.landmark) });
+      town.buildings.push({ x: town.great.x, y: town.great.y, kind: "monument", at: w.tick, stage: tier, style, family: profile.family, look: landmarkLook(profile.landmark) });
       town.revision = (town.revision ?? 0) + 1;
       town.next = w.tick + 90;
     }
@@ -209,7 +215,7 @@ export function tickTowns(w: World): void {
       if (!slot) { town.next = w.tick + 90; continue; }
       const same = town.buildings.filter((b) => b.kind === kind);
       const form = appearance(slot, slot.door, same, hash(a.seed, s.id, Math.round(slot.x * 31 + slot.y * 977)));
-      town.buildings.push({ x: slot.x, y: slot.y, door: slot.door, kind, at: w.tick, stage, style, ...form });
+      town.buildings.push({ x: slot.x, y: slot.y, door: slot.door, kind, at: w.tick, stage, style, family: profile.family, ...form });
       town.revision = (town.revision ?? 0) + 1;
       town.next = w.tick + 90;
     }

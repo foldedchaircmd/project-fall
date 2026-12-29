@@ -17,7 +17,7 @@ const ROOFS: Record<Style, Mat[]> = { classical: [THATCH, TILE, TILE, TILE, RED]
 /** House footprints: cottage, narrow tall house, long house, house with side wing. */
 const HOUSES: [number, number][] = [[34, 28], [25, 27], [40, 23], [37, 26]];
 
-export function paintBuilding(g: G, kind: Art, stage: number, W: number, H: number, look = 0, turn = false, style: Style = "classical"): void {
+export function paintBuilding(g: G, kind: Art, stage: number, W: number, H: number, look = 0, turn = false, style: Style = "classical", _family = style): void {
   const size: Record<Art, [number, number]> = { house: [34, 28], market: [35, 31], workshop: [34, 29], barn: [36, 27], hall: [52, 44], hut: [18, 15], mine: [18, 15], granary: [34, 28], barracks: [36, 28], academy: [34, 30], monument: [56, 52] };
   const [A, B] = kind === "house" ? HOUSES[look] : size[kind], ox = W / 2 - ((turn ? B - A : A - B)) / 2, oy = H - 3 - (A + B) / 2;
   const screen = (u: number, v: number, z = 0): [number, number] => [Math.round(ox + u - v), Math.round(oy + (u + v) / 2 - z)];
@@ -163,10 +163,21 @@ export function paintBuilding(g: G, kind: Art, stage: number, W: number, H: numb
     walls(6, 6, 28, 21, h, mat); for (const v of [9, 15]) win("r", 28, v, 12); hole("l", 21, 14, 6, 6, 10);
     for (let u = 7; u <= 27; u += 5) column(u, 25, 6, h - 2);
     box(5, 20, 29, 27, h - 2, h + 1, MARBLE); roof(5, 5, 29, 27, h + 1, 9, tile, true, mat);
-  } else if (kind === "monument" && (look === 2 || (style === "eastern" && look !== 3))) { // stepped temple / ziggurat
-    for (let k = 0; k < 3; k++) { const i = k * 8; walls(2 + i, 2 + i, 54 - i, 50 - i, 14, SAND); if (k) box(2 + i, 2 + i, 54 - i, 50 - i, k * 14, k * 14 + 14, SAND); else continue; for (let u = 6 + i; u < 50 - i; u += 7) line(SAND[2], at(u, 50 - i, k * 14), at(u, 50 - i, k * 14 + 11), 2); }
-    for (let k = 0; k < 9; k++) box(24, 34 + (8 - k) * 2, 32, 36 + (8 - k) * 2, 0, (k + 1) * 4.6, MUD);
-    box(20, 20, 36, 32, 42, 54, MARBLE); hole("l", 32, 25, 6, 42, 8); box(19, 19, 37, 33, 54, 57, ["#4f86b0", "#33607f", "#254a63"]);
+  } else if (kind === "monument" && look === 4) { // Mesopotamian ziggurat: stepped platforms with a processional stair
+    for (let k = 0; k < 4; k++) {
+      const inset = k * 7, z = k * 11;
+      box(2 + inset, 2 + inset, 54 - inset, 50 - inset, z, z + 11, SAND);
+      for (let u = 7 + inset; u < 50 - inset; u += 8) line("#87653f", at(u, 50 - inset, z + 3), at(u, 50 - inset, z + 9), 1.5);
+    }
+    for (let k = 0; k < 8; k++) box(25, 34 + (7 - k) * 2, 31, 36 + (7 - k) * 2, 0, (k + 1) * 5.4, MUD);
+    box(20, 20, 36, 32, 44, 55, MUD); box(19, 19, 37, 33, 55, 58, RED);
+  } else if (kind === "monument" && look === 2) { // monumental temple gate and sanctuary
+    box(3, 5, 23, 29, 0, 34, SAND); box(37, 5, 57, 29, 0, 34, SAND);
+    for (const u of [7, 14, 42, 49]) line("#87653f", at(u, 29, 3), at(u, 29, 31), 2);
+    box(23, 9, 37, 31, 0, 23, STONE); hole("l", 31, 26, 9, 0, 17);
+    box(3, 4, 57, 30, 34, 38, SAND);
+    for (const u of [8, 18, 42, 52]) column(u, 32, 0, 18);
+    roof(5, 4, 55, 32, 38, 8, THATCH, false, SAND);
   } else if (kind === "monument" && (look === 3 || style === "timber")) { // great hall
     box(2, 2, 54, 50, 0, 3, STONE);
     walls(8, 10, 48, 40, 22, HALF); hole("l", 40, 24, 9, 3, 13); for (const u of [12, 39]) win("l", 40, u, 12);

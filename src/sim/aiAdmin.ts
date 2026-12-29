@@ -3,6 +3,7 @@ import { crowded as tooClose } from "./towns";
 import { cityCost, foundSettlement, invest } from "./admin";
 import { Terrain } from "./grid";
 import { BUILDING_CATALOGUE, canStartConstruction, startConstruction } from "./settlementBuildings";
+import type { BuildingId } from "./settlementBuildings";
 import type { World } from "./world";
 
 /** Best spot for a new town: unorganised land first, then far from existing towns. */
@@ -50,7 +51,9 @@ export function tickAdminAI(w: World): void {
     // AI towns invest using the exact same unlock, stock, price and build-time rules as the player.
     if (!deficit) {
       const foodNeedsStorage = state.eco.stock.food > 350 && state.eco.flow.food > 0;
-      const order = ["market", ...(foodNeedsStorage ? ["granary"] : []), "barracks", "guildHall", "academy"] as const;
+      const order: BuildingId[] = ["market"];
+      if (foodNeedsStorage) order.push("granary");
+      order.push("barracks", "guildHall", "academy");
       const candidates = [...towns].sort((x, y) => y.population - x.population);
       let started = false;
       for (const settlement of candidates) {

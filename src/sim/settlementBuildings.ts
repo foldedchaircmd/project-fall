@@ -54,7 +54,7 @@ function availablePlot(w: World, townId: number, def: BuildingDefinition): Town[
   if (!town) return undefined;
   const reserved = town.construction?.plot;
   return town.slots.find((slot) => {
-    if (district(slot, w.admin.seed + townId, town.layout) !== def.district) return false;
+    if (district(slot, town.districtSeed ?? (w.admin.seed + townId), town.layout) !== def.district) return false;
     if (reserved && Math.abs(reserved.x - slot.x) < PLOT.w && Math.abs(reserved.y - slot.y) < PLOT.h) return false;
     return town.buildings.every((b) => Math.abs(b.x - slot.x) >= PLOT.w || Math.abs(b.y - slot.y) >= PLOT.h);
   });
@@ -112,7 +112,7 @@ export function tickBuildingConstruction(w: World, townId: number): void {
     town.buildings.push({
       x: job.plot.x, y: job.plot.y, door: job.plot.door,
       kind: job.id as Kind, at: w.tick - BUILDING_FINISH_TICKS,
-      stage: town.tier, style, look: job.plot.look, turn: job.plot.turn,
+      stage: town.tier, style, family: cultureProfile(s.country >= 0 ? w.admin.countries[s.country]?.culture : undefined).family, look: job.plot.look, turn: job.plot.turn,
     });
   }
   town.construction = undefined;
