@@ -93,9 +93,11 @@ export function paintProp(g: G, kind: Prop): void {
         box(11, 16, -1.5, 1.5, tall + 8, tall + 11, hide);
         box(10, 12, -0.5, 0.5, tall + 6, tall + 13, ["#3a2a1c", "#3a2a1c", "#3a2a1c"]);
       } else {
-        box(11, 16, -2, 2, tall + 2, tall + 7, hide);
-        line("#f4ebd2", at(13, -2, tall + 7), at(14, -5, tall + 11), 1.6);
-        line("#f4ebd2", at(13, 2, tall + 7), at(14, 5, tall + 11), 1.6);
+        box(12, 16, -2, 2, tall, tall + 6, hide);
+        box(16, 17, -1.5, 1.5, tall, tall + 3, ["#6b5036", "#59412b", "#4a3424"]); // muzzle
+        if (!up) rect("#2a1d12", ...at(15, 2, tall + 5), 2, 2); // eye
+        line("#f4ebd2", at(13, -2, tall + 6), at(14, -5, tall + 11), 1.6);
+        line("#f4ebd2", at(13, 2, tall + 6), at(14, 5, tall + 11), 1.6);
       }
     };
     head();

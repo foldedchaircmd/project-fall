@@ -10,11 +10,6 @@ import { cartCount, SCAFFOLD, type Town, type Kind, type Road } from "../sim/tow
 import type { World } from "../sim/world";
 import type { Camera } from "./renderer";
 
-const INK: Record<string, string> = { k: "#3a2a1c", r: "#b8452f", R: "#8f2f22", w: "#ead9b0", W: "#c8b187", d: "#5a3b22", s: "#8d8a83", S: "#bbb7ac", y: "#e5b84b", b: "#3f6ea5", t: "#a57a43", g: "#4d6b35" };
-const ART: Record<"ox" | "horse", string[]> = {
-  ox: [".wwww.........", "wwwwww..y...kk", "wwwwww..b..ddd", "ttttttttttdddd", ".kk...kk..d..d", ".kk...kk..d..d"],
-  horse: [".wwww.......d.", "wwwwww..y...dd", "wwwwww..b..kd.", "ttttttttttttt.", ".kk...kk..t..t", ".kk...kk..t..t"],
-};
 /** Sprite canvas in art pixels; on the map 28 of them span a tile, so roofs may rise above the plot. */
 const ART_PX: Record<Kind, [number, number]> = { house: [70, 98], market: [70, 82], workshop: [70, 90], barn: [70, 82], hall: [106, 126], guildHall: [106, 126], granary: [70, 86], barracks: [70, 86], academy: [70, 86], monument: [124, 120], hut: [38, 36], mine: [38, 36] };
 const BUILDING_SCALE = 1.2; // Give individual structures more presence without changing town simulation spacing.
@@ -23,23 +18,16 @@ const SIZE = Object.fromEntries(Object.entries(ART_PX).map(([k, [w, h]]) => [k, 
 const FOOT: Record<Kind, number> = { house: 1, market: 1, workshop: 1, barn: 1, granary: 1, barracks: 1, academy: 1, guildHall: 1.8, monument: 1.9, hall: 1.8, hut: 0.6, mine: 0.6 };
 const PX = 32; // cached pixels per tile
 const sprites = new Map<string, HTMLCanvasElement>();
-function sprite(kind: keyof typeof ART | Kind, stage = 0, look = 0, turn = false, style: Style = "classical", family: string = style): HTMLCanvasElement {
+function sprite(kind: Kind, stage = 0, look = 0, turn = false, style: Style = "classical", family: string = style): HTMLCanvasElement {
   const key = `${kind}${stage}:${look}${turn}${style}:${family}`;
   let c = sprites.get(key);
   if (c) return c;
   c = document.createElement("canvas");
   const g = c.getContext("2d")!;
-  const box = (color: string, x: number, y: number, w: number, h: number) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
-  if (kind === "ox" || kind === "horse") {
-    const rows = ART[kind];
-    c.width = rows[0].length; c.height = rows.length;
-    rows.forEach((row, y) => [...row].forEach((ch, x) => { if (INK[ch]) box(INK[ch], x, y, 1, 1); }));
-  } else {
-    [c.width, c.height] = ART_PX[kind];
-    const artKind = kind === "guildHall" ? "hall" : kind;
-    paintBuilding(g, artKind as Art, stage, c.width, c.height, look, turn, style, family);
-    outline(g, c.width, c.height);
-  }
+  [c.width, c.height] = ART_PX[kind];
+  const artKind = kind === "guildHall" ? "hall" : kind;
+  paintBuilding(g, artKind as Art, stage, c.width, c.height, look, turn, style, family);
+  outline(g, c.width, c.height);
   sprites.set(key, c);
   return c;
 }
@@ -354,11 +342,9 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
       const x = X(p[k][0] + (p[k + 1][0] - p[k][0]) * f), y = Y(p[k][1] + (p[k + 1][1] - p[k][1]) * f);
       if (!onScreen(x, y, s)) continue;
       ctx.globalAlpha = detail;
-      const left = (p[k + 1][0] - p[k][0]) * (phase > n ? -1 : 1) < 0;
-      ctx.save();
-      ctx.translate(x, y); ctx.scale(left ? -1 : 1, 1);
-      ctx.drawImage(sprite(i % 2 ? "horse" : "ox"), -s * 0.8, -s * 0.5, s * 1.6, (s * 1.6 * 6) / 14);
-      ctx.restore();
+      // Four headings: the sprites face right, and are mirrored to face left.
+      const way = phase > n ? -1 : 1, dx = (p[k + 1][0] - p[k][0]) * way, up = (p[k + 1][1] - p[k][1]) * way < 0;
+      drawProp(ctx, `${i % 2 ? "horse" : "ox"}${up ? "Up" : ""}`, x, y, s, dx < 0);
     }
   }
   ctx.restore();
