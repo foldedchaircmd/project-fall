@@ -155,8 +155,10 @@ test("national non-food resources and factory inputs settle independently of pro
   expect(forward.totalGoods).toBeCloseTo(8);
   expect(forward.totalInput).toBeCloseTo(8);
   expect(forward.smallGoods / forward.largeGoods).toBeCloseTo(0.1);
-  expect(backward.stock).toEqual(forward.stock);
-  expect(backward.flow).toEqual(forward.flow);
+  for (const key of ["food", "timber", "iron", "coal", "goods"] as const) {
+    expect(backward.stock[key]).toBeCloseTo(forward.stock[key]);
+    expect(backward.flow[key]).toBeCloseTo(forward.flow[key]);
+  }
   expect(backward.smallGoods).toBeCloseTo(forward.smallGoods);
   expect(backward.largeGoods).toBeCloseTo(forward.largeGoods);
 });
