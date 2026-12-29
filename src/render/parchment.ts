@@ -5,66 +5,114 @@ type Cam = { x: number; y: number; scale: number };
 /** 0 when zoomed in (terrain), 1 when far out. */
 export const farness = (s: number) => Math.max(0, Math.min(1, (4.5 - s) / 2));
 
-type Name = { id: number; x: number; y: number; angle: number; long: number; thick: number };
+type Name = { id: number; x: number; y: number; angle: number; fit: number; text: string; widths: number[]; em: number; people: string };
 let names: Name[] = [], placed = 0, world: World | undefined;
 
-/** Fit each name to its nation's largest connected territory, so outlying land never drags it off. */
-function place(w: World): Name[] {
+const face = (weight: number, size: number) => `${weight} ${size}px Cinzel, 'Palatino Linotype', Georgia, serif`;
+const ANGLES = [0, -0.25, 0.25, -0.5, 0.5, -0.8, 0.8, -1.05, 1.05];
+
+/**
+ * Lay each name along the roomiest straight run of its nation's largest territory,
+ * so it never crosses an enclave, a neighbour or a bay, and leans away from the capital.
+ */
+function place(ctx: CanvasRenderingContext2D, w: World): Name[] {
   const { owner, width, height } = w.grid, k = Math.max(1, Math.ceil(width / 320));
-  const cols = Math.ceil(width / k), rows = Math.ceil(height / k), ids = new Int32Array(cols * rows), seen = new Uint8Array(cols * rows);
-  for (let i = 0; i < ids.length; i++) ids[i] = owner.get(Math.min(height - 1, Math.floor(i / cols) * k) * width + Math.min(width - 1, (i % cols) * k));
+  const cols = Math.ceil(width / k), rows = Math.ceil(height / k), size = cols * rows;
+  const ids = new Int32Array(size), seen = new Uint8Array(size), room = new Float32Array(size);
+  for (let i = 0; i < size; i++) ids[i] = owner.get(Math.min(height - 1, Math.floor(i / cols) * k) * width + Math.min(width - 1, (i % cols) * k));
+  // Distance from every cell to the nearest border (two-pass chamfer).
+  for (let i = 0; i < size; i++) {
+    const x = i % cols, id = ids[i];
+    room[i] = x === 0 || x === cols - 1 || i < cols || i >= size - cols || ids[i - 1] !== id || ids[i + 1] !== id || ids[i - cols] !== id || ids[i + cols] !== id ? 0.5 : 1e6;
+  }
+  const relax = (i: number, j: number, d: number) => { if (j >= 0 && j < size && room[j] + d < room[i]) room[i] = room[j] + d; };
+  for (let i = 0; i < size; i++) { relax(i, i - 1, 1); relax(i, i - cols, 1); relax(i, i - cols - 1, 1.41); relax(i, i - cols + 1, 1.41); }
+  for (let i = size - 1; i >= 0; i--) { relax(i, i + 1, 1); relax(i, i + cols, 1); relax(i, i + cols + 1, 1.41); relax(i, i + cols - 1, 1.41); }
+
   const best: number[][] = [];
-  for (let start = 0; start < ids.length; start++) {
+  for (let start = 0; start < size; start++) {
     const id = ids[start];
     if (id < 0 || seen[start]) continue;
     const part = [start]; seen[start] = 1;
     for (let n = 0; n < part.length; n++) {
       const i = part[n], x = i % cols;
-      for (const j of [x > 0 ? i - 1 : -1, x < cols - 1 ? i + 1 : -1, i - cols, i + cols]) if (j >= 0 && j < ids.length && !seen[j] && ids[j] === id) { seen[j] = 1; part.push(j); }
+      for (const j of [x > 0 ? i - 1 : -1, x < cols - 1 ? i + 1 : -1, i - cols, i + cols]) if (j >= 0 && j < size && !seen[j] && ids[j] === id) { seen[j] = 1; part.push(j); }
     }
     if (part.length > (best[id]?.length ?? 0)) best[id] = part;
   }
+
+  const people: number[] = [];
+  for (const p of w.admin.provinces) if (p.country >= 0) people[p.country] = (people[p.country] ?? 0) + p.population;
+
   return best.flatMap((part, id) => {
-    let x = 0, y = 0, a = 0, b = 0, c = 0;
-    for (const i of part) { x += i % cols; y += Math.floor(i / cols); }
-    x /= part.length; y /= part.length;
-    for (const i of part) { const u = (i % cols) - x, v = Math.floor(i / cols) - y; a += u * u; b += v * v; c += u * v; }
-    a /= part.length; b /= part.length; c /= part.length;
-    const mean = (a + b) / 2, spread = Math.hypot((a - b) / 2, c);
-    // A concave nation's centre can fall outside it: use its nearest own cell.
-    const near = part.reduce((p, q) => (Math.hypot((q % cols) - x, Math.floor(q / cols) - y) < Math.hypot((p % cols) - x, Math.floor(p / cols) - y) ? q : p));
-    if (ids[Math.round(y) * cols + Math.round(x)] !== id) { x = near % cols; y = Math.floor(near / cols); }
-    return [{ id, x: x * k, y: y * k, angle: Math.max(-0.75, Math.min(0.75, Math.atan2(2 * c, a - b) / 2)), long: Math.sqrt(mean + spread) * 3.1 * k, thick: Math.sqrt(Math.max(1, mean - spread)) * 3 * k }];
+    const player = w.players[id], text = player.name.toUpperCase(), gap = player.minor ? 0.05 : 0.1;
+    ctx.font = face(player.minor ? 500 : 600, 100);
+    const widths = [...text].map((l) => ctx.measureText(l).width / 100);
+    const em = widths.reduce((a, b) => a + b, 0) + gap * (text.length - 1);
+    let cx = 0, cy = 0, deepest = 0;
+    for (const i of part) { cx += i % cols; cy += Math.floor(i / cols); deepest = Math.max(deepest, room[i]); }
+    cx /= part.length; cy /= part.length;
+    const inner = part.filter((i) => room[i] >= deepest * 0.45), stride = Math.max(1, Math.floor(inner.length / 80));
+    const seat = w.admin.countries[id]?.capital, town = seat == null ? undefined : w.admin.settlements[seat];
+    const tx = town ? (town.tile % width) / k : -1e6, ty = town ? Math.floor(town.tile / width) / k : -1e6;
+    let found: { score: number; x: number; y: number; angle: number; fit: number } | undefined;
+    for (let n = 0; n < inner.length; n += stride) {
+      const x = inner[n] % cols, y = Math.floor(inner[n] / cols);
+      const off = 1 - Math.min(0.35, Math.hypot(x - cx, y - cy) / Math.sqrt(part.length) * 0.3);
+      for (const angle of ANGLES) {
+        const dx = Math.cos(angle), dy = Math.sin(angle);
+        let narrow = room[inner[n]];
+        for (let r = 1; ; r++) {
+          const ax = Math.round(x + dx * r), ay = Math.round(y + dy * r), bx = Math.round(x - dx * r), by = Math.round(y - dy * r);
+          if (ax < 0 || bx < 0 || ax >= cols || bx >= cols || ay < 0 || by < 0 || ay >= rows || by >= rows) break;
+          const a = ay * cols + ax, b = by * cols + bx;
+          if (ids[a] !== id || ids[b] !== id) break;
+          narrow = Math.min(narrow, room[a], room[b]);
+          // Font height in cells: limited by the run's length and by its tightest point.
+          const fit = Math.min((r * 2 * 0.86) / em, narrow * 1.7);
+          const along = (tx - x) * dx + (ty - y) * dy, across = (ty - y) * dx - (tx - x) * dy;
+          const hidden = Math.abs(along) < (fit * em) / 2 && Math.abs(across) < fit ? 0.7 : 1;
+          const score = fit * off * hidden * (1 - Math.abs(angle) * 0.14);
+          if (!found || score > found.score) found = { score, x, y, angle, fit };
+        }
+      }
+    }
+    if (!found) return [];
+    const n = people[id] ?? 0;
+    return [{ id, x: (found.x + 0.5) * k, y: (found.y + 0.5) * k, angle: found.angle, fit: found.fit * k, text, widths, em,
+      people: n >= 1000 ? `${(n / 1000).toFixed(1)}M` : n >= 0.1 ? `${n.toFixed(1)}k` : "" }];
   });
 }
 
 export function drawLabels(ctx: CanvasRenderingContext2D, w: World, cam: Cam): void {
-  if (world !== w || performance.now() - placed > 800) { world = w; placed = performance.now(); names = place(w); }
+  if (world !== w || performance.now() - placed > 1000) { world = w; placed = performance.now(); names = place(ctx, w); }
   const s = cam.scale, far = farness(s), X = (v: number) => (v - cam.x) * s, Y = (v: number) => (v - cam.y) * s;
   ctx.save();
   ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
-  const fade = Math.max(0, Math.min(1, (16 - s) / 6)); // names give way to towns up close
+  const fade = Math.max(0, Math.min(1, (13 - s) / 6)); // names give way to towns up close
   for (const n of names) {
-    const player = w.players[n.id], minor = !!player.minor, text = player.name.toUpperCase();
-    const weight = minor ? 500 : 700, gap = minor ? 0.08 : 0.2;
-    ctx.font = `${weight} 100px Cinzel, 'Palatino Linotype', Georgia, serif`;
-    const widths = [...text].map((l) => ctx.measureText(l).width / 100);
-    const em = widths.reduce((a, b) => a + b, 0) + gap * (text.length - 1);
-    const size = Math.min(minor ? 19 : 46, (n.long * s * 0.85) / em, n.thick * s * 0.55);
-    if (size < 9 || !fade) continue;
-    ctx.font = `${weight} ${size}px Cinzel, 'Palatino Linotype', Georgia, serif`;
-    ctx.globalAlpha = fade * (minor ? 0.66 : 0.55 + 0.33 * far);
-    ctx.strokeStyle = "rgba(240,228,198,0.38)"; ctx.lineWidth = Math.max(2, size * 0.13); ctx.fillStyle = "#20170f";
-    // Set the letters along a gentle arc, spaced by their own widths.
-    const span = em * size, radius = span * 2.2;
+    const minor = !!w.players[n.id].minor, weight = minor ? 500 : 600, gap = minor ? 0.05 : 0.1;
+    const size = Math.min(minor ? 16 : 38, n.fit * s);
+    if (size < (minor ? 9 : 10) || !fade) continue;
+    ctx.font = face(weight, size);
+    ctx.fillStyle = "#17100a";
+    ctx.globalAlpha = fade * (minor ? 0.74 : 0.72 + 0.14 * far);
+    // Letters follow a very shallow arc, spaced by their own widths.
+    const span = n.em * size, radius = span * 3.5;
     ctx.save(); ctx.translate(X(n.x), Y(n.y)); ctx.rotate(n.angle);
     let at = -span / 2;
-    [...text].forEach((letter, i) => {
-      const turn = (at + (widths[i] * size) / 2) / radius;
+    [...n.text].forEach((letter, i) => {
+      const turn = (at + (n.widths[i] * size) / 2) / radius;
       ctx.save(); ctx.translate(Math.sin(turn) * radius, (1 - Math.cos(turn)) * radius); ctx.rotate(turn);
-      ctx.strokeText(letter, 0, 0); ctx.fillText(letter, 0, 0); ctx.restore();
-      at += (widths[i] + gap) * size;
+      ctx.fillText(letter, 0, 0); ctx.restore();
+      at += (n.widths[i] + gap) * size;
     });
+    // A quiet population figure sits under the larger names.
+    if (size >= 15 && n.people) {
+      ctx.font = `600 ${Math.max(10, size * 0.44)}px 'Barlow Condensed', sans-serif`;
+      ctx.globalAlpha *= 0.82;
+      ctx.fillText(n.people, 0, size * 0.82);
+    }
     ctx.restore();
   }
   ctx.globalAlpha = far;

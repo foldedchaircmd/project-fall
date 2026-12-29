@@ -95,14 +95,22 @@ export class Renderer {
               r * bright + grain,
               g * bright + grain,
               b * bright + grain,
-              200, // thinned at draw time, by zoom
+              255, // blended at draw time, by zoom
             ], p * 4);
           }
           c.putImageData(image, 0, 0);
           layer.version = version;
         }
-        this.ctx.globalAlpha = 0.7 + 0.22 * farness(camera.scale); // stronger dye on the far, political view
-        this.ctx.drawImage(layer.canvas, sx(cx * CHUNK), sy(cy * CHUNK), sx((cx + 1) * CHUNK) - sx(cx * CHUNK), sy((cy + 1) * CHUNK) - sy(cy * CHUNK));
+        // Two passes, like dye on a relief map: "color" keeps the terrain's light and shade,
+        // then a thin wash keeps nations of similar hue apart. Full dye far out; a light tint up close.
+        const far = farness(camera.scale), left = sx(cx * CHUNK), top = sy(cy * CHUNK);
+        const wide = sx((cx + 1) * CHUNK) - left, high = sy((cy + 1) * CHUNK) - top;
+        this.ctx.globalCompositeOperation = "color";
+        this.ctx.globalAlpha = 0.34 + 0.36 * far;
+        this.ctx.drawImage(layer.canvas, left, top, wide, high);
+        this.ctx.globalCompositeOperation = "source-over";
+        this.ctx.globalAlpha = 0.14 + 0.28 * far;
+        this.ctx.drawImage(layer.canvas, left, top, wide, high);
       }
     }
     this.ctx.globalAlpha = 1;
@@ -150,17 +158,19 @@ export class Renderer {
     const ctx = this.ctx;
     ctx.save();
     ctx.setTransform(s, 0, 0, s, (x0 - camera.x) * s, (y0 - camera.y) * s);
-    ctx.lineJoin = "round";
-    // Each nation inks only its own side: a fine dark line and a soft inner band in its dye.
-    const line = s < 1.1 ? 0.8 : s < 5 ? 1.1 : 1.35, band = s < 1.1 ? 2 : Math.min(6, 2 + s * 0.5);
+    ctx.lineJoin = "miter";
+    // Each nation inks only its own side, so two dyes meet at every frontier:
+    // a fine line in a deeper shade of the dye, and a faint narrow shading inside it.
+    const line = s < 1.1 ? 0.9 : s < 5 ? 1.25 : 1.75, band = s < 1.1 ? 2 : Math.min(4.5, 2 + s * 0.4);
     for (const { key, path } of this.countryLines) {
       const player = this.world.players[key - 1];
       if (!player) continue;
-      const [r, g, b] = parseColor(player.color);
+      const rgb = parseColor(player.color), mean = (rgb[0] + rgb[1] + rgb[2]) / 3;
+      const ink = rgb.map((c) => Math.round(Math.max(0, mean + (c - mean) * 1.2) * 0.58)).join(",");
       ctx.save();
       ctx.clip(path, "evenodd");
-      ctx.strokeStyle = `rgba(${r * 0.66},${g * 0.66},${b * 0.66},0.5)`; ctx.lineWidth = (band * 2) / s; ctx.stroke(path);
-      ctx.strokeStyle = `rgb(${r * 0.44},${g * 0.42},${b * 0.4})`; ctx.lineWidth = (line * 2) / s; ctx.stroke(path);
+      ctx.strokeStyle = `rgba(${ink},0.28)`; ctx.lineWidth = (band * 2) / s; ctx.stroke(path);
+      ctx.strokeStyle = `rgb(${ink})`; ctx.lineWidth = (line * 2) / s; ctx.stroke(path);
       // Diplomatic status is a fine dashed accent inside the border.
       const tie = farness(s) === 0 || key === 1 ? "" : allied(this.world, 0, key - 1) ? "#7f9f58" : truced(this.world, 0, key - 1) ? "#d3b25c" : "";
       if (tie) { ctx.strokeStyle = tie; ctx.lineWidth = ((line + 1.6) * 2) / s; ctx.setLineDash([5 / s, 4 / s]); ctx.stroke(path); }
@@ -199,7 +209,7 @@ export class Renderer {
           ctx.fillStyle = players[country].color;
           ctx.fill(path);
         }
-        ctx.globalAlpha = regional ? 0.34 : 0.22;
+        ctx.globalAlpha = regional ? 0.2 : 0.14; // internal divisions stay well under national borders
         ctx.strokeStyle = "rgba(43,36,29,0.9)";
         ctx.lineWidth = (regional ? 0.9 : 0.65) / s;
         ctx.stroke(path);

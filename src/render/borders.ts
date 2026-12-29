@@ -28,8 +28,8 @@ export function outlines(cols: number, size: number, map: Int32Array, keyOf: (id
         return [(((p % v) + (q % v)) / 2) * size, ((Math.floor(p / v) + Math.floor(q / v)) / 2) * size];
       });
       const between = (i: number) => [(mid[i][0] + mid[(i + 1) % mid.length][0]) / 2, (mid[i][1] + mid[(i + 1) % mid.length][1]) / 2] as const;
-      // Crisp keeps straight pixel chamfers; otherwise corners are rounded.
-      if (crisp) mid.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
+      // Crisp follows the cell edges exactly, matching the pixel art; otherwise corners are rounded.
+      if (crisp) loop.forEach((p, i) => path[i ? "lineTo" : "moveTo"]((p % v) * size, Math.floor(p / v) * size));
       else {
         path.moveTo(...between(mid.length - 1));
         mid.forEach((p, i) => path.quadraticCurveTo(p[0], p[1], ...between(i)));
