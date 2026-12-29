@@ -121,6 +121,25 @@ describe("expansion", () => {
     expect(owned).toBeGreaterThan(100);
   });
 
+  it("lets an 800-troop offensive claim a broad tract of unoccupied land", () => {
+    const grid = createGrid(80, 80);
+    grid.terrain.fill(Terrain.Land);
+    const players = [
+      createPlayer(0, "A", "#ff0000", false, DEFAULT_CONFIG),
+      createPlayer(1, "B", "#00ff00", false, DEFAULT_CONFIG),
+    ];
+    for (let y = 0; y < 80; y++) for (let x = 0; x < 10; x++) grid.owner.set(y * 80 + x, 0);
+    recountTiles(grid, players);
+    const before = players[0].tiles;
+    const attack = { attackerId: 0, targetId: -1, troops: 800, targetTile: 40 * 80 + 75 };
+    for (let tick = 0; tick < 100 && !attack.finished && attack.troops > 0; tick++) {
+      tickAttack(grid, players, attack);
+    }
+    recountTiles(grid, players);
+    expect(players[0].tiles - before).toBeGreaterThanOrEqual(800);
+    expect(attack.troops).toBeLessThan(800);
+  });
+
   it("attack stops when the pool runs dry", () => {
     const { grid, players } = flatWorld();
     players[0].committed = 8;
