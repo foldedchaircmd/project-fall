@@ -102,7 +102,7 @@ function advance(grid: Grid, players: Player[], attack: Attack, world?: World): 
   const target2 = attack.targetTile;
   const far = frontier.map((t) => (target2 === undefined ? 0 : Math.hypot((t % width) - (target2 % width), Math.floor(t / width) - Math.floor(target2 / width))));
   const near = Math.min(...far), span = Math.max(1, Math.max(...far) - near);
-  const border = owner.borders[attacker.id] ?? [];
+  const border = [...(owner.borders[attacker.id] ?? [])];
   let borderX = 0, borderY = 0;
   for (const tile of border) { borderX += tile % width; borderY += Math.floor(tile / width); }
   if (border.length) { borderX /= border.length; borderY /= border.length; }
