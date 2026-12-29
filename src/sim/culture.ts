@@ -2,7 +2,7 @@
 export type Style = "classical" | "eastern" | "timber";
 export type Landmark = "amphitheatre" | "theatre" | "temple" | "ziggurat" | "greatHall" | "none";
 export interface CultureProfile { style: Style; landmark: Landmark; family: string; nomadic: boolean }
-const profile = (style: Style, landmark: Landmark, names: string, family = style, nomadic = false) =>
+const profile = (style: Style, landmark: Landmark, names: string, family: string = style, nomadic = false) =>
   names.split(",").map((name): [string, CultureProfile] => [name, { style, landmark, family, nomadic }]);
 export const CULTURE_PROFILES: Record<string, CultureProfile> = Object.fromEntries([
   ...profile("classical", "amphitheatre", "Rome", "italic"),

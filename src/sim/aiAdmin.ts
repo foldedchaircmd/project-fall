@@ -54,7 +54,7 @@ export function tickAdminAI(w: World): void {
       const order: BuildingId[] = ["market"];
       if (foodNeedsStorage) order.push("granary");
       order.push("barracks", "guildHall", "academy");
-      const candidates = [...towns].sort((x, y) => y.population - x.population);
+      const candidates = w.admin.settlements.filter((settlement) => settlement.country === c).sort((x, y) => y.population - x.population);
       let started = false;
       for (const settlement of candidates) {
         const town = w.admin.towns[settlement.id];

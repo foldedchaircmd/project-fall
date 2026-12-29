@@ -21,7 +21,7 @@ const SIZE = Object.fromEntries(Object.entries(ART_PX).map(([k, [w, h]]) => [k, 
 const FOOT: Record<Kind, number> = { house: 1, market: 1, workshop: 1, barn: 1, granary: 1, barracks: 1, academy: 1, guildHall: 1.8, monument: 1.9, hall: 1.8, hut: 0.6, mine: 0.6 };
 const PX = 32; // cached pixels per tile
 const sprites = new Map<string, HTMLCanvasElement>();
-function sprite(kind: keyof typeof ART | Kind, stage = 0, look = 0, turn = false, style: Style = "classical", family = style): HTMLCanvasElement {
+function sprite(kind: keyof typeof ART | Kind, stage = 0, look = 0, turn = false, style: Style = "classical", family: string = style): HTMLCanvasElement {
   const key = `${kind}${stage}:${look}${turn}${style}:${family}`;
   let c = sprites.get(key);
   if (c) return c;
