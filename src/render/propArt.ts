@@ -1,11 +1,9 @@
 /** Small outdoor props in the same 2:1 dimetric view as the buildings: road plots, draught teams and silos. */
 type G = CanvasRenderingContext2D;
-export type Prop = "roadPlot" | "silo" | `${"ox" | "horse" | "plough"}${"" | "Up"}`;
+export type Prop = "roadPlot" | "silo";
 /** Canvas size and the art pixel that sits on the map point. 24 art pixels span a tile. */
 export const PROP: Record<Prop, [w: number, h: number, ax: number, ay: number]> = {
   roadPlot: [28, 22, 14, 14], silo: [22, 34, 11, 28],
-  ox: [46, 40, 23, 29], horse: [46, 40, 23, 29], plough: [46, 40, 23, 29],
-  oxUp: [46, 40, 23, 29], horseUp: [46, 40, 23, 29], ploughUp: [46, 40, 23, 29],
 };
 
 /** A dark rim keeps silhouettes clear against any terrain. */
@@ -45,68 +43,6 @@ export function paintProp(g: G, kind: Prop): void {
     rect("#5a3b22", ox - 1, oy - 29, 2, 3);
     return;
   }
-
-  const up = kind.endsWith("Up"), name = up ? kind.slice(0, -2) : kind;
-  /** a runs forward along the direction of travel, c across it. Down faces down-right, up faces up-right. */
-  const at = (a: number, c: number, z = 0): [number, number] => {
-    const [u, v] = up ? [c, -a] : [a, c];
-    return [ox + u - v, oy + (u + v) / 2 - z];
-  };
-  const box = (a0: number, a1: number, c0: number, c1: number, z0: number, z1: number, [top, side, end]: string[]) => {
-    const e = up ? a0 : a1;
-    shape(side, [at(a0, c1, z0), at(a1, c1, z0), at(a1, c1, z1), at(a0, c1, z1)]);
-    shape(end, [at(e, c0, z0), at(e, c1, z0), at(e, c1, z1), at(e, c0, z1)]);
-    shape(top, [at(a0, c0, z1), at(a1, c0, z1), at(a1, c1, z1), at(a0, c1, z1)]);
-  };
-  const WOOD = ["#c29358", "#8a6136", "#6b4a28"];
-  const wheel = (a: number, c: number) => {
-    const ring = (color: string, r: number) => shape(color, Array.from({ length: 12 }, (_, i) => at(a + r * Math.cos((i * Math.PI) / 6), c, 4.5 + r * Math.sin((i * Math.PI) / 6))));
-    ring("#3a2a1c", 4.5); ring("#a57a43", 3); ring("#3a2a1c", 1);
-  };
-  const cart = () => {
-    wheel(-9, -5);
-    box(-14, -3, -4, 4, 4, 8, WOOD);
-    if (name === "ox") { // sacks and a jar
-      box(-13, -8, -3, 3, 8, 12, ["#e6d3a3", "#c3ac7e", "#a58a5c"]);
-      box(-8, -4, -3, 1, 8, 11, ["#d8c090", "#b59462", "#97794b"]);
-      box(-7, -5, 1, 3, 8, 13, ["#d68a4f", "#a9582f", "#7a3a22"]);
-    } else { // canvas tilt
-      box(-13, -4, -4, 4, 8, 13, ["#e3d6b6", "#c8b187", "#a8916a"]);
-      box(-13, -4, -2, 2, 13, 16, ["#f4ebd2", "#ddcfab", "#bfae88"]);
-    }
-    wheel(-9, 5);
-  };
-  const plough = () => {
-    line("#6b4a28", at(-12, 0, 8), at(-4, 0, 5), 2);
-    line("#6b4a28", at(-10, 0, 7), at(-9, 0, 0), 2);
-    shape("#8d8a83", [at(-11, 0, 0), at(-7, 0, 0), at(-9, 0, 3)]);
-  };
-  const beast = () => {
-    const horse = name === "horse";
-    const hide = horse ? ["#9c6b45", "#77492c", "#5c3721"] : ["#cdb08a", "#a98a66", "#8a6c4c"];
-    const legs = [hide[2], hide[2], "#4a3424"], tall = horse ? 7 : 5;
-    for (const c of [-2.5, 1]) for (const a of [1, 9]) box(a, a + 2, c, c + 1.5, 0, tall, legs);
-    box(0, 12, -3, 3, tall, tall + 6, hide);
-    const head = () => {
-      if (horse) {
-        box(10, 13, -1.5, 1.5, tall + 4, tall + 11, hide);
-        box(11, 16, -1.5, 1.5, tall + 8, tall + 11, hide);
-        box(10, 12, -0.5, 0.5, tall + 6, tall + 13, ["#3a2a1c", "#3a2a1c", "#3a2a1c"]);
-      } else {
-        box(12, 16, -2, 2, tall, tall + 6, hide);
-        box(16, 17, -1.5, 1.5, tall, tall + 3, ["#6b5036", "#59412b", "#4a3424"]); // muzzle
-        if (!up) rect("#2a1d12", ...at(15, 2, tall + 5), 2, 2); // eye
-        line("#f4ebd2", at(13, -2, tall + 6), at(14, -5, tall + 11), 1.6);
-        line("#f4ebd2", at(13, 2, tall + 6), at(14, 5, tall + 11), 1.6);
-      }
-    };
-    head();
-    line("#3a2a1c", at(0, 0, tall + 5), at(-2, 0, tall), 1.4); // tail
-  };
-  const load = name === "plough" ? plough : cart;
-  if (name !== "plough") line("#6b4a28", at(-4, 3, 7), at(8, 3, 8), 1.5);
-  // Whatever is farther from the viewer goes down first.
-  for (const part of up ? [beast, load] : [load, beast]) part();
 }
 
 const cache = new Map<Prop, HTMLCanvasElement>();
@@ -129,4 +65,70 @@ export function drawProp(ctx: G, kind: Prop, x: number, y: number, s: number, mi
   ctx.translate(x, y); ctx.scale(mirror ? -1 : 1, 1);
   ctx.drawImage(prop(kind), -ax * k, -ay * k, w * k, h * k);
   ctx.restore();
+}
+
+/** Draught teams seen from above, heading right. Rows 0-5 of each; the rest mirrors them. */
+export type Team = "ox" | "horse" | "plough";
+const OX = ["............", "............", "..k...k.....", ".BbbbbB..c..", ".bhhhhbBbbc.", "BbBBBBBbbbrR"];
+const TEAM: Record<Team, string[]> = {
+  // open plank cart
+  ox: ["..kkkk....", ".kkkkkk...", "BBBBBBBB..", "BttttttcB.", "BttttttcBB", "ryyyyyyyBy"].map((load, i) => load + OX[i]),
+  // covered wagon
+  horse: ["...kkk....", ".ccccckk..", "cccccccC..", "crrrrrrC..", "crrrrrrCBB", "crrrrrrCyy"].map((load, i) => load + OX[i].replace("c..", "...").replace("c.", "..")),
+  plough: ["..........", "..........", "..........", "BB........", ".BB.......", "ssBBBBBBBB"].map((load, i) => load + OX[i]),
+};
+const INK: Record<string, string> = { k: "#33241a", B: "#5a3b22", b: "#9a7148", h: "#bd9566", c: "#eadfc0", C: "#bfae88", r: "#c4705a", R: "#c0402c", t: "#a57a43", y: "#d9b870", s: "#9a968e" };
+export const TEAM_SIZE = [24, 13] as const;
+
+export function paintTeam(g: G, kind: Team): void {
+  const half = TEAM[kind];
+  [...half, ...half.slice(0, 5).reverse()].forEach((row, y) => [...row].forEach((ch, x) => {
+    if (!INK[ch]) return;
+    g.fillStyle = kind === "horse" && ch === "b" ? "#7a4a30" : INK[ch];
+    g.fillRect(x + 1, y + 1, 1, 1);
+  }));
+}
+
+const teams = new Map<Team, HTMLCanvasElement[]>();
+/** The sprite and its dark silhouette, which gives it height. */
+function team(kind: Team): HTMLCanvasElement[] {
+  let pair = teams.get(kind);
+  if (pair) return pair;
+  pair = [0, 1].map((shade) => {
+    const c = document.createElement("canvas");
+    [c.width, c.height] = TEAM_SIZE;
+    const g = c.getContext("2d")!;
+    paintTeam(g, kind);
+    outline(g, c.width, c.height);
+    if (shade) { g.globalCompositeOperation = "source-in"; g.fillStyle = "#2a1a10a0"; g.fillRect(0, 0, c.width, c.height); }
+    return c;
+  });
+  teams.set(kind, pair);
+  return pair;
+}
+
+/** Draw a team centred on (x, y), turned to its heading. The shadow always falls down-screen. */
+export function drawTeam(ctx: G, kind: Team, x: number, y: number, s: number, angle: number): void {
+  const [w, h] = TEAM_SIZE, k = s / 18, [sprite, shade] = team(kind);
+  for (const [img, drop] of [[shade, 2], [sprite, 0]] as const) {
+    ctx.save();
+    ctx.translate(x, y + drop * k); ctx.rotate(angle);
+    ctx.drawImage(img, (-w / 2) * k, (-h / 2) * k, w * k, h * k);
+    ctx.restore();
+  }
+}
+
+let paving: HTMLCanvasElement | undefined;
+/** Seamless 2:1 setts, the same stone as the town streets. */
+export function pavingTile(): HTMLCanvasElement {
+  if (paving) return paving;
+  paving = document.createElement("canvas");
+  paving.width = 16; paving.height = 8;
+  const g = paving.getContext("2d")!;
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 16; x++) {
+    const d = Math.abs(x + 0.5 - 8) / 8 + Math.abs(y + 0.5 - 4) / 4;
+    g.fillStyle = Math.abs(d - 1) < 0.2 ? "#a89c82" : d < 1 ? "#d2c8b0" : "#c3b79b";
+    g.fillRect(x, y, 1, 1);
+  }
+  return paving;
 }

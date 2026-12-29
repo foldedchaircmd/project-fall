@@ -1,5 +1,5 @@
 /** Villagers at work, drawn when zoomed in. Visual only; numbers follow the town's jobs. */
-import { drawProp } from "./propArt";
+import { drawTeam } from "./propArt";
 import type { Settlement } from "../sim/admin";
 import { SCAFFOLD } from "../sim/towns";
 import type { Spot, Town } from "../sim/towns";
@@ -45,7 +45,7 @@ export function drawPeople(ctx: CanvasRenderingContext2D, w: World, town: Town, 
     const u = 0.15 + along * 1.2, v = 0.15 + row * 0.22;
     const x = cx + f.x + 1.1 + u - v, y = cy + f.y + 0.15 + (u + v) / 2;
     if (stage === 0) {
-      drawProp(ctx, "plough", X(x + 0.5), Y(y), s); // ox and plough, heading down the furrow
+      drawTeam(ctx, "plough", X(x + 0.45), Y(y - 0.15), s, Math.atan2(1, 2)); // ox and plough, heading down the furrow
     }
     person(x, y, "#4f7a9c", t >> 2);
   });

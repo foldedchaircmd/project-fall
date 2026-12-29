@@ -315,3 +315,7 @@ Unfinished / limits
 - Fields grow stage 0-2 before new ground is broken; housing counts `farmUnits` (same number as the old field count). Flooded paddies within 3 tiles of river or sea; silo on mature fields. Code commit 5d63ca8.
 - Build passed; 66 of 76 tests pass (1 new test); the same 10 failures as before. Not yet checked in browser by the player.
 - Next: player screenshots; then worker activity animations. Rebalance stays a separate pass.
+
+## Player feedback on the art pass (2026-12-29)
+- Built roads between towns are now tiled like town streets (the dashed look is gone); carts and plough team redrawn as top-down pixel sprites from the player's reference, turned to heading.
+- Build passed; 66 of 76 tests pass, same 10 failures. Awaiting player screenshots.

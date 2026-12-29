@@ -4,7 +4,7 @@ import type { Style } from "../sim/culture";
 import { PLOT, ROAD, along } from "../sim/layout";
 import { drawSites } from "./siteArt";
 import { drawPeople } from "./peopleArt";
-import { drawProp, outline } from "./propArt";
+import { drawProp, drawTeam, outline, pavingTile } from "./propArt";
 /** Original pixel art for towns, fields, roads and carts. Sprites are drawn once, then scaled. */
 import { cartCount, MATURE, SCAFFOLD, type Town, type Kind, type Road } from "../sim/towns";
 import type { World } from "../sim/world";
@@ -247,6 +247,7 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     });
   }
 
+  const laid: { p: [number, number][]; upTo: number; wide: number; alpha: number }[] = [];
   if (s > 2) for (const r of a.roads) {
     if (!r) continue;
     const p = points(w, r);
@@ -263,21 +264,20 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
         if (onScreen(X(p[i][0]), Y(p[i][1]), s)) drawProp(ctx, "roadPlot", X(p[i][0]), Y(p[i][1]), s);
       }
     }
-    if (upTo < 1) continue;
-    ctx.globalAlpha = r.open ? 0.95 : 0.3;
-    ctx.beginPath();
-    for (let i = 0; i <= upTo; i++) i ? ctx.lineTo(X(p[i][0]), Y(p[i][1])) : ctx.moveTo(X(p[0][0]), Y(p[0][1]));
-    const line = (color: string, wide: number, dash: number[] = []) => { ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, s * wide); ctx.setLineDash(dash.map((d) => d * s)); ctx.stroke(); };
-    if (r.level === 0) line("#8a6c42", 0.14, [0.5, 0.35]);
-    else if (r.level === 1) { line("#b59462", 0.28); line("#8a6c42", 0.08, [0.3, 0.2]); line("#d8c090", 0.05, [0.08, 0.55]); }
-    else if (r.level === 2) { line("#c2a574", 0.42); line("#8a6c42", 0.26); line("#c2a574", 0.12); line("#e2cfa0", 0.05, [0.1, 0.4]); } // ruts
-    else {
-      line("#4d3a24", 0.75);
-      line("#eee8d6", 0.66, [0.22, 0.22]); // edge stones
-      line("#bdb39b", 0.46);
-      line("#a0967f", 0.3, [0.4, 1.3, 0.2, 2.1]); // worn patches
+    if (upTo >= 1) laid.push({ p, upTo, wide: [0.42, 0.48, 0.54, 0.62][r.level], alpha: r.open ? 1 : 0.3 });
+  }
+  // Every built road is tiled like the town streets; busier ones are wider. Kerbs go down first so junctions merge.
+  if (laid.length) {
+    const setts = ctx.createPattern(pavingTile(), "repeat")!;
+    setts.setTransform(new DOMMatrix([s / 32, 0, 0, s / 32, -cam.x * s, -cam.y * s])); // fixed to the ground
+    for (const kerb of [true, false]) for (const { p, upTo, wide, alpha } of laid) {
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = kerb ? "#857860" : setts;
+      ctx.lineWidth = Math.max(1, s * (wide + (kerb ? 0.1 : 0)));
+      ctx.beginPath();
+      for (let i = 0; i <= upTo; i++) i ? ctx.lineTo(X(p[i][0]), Y(p[i][1])) : ctx.moveTo(X(p[0][0]), Y(p[0][1]));
+      ctx.stroke();
     }
-    ctx.setLineDash([]);
   }
 
   // Far out, a town still reads as a cluster of terracotta roofs.
@@ -353,9 +353,9 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
       const x = X(p[k][0] + (p[k + 1][0] - p[k][0]) * f), y = Y(p[k][1] + (p[k + 1][1] - p[k][1]) * f);
       if (!onScreen(x, y, s)) continue;
       ctx.globalAlpha = detail;
-      // Four headings: the sprites face right, and are mirrored to face left.
-      const way = phase > n ? -1 : 1, dx = (p[k + 1][0] - p[k][0]) * way, up = (p[k + 1][1] - p[k][1]) * way < 0;
-      drawProp(ctx, `${i % 2 ? "horse" : "ox"}${up ? "Up" : ""}`, x, y, s, dx < 0);
+      // Seen from above, turned to follow the road.
+      const way = phase > n ? -1 : 1;
+      drawTeam(ctx, i % 2 ? "horse" : "ox", x, y, s, Math.atan2((p[k + 1][1] - p[k][1]) * way, (p[k + 1][0] - p[k][0]) * way));
     }
   }
   ctx.restore();
