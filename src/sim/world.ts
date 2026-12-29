@@ -49,6 +49,7 @@ export const PLAYER_COLORS = [
   "#b36f5d", // copper
   "#4e7564", // pine
   "#b79a73", // sand
+  "#6f7e70", // grey-green
 ];
 
 /** Minor nations use subdued but distinguishable regional dyes, not repeated greys. */
