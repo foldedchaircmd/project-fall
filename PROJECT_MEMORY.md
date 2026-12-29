@@ -297,3 +297,15 @@ Unfinished / limits
 
 - Follow-up implementation detail: each settlement stores its deterministic district seed and cultural family. The family identifier is carried on individual buildings, passed through the sprite cache and exposed to the painter as a future art-family hook. The current painter still renders the three established material palettes until Claude supplies family-specific artwork; the simulation no longer loses the exact family identity.
 - Follow-up compile-safety: AI's shared construction priority is explicitly typed as BuildingId. District classification uses the same persisted seed during natural growth and player/AI construction, so quarters do not shift between systems.
+
+## 2026-12-29 — national resource settlement consistency (ChatGPT)
+
+- Found an order-dependence bug in the national economy: province-by-province `produce()` calls mutated shared timber/iron/coal/goods stocks, so results depended on province iteration order. Each province could also calculate manufacturing against the same opening national inputs before earlier consumption was reflected.
+- `src/sim/economy.ts`: deferred production now leaves all shared stocks untouched. Added `settleResources()` to pool factory capacity, allocate scarce timber/iron/coal proportionally to provincial industrial capacity, respect goods storage headroom, and commit non-food resource stocks/flows once after all provinces have produced.
+- Factories use opening stocks; raw materials produced in a tick become available to factories on the next economy tick. This avoids same-tick chain production depending on province order.
+- `src/sim/admin.ts`: split `tickAdmin()` into production/settlement and financial/development passes. Construction timber is shared proportionally across active provincial works instead of being consumed first-come by province order. Development timber consumption is reflected in national timber flow.
+- `tests/economy.test.ts`: added regressions for order-independent production, proportional allocation under scarce inputs, no duplicated input consumption, and no same-tick use of newly produced raw materials.
+- Validation: Vercel production build passed for code commit `84571ef1b9f1804a66e7e309ef47963ae8f36dca` (TypeScript check + Vite production build). An earlier intermediate build caught an unused destructured variable, which was fixed in that commit. Vite reported the existing >500 kB JavaScript chunk warning.
+- `npm test` has not been executed in this session; the new regression tests still require a test-runner pass. No browser verification was performed; the player handles browser testing.
+- Code/test commits: `fc9554b`, `424a784`, `98fa71e`, `b5f3cd0`, `84571ef`.
+- Next: run the complete Vitest suite and focused economy/balance scenarios; only then resume the separate settlement art/UI work. Do not spend this task on browser verification.
