@@ -25,12 +25,11 @@ Use this protocol for every coding session.
 7. Update `PROJECT_MEMORY.md` with implementation, automated checks, anything not verified by the player, commit SHA, and the single next task.
 
 ## Verification honesty
-- Distinguish clearly between passed, failed, and blocked checks.
-- A successful TypeScript check is not a successful build.
-- A page loading is not proof of gameplay.
-- A screenshot is not proof of interactive behaviour.
-- Never claim AI, attacks, camera controls, or other mechanics were tested unless directly exercised.
-- If access to a browser, GPU/WebGL, network, or test runner is unavailable, explain the precise limitation and do not fabricate an alternative result.
+- Distinguish clearly between passed, failed, and blocked automated checks.
+- A successful TypeScript check is not a successful production build; report them separately.
+- Browser verification and visual approval belong to the player. Do not launch browser automation, inspect a gameplay session, or claim gameplay/visual/performance verification.
+- Automated test results do not prove that a feature looks or feels correct in the browser; leave that judgement to the player.
+- If the test runner or build environment is unavailable, explain the precise limitation and do not fabricate a result.
 
 ## Git safety
 - Work only in `foldedchaircmd/project-fall` and the explicitly intended feature branch.
