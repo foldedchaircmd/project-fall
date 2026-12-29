@@ -309,3 +309,9 @@ Unfinished / limits
 - `npm test` has not been executed in this session; the new regression tests still require a test-runner pass. No browser verification was performed; the player handles browser testing.
 - Code/test commits: `fc9554b`, `424a784`, `98fa71e`, `b5f3cd0`, `84571ef`.
 - Next: run the complete Vitest suite and focused economy/balance scenarios; only then resume the separate settlement art/UI work. Do not spend this task on browser verification.
+
+## Road plots, draught teams, farm growth (2026-12-29)
+- `src/render/propArt.ts`: isometric road plot (unbuilt road stretches), ox/horse caravans, plough team, silo.
+- Fields grow stage 0-2 before new ground is broken; housing counts `farmUnits` (same number as the old field count). Flooded paddies within 3 tiles of river or sea; silo on mature fields. Code commit 5d63ca8.
+- Build passed; 66 of 76 tests pass (1 new test); the same 10 failures as before. Not yet checked in browser by the player.
+- Next: player screenshots; then worker activity animations. Rebalance stays a separate pass.
