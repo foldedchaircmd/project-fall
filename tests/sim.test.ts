@@ -65,14 +65,18 @@ describe("economy", () => {
     expect(p.troops).toBeLessThanOrEqual(15_000);
   });
 
-  it("starts with a small reserve and does not refill a large reserve in seconds", () => {
+  it("rebuilds an opening reserve at a competitive pace without exceeding its cap", () => {
     const p = createPlayer(0, "Test", "#ffffff", false, DEFAULT_CONFIG);
     expect(DEFAULT_CONFIG.startingTroops).toBe(1000);
     expect(troopCap(p, 1)).toBe(2500);
+    p.tiles = 49;
     p.troops = 1000;
+    const firstTick = tickEconomy(p, DEFAULT_CONFIG, 2500, 1, 100_000);
+    expect(firstTick).toBeGreaterThan(5);
+    expect(firstTick).toBeLessThan(5.2);
     for (let i = 0; i < 600; i++) tickEconomy(p, DEFAULT_CONFIG, 10_000, 1, 100_000);
-    expect(p.troops).toBeGreaterThan(1000);
-    expect(p.troops).toBeLessThan(2000);
+    expect(p.troops).toBeGreaterThan(5000);
+    expect(p.troops).toBeLessThanOrEqual(10_000);
   });
 
   it("uses diminishing land returns while adding population capacity separately", () => {
@@ -97,11 +101,13 @@ describe("economy", () => {
     expect(troopCap(p, 1)).toBe(2500 + p.capBonus);
   });
 
-  it("keeps the separate minor-nation reserve scaling", () => {
+  it("gives minor nations a smaller, diminishing land-based reserve", () => {
     const p = createPlayer(0, "Minor", "#ffffff", false, DEFAULT_CONFIG);
     p.minor = true;
+    p.tiles = 49;
+    expect(troopCap(p, 1)).toBeCloseTo(2500 + 20 * Math.pow(49, 0.6), 6);
     p.tiles = 1_000;
-    expect(troopCap(p, 1)).toBe(10_500);
+    expect(troopCap(p, 1)).toBeCloseTo(2500 + 20 * Math.pow(1000, 0.6), 6);
   });
 });
 
