@@ -4,7 +4,7 @@ import type { Style } from "../sim/culture";
 import { PLOT, ROAD, along } from "../sim/layout";
 import { drawSites } from "./siteArt";
 import { drawPeople } from "./peopleArt";
-import { drawProp, drawTeam, outline, dirtTile } from "./propArt";
+import { drawProp, drawTeam, dirtTile } from "./propArt";
 /** Original pixel art for towns, fields, roads and carts. Sprites are drawn once, then scaled. */
 import { cartCount, MATURE, SCAFFOLD, type Town, type Kind, type Road } from "../sim/towns";
 import type { World } from "../sim/world";
@@ -27,7 +27,6 @@ function sprite(kind: Kind, stage = 0, look = 0, turn = false, style: Style = "c
   [c.width, c.height] = ART_PX[kind];
   const artKind = kind === "guildHall" ? "hall" : kind;
   paintBuilding(g, artKind as Art, stage, c.width, c.height, look, turn, style, family);
-  outline(g, c.width, c.height);
   sprites.set(key, c);
   return c;
 }
