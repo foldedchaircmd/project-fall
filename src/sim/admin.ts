@@ -16,7 +16,7 @@ export interface Province {
   population: number; counted?: number; capacity: number; upkeep: number; merged?: boolean;
   eco?: Economy; mined?: number;
 }
-export interface Country { ledger?: Record<string, number>; /** Towns ever bought (not the capital, villages or captures); sets the next price. */ paidTownFoundingCount?: number; capital: number | null; treasury: number; income: number; upkeep: number; unorganised: number; eco: National }
+export interface Country { /** Homeland whose building style this country uses. */ culture?: string; ledger?: Record<string, number>; /** Towns ever bought (not the capital, villages or captures); sets the next price. */ paidTownFoundingCount?: number; capital: number | null; treasury: number; income: number; upkeep: number; unorganised: number; eco: National }
 export interface Admin {
   sites?: import("./sites").Site[]; capitalPrice?: number; peak?: number[]; held?: number[];
   rivers?: number[][]; wet?: Set<number>;

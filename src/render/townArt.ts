@@ -1,4 +1,6 @@
 import { paintBuilding, type Art } from "./buildingArt";
+import { drawWalls } from "./wallArt";
+import type { Style } from "../sim/culture";
 import { ROAD, along } from "../sim/layout";
 import { drawSites } from "./siteArt";
 import { drawPeople } from "./peopleArt";
@@ -13,14 +15,14 @@ const ART: Record<"ox" | "horse", string[]> = {
   horse: [".wwww.......d.", "wwwwww..y...dd", "wwwwww..b..kd.", "ttttttttttttt.", ".kk...kk..t..t", ".kk...kk..t..t"],
 };
 /** Sprite canvas in art pixels; on the map 28 of them span a tile, so roofs may rise above the plot. */
-const ART_PX: Record<Kind, [number, number]> = { house: [70, 70], market: [70, 66], workshop: [70, 74], barn: [70, 66], hall: [106, 102], hut: [38, 36], mine: [38, 36] };
+const ART_PX: Record<Kind, [number, number]> = { house: [70, 98], market: [70, 82], workshop: [70, 90], barn: [70, 82], hall: [106, 126], granary: [70, 86], barracks: [70, 86], academy: [70, 86], monument: [124, 120], hut: [38, 36], mine: [38, 36] };
 const SIZE = Object.fromEntries(Object.entries(ART_PX).map(([k, [w, h]]) => [k, [w / 28, h / 28]])) as Record<Kind, [number, number]>;
 /** How far below the plot centre the sprite's front corner sits. */
-const FOOT: Record<Kind, number> = { house: 1, market: 1, workshop: 1, barn: 1, hall: 1.8, hut: 0.6, mine: 0.6 };
+const FOOT: Record<Kind, number> = { house: 1, market: 1, workshop: 1, barn: 1, granary: 1, barracks: 1, academy: 1, monument: 1.9, hall: 1.8, hut: 0.6, mine: 0.6 };
 const PX = 32; // cached pixels per tile
 const sprites = new Map<string, HTMLCanvasElement>();
-function sprite(kind: keyof typeof ART | Kind, stage = 0, look = 0, turn = false): HTMLCanvasElement {
-  const key = `${kind}${stage}:${look}${turn}`;
+function sprite(kind: keyof typeof ART | Kind, stage = 0, look = 0, turn = false, style: Style = "classical"): HTMLCanvasElement {
+  const key = `${kind}${stage}:${look}${turn}${style}`;
   let c = sprites.get(key);
   if (c) return c;
   c = document.createElement("canvas");
@@ -32,7 +34,7 @@ function sprite(kind: keyof typeof ART | Kind, stage = 0, look = 0, turn = false
     rows.forEach((row, y) => [...row].forEach((ch, x) => { if (INK[ch]) box(INK[ch], x, y, 1, 1); }));
   } else {
     [c.width, c.height] = ART_PX[kind];
-    paintBuilding(g, kind as Art, stage, c.width, c.height, look, turn);
+    paintBuilding(g, kind as Art, stage, c.width, c.height, look, turn, style);
   }
   sprites.set(key, c);
   return c;
@@ -43,13 +45,13 @@ type Layer = { key: string; canvas: HTMLCanvasElement; x: number; y: number; w: 
 /** Streets, walls and finished buildings, redrawn only when the town changes. */
 function townLayer(w: World, town: Town, id: number): Layer {
   const done = town.buildings.filter((b) => w.tick - b.at >= SCAFFOLD).sort((p, q) => p.y - q.y);
-  const key = `${id}:${town.buildings.length}:${done.map((b) => b.stage ?? 0).join("")}`;
+  const key = `${id}:${town.tier}:${done.map((b) => b.kind[1] + (b.stage ?? 0)).join("")}`;
   let layer = layers.get(town);
   if (layer?.key === key) return layer;
   const canvas = layer?.canvas ?? document.createElement("canvas");
   // Only as large as the town has grown.
-  const x0 = Math.min(-7.5, ...town.buildings.map((b) => b.x - 2)), y0 = Math.min(-5.5, ...town.buildings.map((b) => b.y - 2));
-  const wide = Math.max(7.5, ...town.buildings.map((b) => b.x + 2)) - x0, high = Math.max(5.5, ...town.buildings.map((b) => b.y + 2)) - y0;
+  const x0 = Math.min(-7.5, ...town.buildings.map((b) => b.x - 4)), y0 = Math.min(-5.5, ...town.buildings.map((b) => b.y - 4));
+  const wide = Math.max(7.5, ...town.buildings.map((b) => b.x + 4)) - x0, high = Math.max(5.5, ...town.buildings.map((b) => b.y + 3.5)) - y0;
   canvas.width = Math.ceil(wide * PX); canvas.height = Math.ceil(high * PX); // also clears it
   layer = { key, canvas, x: x0, y: y0, w: canvas.width / PX, h: canvas.height / PX };
   layers.set(town, layer);
@@ -60,7 +62,8 @@ function townLayer(w: World, town: Town, id: number): Layer {
   g.fillStyle = "#96975a"; g.beginPath(); // one soft worn patch under the whole town
   for (const b of town.buildings) { g.moveTo(X(b.x + 2.4), Y(b.y + 0.2)); g.ellipse(X(b.x), Y(b.y + 0.2), 2.4 * PX, 1.9 * PX, 0, 0, 7); }
   g.fill();
-  g.strokeStyle = "#d6c59a"; g.lineWidth = ROAD * 2 * PX; g.lineCap = "round";
+  const paved = town.tier >= 2;
+  g.strokeStyle = ["#a88a58", "#d6c59a", "#cfc6ae", "#d9d2bf", "#ece6d6"][town.tier]; g.lineWidth = ROAD * (town.tier ? 2 : 1.2) * PX; g.lineCap = "round";
   for (const line of town.streets) {
     const pts = along(line, 0.5);
     for (let i = 1; i < pts.length; i++) {
@@ -68,6 +71,9 @@ function townLayer(w: World, town: Town, id: number): Layer {
       if (!town.buildings.some((b) => Math.abs(b.x - x) < 3 && Math.abs(b.y - y) < 2.6)) continue;
       g.beginPath(); g.moveTo(X(pts[i - 1][0]), Y(pts[i - 1][1])); g.lineTo(X(x), Y(y)); g.stroke();
     }
+  }
+  if (paved) for (const line of town.streets) for (const [x, y] of along(line, 0.3)) {
+    if (town.buildings.some((b) => Math.abs(b.x - x) < 3 && Math.abs(b.y - y) < 2.6)) { g.fillStyle = "#8f8670"; g.fillRect(X(x) - 3, Y(y) - 2, 4, 2); g.fillRect(X(x) + 2, Y(y) + 2, 4, 2); }
   }
   for (const [tx, ty] of [[-6.8, -1.5], [6.7, 1.4], [-4.5, 4.9], [3.8, -4.9], [6.4, -3], [-6.3, 2.8]]) {
     for (const [color, r, d] of [["#3f5a2c", 0.45, 0.1], ["#5f8040", 0.38, 0]] as const) {
@@ -77,12 +83,15 @@ function townLayer(w: World, town: Town, id: number): Layer {
   // A footpath from each street to its plot.
   g.lineWidth = 0.22 * PX;
   for (const b of done) if (b.door) { g.beginPath(); g.moveTo(X(b.door[0]), Y(b.door[1])); g.lineTo(X(b.x), Y(b.y + 0.6)); g.stroke(); }
+  const walls = (front: boolean) => { if (town.tier >= 3) drawWalls(g, w, id, town, done, X, Y, PX, front); };
+  walls(false);
   // Back to front, each sprite standing on the front of its plot.
   for (const b of done) {
-    const img = sprite(b.kind, b.stage, b.look, b.turn);
+    const img = sprite(b.kind, b.stage, b.look, b.turn, b.style);
     const [bw, bh] = SIZE[b.kind].map((n) => n * PX);
     g.drawImage(img, Math.round(X(b.x) - bw / 2), Math.round(Y(b.y + FOOT[b.kind]) - bh), Math.round(bw), Math.round(bh));
   }
+  walls(true);
   return layer;
 }
 
@@ -163,7 +172,7 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     ctx.drawImage(layer.canvas, X(c.x + layer.x), Y(c.y + layer.y), layer.w * s, layer.h * s);
     // Only building sites and outlying works are drawn live.
     for (const b of [...town.works, ...town.buildings.filter((q) => w.tick - q.at < SCAFFOLD)]) {
-      const img = sprite(b.kind, b.stage, b.look, b.turn);
+      const img = sprite(b.kind, b.stage, b.look, b.turn, b.style);
       const bw = SIZE[b.kind][0] * s, bh = SIZE[b.kind][1] * s, x = X(c.x + b.x) - bw / 2, y = Y(c.y + b.y + FOOT[b.kind]) - bh;
       const t = Math.min(1, (w.tick - b.at) / SCAFFOLD);
       if (t >= 1) {

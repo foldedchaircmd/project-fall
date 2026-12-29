@@ -76,3 +76,22 @@ export function appearance(plot: { x: number; y: number }, door: [number, number
   const order = used.map((_, i) => (first + i) % LOOKS);
   return { look: order.reduce((a, b) => (used[b] < used[a] ? b : a)), turn };
 }
+
+/** Room for one great monument. */
+export const GREAT = { w: 4.2, h: 3.8 };
+/** Nearest clear ground for a monument: off every street and the centre. */
+export function greatSite(lines: Line[], fits: (x: number, y: number) => boolean = () => true): { x: number; y: number } | undefined {
+  const road = lines.flatMap((l) => along(l)), all: { x: number; y: number }[] = [];
+  for (let y = -10; y <= 10; y += 0.5) for (let x = -14; x <= 14; x += 0.5) all.push({ x, y });
+  return all.sort((a, b) => Math.hypot(a.x * 0.8, a.y) - Math.hypot(b.x * 0.8, b.y)).find(({ x, y }) =>
+    (Math.abs(x) >= (CENTRE.w + GREAT.w) / 2 || Math.abs(y) >= (CENTRE.h + GREAT.h) / 2)
+    && !road.some(([u, v]) => Math.abs(u - x) < GREAT.w / 2 + ROAD && Math.abs(v - y) < GREAT.h / 2 + ROAD) && fits(x, y));
+}
+
+export type District = "civic" | "commercial" | "industrial" | "military" | "residential";
+/** Neighbourhoods: a civic core, then one sector each for trade, craft and soldiers. */
+export function district(p: { x: number; y: number }, seed: number): District {
+  if (Math.hypot(p.x / 1.3, p.y) < 5) return "civic";
+  const turn = ((Math.atan2(p.y, p.x / 1.3) / (Math.PI * 2) + 1 + (seed % 8) / 8) % 1) * 6;
+  return turn < 1.5 ? "commercial" : turn < 2.5 ? "industrial" : turn < 3.3 ? "military" : "residential";
+}

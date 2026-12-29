@@ -175,6 +175,11 @@ export function createWorld(options: MatchOptions): World {
     const tile = [spawns[i], ...(grid.owner.borders[i] ?? [])].find((t) => grid.owner.get(t) === i && grid.terrain.get(t) !== Terrain.Mountain);
     if (tile !== undefined) foundSettlement(world, i, tile);
   }
+  // The player builds like the historic homeland nearest the chosen start.
+  const start = players.length && options.startTile !== undefined ? options.startTile : null;
+  const near = project && start !== null ? [...MAJORS, ...MINORS].map(([name, lon, lat]) => { const [x, y] = project(lon, lat); return { name, d: Math.hypot(x - (start % grid.width) * base.width / grid.width, y - Math.floor(start / grid.width) * base.height / grid.height) }; }).sort((p, q) => p.d - q.d)[0].name : ["Rome", "Babylon", "Gaul"][options.seed % 3];
+  world.admin.countries[0].culture = near;
+
   return world;
 }
 

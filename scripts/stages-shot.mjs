@@ -18,23 +18,24 @@ const clipped = await page.evaluate(async () => {
   sheet.style.cssText = "position:fixed;inset:0;z-index:99";
   const g = sheet.getContext("2d");
   g.fillStyle = "#7f9a4e"; g.fillRect(0, 0, 1280, 900); g.imageSmoothingEnabled = false;
-  const forms = [["house", 0], ["house", 1], ["house", 2], ["house", 3], ["market", 1], ["workshop", 1], ["barn", 1], ["market", 0], ["workshop", 0], ["barn", 0]];
-  for (let stage = 0; stage < 3; stage++) for (const turn of [false, true]) forms.forEach(([kind, look], i) => {
-    const c = document.createElement("canvas");
-    [c.width, c.height] = { house: [70, 70], market: [70, 66], workshop: [70, 74], barn: [70, 66] }[kind];
-    const cg = c.getContext("2d");
-    paintBuilding(cg, kind, stage, c.width, c.height, look, turn);
-    const d = cg.getImageData(0, 0, c.width, c.height).data;
-    for (let p = 3; p < d.length; p += 4) {
-      const x = (p >> 2) % c.width, y = Math.floor((p >> 2) / c.width);
-      if (d[p] > 200 && (!x || !y || x === c.width - 1)) { clipped.push(`${kind}${look} s${stage} ${turn}`); break; }
-    }
-    g.drawImage(c, i * 128, (stage * 2 + +turn) * 148, c.width * 1.8, c.height * 1.8);
+  const forms = [["house", 70, 98], ["market", 70, 82], ["workshop", 70, 90], ["hall", 106, 126], ["granary", 70, 86], ["barracks", 70, 86], ["academy", 70, 86], ["monument", 124, 120]];
+  ["classical", "eastern", "timber"].forEach((style, row) => {
+    for (let stage = 0; stage < 5; stage++) forms.forEach(([kind, w, h], i) => {
+      if ((kind === "academy" || kind === "monument") && stage < 3) return;
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      const cg = c.getContext("2d");
+      paintBuilding(cg, kind, stage, w, h, 0, false, style);
+      const d = cg.getImageData(0, 0, w, h).data;
+      for (let p = 3; p < d.length; p += 4) { const x = (p >> 2) % w, y = Math.floor((p >> 2) / w); if (d[p] > 200 && (!x || !y || x === w - 1)) { clipped.push(`${style} ${kind} s${stage}`); break; } }
+      const left = [0, 80, 160, 240, 360, 440, 520, 600][i] + (i > 7 ? 0 : 0);
+      // one column block per stage
+      g.drawImage(c, stage * 256 + (i % 4) * 62, row * 300 + Math.floor(i / 4) * 130 + 140 - h, w, h);
+    });
   });
   document.body.append(sheet);
   return clipped;
 });
-await page.screenshot({ path: "test-output/variety-sheet.png" });
+await page.screenshot({ path: "test-output/stages-sheet.png" });
 await page.evaluate(() => document.getElementById("sheet").remove());
 await page.selectOption("#in-region", "europe");
 await page.click("#btn-location");
@@ -55,18 +56,19 @@ const stats = await page.evaluate(async () => {
   const { tickTowns } = await import("/src/sim/towns.ts");
   const { world, camera } = window.__frontline, a = world.admin;
   const s = a.settlements[a.countries[0].capital];
-  for (let i = 0; i < 9000; i++) {
-    s.population = 30; s.prosperity = 90; a.provinces[s.province].development = 4;
+  if (process.env.CULTURE) { a.countries[0].culture = process.env.CULTURE; a.towns[s.id] = undefined; }
+  for (let i = 0; i < 30000; i++) {
+    s.population = 60; s.prosperity = 90; a.provinces[s.province].development = 4;
     world.tick++; tickTowns(world);
   }
-  camera.scale = 46;
-  camera.x = (s.tile % world.grid.width) - 1280 / 92;
-  camera.y = Math.floor(s.tile / world.grid.width) - 900 / 92;
+  camera.scale = 34;
+  camera.x = (s.tile % world.grid.width) - 1280 / 68;
+  camera.y = Math.floor(s.tile / world.grid.width) - 900 / 68;
   const t = a.towns[s.id];
-  return { layout: t.layout, buildings: t.buildings.length, turned: t.buildings.filter((b) => b.turn).length, looks: [0, 1, 2, 3].map((n) => t.buildings.filter((b) => b.kind === "house" && b.look === n).length) };
+  return { tier: t.tier, culture: a.countries[0].culture, kinds: t.buildings.reduce((m, b) => (m[b.kind] = (m[b.kind] ?? 0) + 1, m), {}), layout: t.layout, buildings: t.buildings.length, turned: t.buildings.filter((b) => b.turn).length, looks: [0, 1, 2, 3].map((n) => t.buildings.filter((b) => b.kind === "house" && b.look === n).length) };
 });
 await page.waitForTimeout(800);
-await page.screenshot({ path: "test-output/variety-town.png" });
+await page.screenshot({ path: "test-output/stages-town.png" });
 console.log(JSON.stringify({ clipped, stats, errors }));
 await browser.close();
 await server.close();
