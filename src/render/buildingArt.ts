@@ -81,6 +81,7 @@ export function paintBuilding(g: G, kind: Art, stage: number, W: number, H: numb
     const n = Math.max(3, Math.round(rise / 3)), row = (s: number, k: number) => P(s, c1 + o + ((mid - c1 - o) * k) / n, z - 1 + ((top - z + 1) * k) / n);
     for (let k = 0; k < n; k++) {
       line(t[2], row(s0 - o, k), row(s1 + o, k), k ? 0.8 : 1.6);
+      if (t !== THATCH) line("#ffd9a045", row(s0 - o, k + 0.45), row(s1 + o, k + 0.45), 0.8); // sunlit tile course
       if (t !== THATCH) for (let s = s0 - o + 2 + (k % 2) * 2; s < s1 + o; s += 4) line(t[2], row(s, k), row(s, k + 1), 0.6);
     }
     line("#f0b47a", P(s0 - o, mid, top), P(s1 + o, mid, top), 1.5);

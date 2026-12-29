@@ -1,7 +1,7 @@
 import { paintBuilding, type Art } from "./buildingArt";
 import { drawWalls } from "./wallArt";
 import type { Style } from "../sim/culture";
-import { ROAD, along } from "../sim/layout";
+import { PLOT, ROAD, along } from "../sim/layout";
 import { drawSites } from "./siteArt";
 import { drawPeople } from "./peopleArt";
 /** Original pixel art for towns, fields, roads and carts. Sprites are drawn once, then scaled. */
@@ -111,6 +111,24 @@ function townLayer(w: World, town: Town, id: number): Layer {
   // Back to front, each sprite standing on the front of its plot.
   // A dark halo keeps silhouettes readable at ordinary zoom and grounds them.
   g.shadowColor = "#2a1a10b0"; g.shadowBlur = 4; g.shadowOffsetY = 2;
+  const yard = (b: Town["buildings"][number]) => {
+    if (!town.tier || !["house", "hall", "workshop", "market", "granary"].includes(b.kind)) return;
+    const l = X(b.x - PLOT.w / 2) + 2, t = Y(b.y - PLOT.h / 2) + 2, rr = X(b.x + PLOT.w / 2) - 2, bt = Y(b.y + PLOT.h / 2) - 2;
+    g.shadowColor = "transparent";
+    g.fillStyle = "#b8a47688"; g.fillRect(l, t, rr - l, bt - t);
+    const wall = (x: number, y: number, ww: number, h: number) => { g.fillStyle = "#6f5538"; g.fillRect(x, y, ww, h + 3); g.fillStyle = "#cbb083"; g.fillRect(x, y, ww, h); };
+    // The side facing the door is left open as a gateway.
+    const dx = b.door ? b.door[0] - b.x : 0, dy = b.door ? b.door[1] - b.y : 1, side = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "r" : "l") : dy > 0 ? "b" : "t";
+    const across = (y: number, open: boolean) => { if (!open) return wall(l, y, rr - l, 3); wall(l, y, (rr - l) * 0.3, 3); wall(rr - (rr - l) * 0.3, y, (rr - l) * 0.3, 3); };
+    const down = (x: number, open: boolean) => { if (!open) return wall(x, t, 3, bt - t); wall(x, t, 3, (bt - t) * 0.3); wall(x, bt - (bt - t) * 0.3, 3, (bt - t) * 0.3); };
+    across(t, side === "t"); down(l, side === "l"); down(rr - 3, side === "r"); across(bt - 3, side === "b");
+    // A shrub or storage jar in the corner of the yard.
+    const odd = Math.abs(Math.round(b.x * 7 + b.y * 13)) % 2;
+    g.fillStyle = odd ? "#4f6b34" : "#a5552f"; g.beginPath(); g.arc(l + 8, bt - 9, odd ? 5 : 3.5, 0, 7); g.fill();
+  };
+  // All yards go down first, so no wall is ever drawn over a neighbouring building.
+  done.forEach(yard);
+  g.shadowColor = "#2a1a10b0";
   for (const b of done) {
     const img = sprite(b.kind, b.stage, b.look, b.turn, b.style, b.family);
     const [bw, bh] = SIZE[b.kind].map((n) => n * PX);
@@ -236,6 +254,21 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     ctx.setLineDash([]);
   }
 
+  // Far out, a town still reads as a cluster of terracotta roofs.
+  if (detail < 1 && s > 0.5) {
+    ctx.globalAlpha = 1 - detail;
+    const r = Math.max(1.5, s * 0.9);
+    for (const [id, town] of a.towns.entries()) {
+      const at = a.settlements[id], c = center(at.tile);
+      if (!town || at.country < 0 || !onScreen(X(c.x), Y(c.y), 20 * s)) continue;
+      for (const b of town.buildings) {
+        const x = X(c.x + b.x), y = Y(c.y + b.y);
+        ctx.fillStyle = "#e8d9b4"; ctx.fillRect(x - r * 0.8, y, r * 1.6, r * 0.7);
+        ctx.fillStyle = "#a4472b"; ctx.beginPath(); ctx.moveTo(x - r, y + 0.5); ctx.lineTo(x, y - r * 0.8); ctx.lineTo(x + r, y + 0.5); ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
   if (detail) for (const [id, town] of a.towns.entries()) {
     const at = a.settlements[id], c = center(at.tile);
     if (!town || at.country < 0 || !onScreen(X(c.x), Y(c.y), 20 * s)) continue;
