@@ -58,9 +58,16 @@ export function createPlayer(
   };
 }
 
-/** Land sets the ceiling. */
+/**
+ * Land sets the reserve ceiling with diminishing returns. The scale preserves
+ * the previous 30,000 reserve cap at 1,000 logical tiles; population is added
+ * separately through the province-derived capBonus.
+ */
+const TILE_TROOP_CAP_SCALE = 30_000 / Math.pow(1_000, 0.6);
 export const troopCap = (p: Player, unit = 1) =>
-  p.minor ? 2500 + (p.tiles / unit) * 8 : Math.max(2500, (p.tiles / unit) * 30) + p.capBonus;
+  p.minor
+    ? 2500 + (p.tiles / unit) * 8
+    : Math.max(2500, TILE_TROOP_CAP_SCALE * Math.pow(p.tiles / unit, 0.6)) + p.capBonus;
 
 /** Troops generated this tick from territory + interest, subject to cap. */
 export function tickEconomy(player: Player, config: WorldConfig, maxTroopsForTiles: number, _unit = 1, land = 0): number {
