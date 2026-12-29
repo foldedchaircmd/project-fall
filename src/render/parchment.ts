@@ -44,10 +44,10 @@ export function drawLabels(ctx: CanvasRenderingContext2D, w: World, cam: Cam): v
   const s = cam.scale, far = farness(s), X = (v: number) => (v - cam.x) * s, Y = (v: number) => (v - cam.y) * s;
   ctx.save();
   ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#1d150c";
-  ctx.globalAlpha = 0.5 + 0.45 * far;
+  ctx.globalAlpha = 0.36 + 0.34 * far;
   for (const n of names) {
     const text = w.players[n.id].name.toUpperCase();
-    const size = Math.min(56, (n.length * s * 1.3) / text.length, n.size * s * 0.3);
+    const size = Math.min(40, (n.length * s * 1.18) / text.length, n.size * s * 0.25);
     if (size < 8) continue;
     ctx.font = `600 ${size}px Cinzel, Georgia, serif`;
     const span = Math.min(n.length * s * 0.85, text.length * size * 0.9);
