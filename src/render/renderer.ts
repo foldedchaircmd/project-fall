@@ -31,7 +31,6 @@ export class Renderer {
   private adminVersion = -1;
   private mapSum = 0;
   private provinceLines: Outline[] = [];
-  private regionLines: Outline[] = [];
   /** Province ids under the pointer and in the open card. */
   hover = -1;
   private countryLines: Outline[] = [];
@@ -190,29 +189,24 @@ export class Renderer {
       if (sum !== this.mapSum) {
         this.mapSum = sum;
         this.provinceLines = outlines(admin.cols, admin.cell, admin.map, (id) => id);
-        this.regionLines = outlines(admin.cols, admin.cell, admin.map, (id) => own[id - 1].country * 100 + own[id - 1].region + 1);
       }
     }
     ctx.save();
     ctx.setTransform(s, 0, 0, s, -camera.x * s, -camera.y * s);
     ctx.lineJoin = ctx.lineCap = "round";
-    const regional = s < 2.5;
-    // Regions become legible before provinces; neither internal layer should
-    // compete with the stronger national outline.
-    if (s >= 1.6) {
-      const lines = regional ? this.regionLines : this.provinceLines;
-      for (const { key, path } of lines) {
-        const p = own[key - 1], country = regional ? Math.floor(key / 100) : p?.country;
-        if (country === undefined || country < 0 || !players[country]) continue;
-        if (!regional && (key - 1 === this.hover || key - 1 === this.selected)) {
-          // Outline only: this path is loose border segments, and filling it draws a checkerboard.
-          ctx.globalAlpha = 0.6; ctx.strokeStyle = players[country].color; ctx.lineWidth = 2 / s; ctx.stroke(path);
-        }
-        ctx.globalAlpha = regional ? 0.2 : 0.14; // internal divisions stay well under national borders
-        ctx.strokeStyle = "rgba(43,36,29,0.9)";
-        ctx.lineWidth = (regional ? 0.9 : 0.65) / s;
-        ctx.stroke(path);
+    // Province splits show at every zoom, a little firmer far out, and always stay under the national borders.
+    const far = farness(s);
+    for (const { key, path } of this.provinceLines) {
+      const country = own[key - 1]?.country;
+      if (country === undefined || country < 0 || !players[country]) continue;
+      if (key - 1 === this.hover || key - 1 === this.selected) {
+        // Outline only: this path is loose border segments, and filling it draws a checkerboard.
+        ctx.globalAlpha = 0.6; ctx.strokeStyle = players[country].color; ctx.lineWidth = 2 / s; ctx.stroke(path);
       }
+      ctx.globalAlpha = 0.14 + 0.36 * far;
+      ctx.strokeStyle = "rgb(43,36,29)";
+      ctx.lineWidth = (0.65 + 0.35 * far) / s;
+      ctx.stroke(path);
     }
     ctx.globalAlpha = 1;
     ctx.setLineDash([]);
