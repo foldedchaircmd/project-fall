@@ -1,4 +1,4 @@
-import { createMilitary, tickMilitary } from "./military";
+import { createMilitary, muster, tickMilitary } from "./military";
 import type { Military } from "./military";
 import { warBetween } from "./war";
 import { tickPacts } from "./pacts";
@@ -17,7 +17,7 @@ import { Terrain, createGrid, makeRng, idx, inBounds, countLandInRadius } from "
 import type { Grid } from "./grid";
 import { BASE_MAX, buildMap, refineTerrain } from "../geo/regions";
 import type { MapId } from "../geo/regions";
-import { DEFAULT_CONFIG, createPlayer, tickEconomy } from "./player";
+import { DEFAULT_CONFIG, createPlayer, reserveCap, tickEconomy } from "./player";
 import type { Player, WorldConfig } from "./player";
 import { launchAttack, recountTiles, tickAttack } from "./expansion";
 import type { Attack } from "./expansion";
@@ -328,9 +328,11 @@ export function tickWorld(world: World): void {
   // 1. Economy: troops grow from territory and interest, capped by size.
   for (const p of players) {
     if (!p.alive) continue;
+    const before = p.troops;
     const gained = tickEconomy(p, config, troopCap(p, grid.unit), grid.unit, world.landTiles);
     // Defenders rally: each extra enemy speeds the refill.
-    p.troops += Math.min(gained * TUNING.rally * (p.besieged ?? 0), Math.max(0, troopCap(p, grid.unit) - p.troops - p.committed));
+    p.troops += Math.min(gained * TUNING.rally * (p.besieged ?? 0), Math.max(0, reserveCap(p, config, troopCap(p, grid.unit)) - p.troops - p.committed));
+    p.drafted = (p.drafted ?? 0) + p.troops - before;
   }
 
   // 2. AI decisions (may launch attacks).
@@ -350,7 +352,7 @@ export function tickWorld(world: World): void {
   recountTiles(grid, players);
   checkEliminations(world);
   checkVictory(world);
-  if (world.tick % 10 === 0) { tickAdmin(world); tickGold(world); tickSites(world); }
+  if (world.tick % 10 === 0) { tickAdmin(world); muster(world); tickGold(world); tickSites(world); }
   tickTowns(world);
   tickWars(world);
   tickPacts(world);

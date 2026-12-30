@@ -17,6 +17,10 @@ export interface Player {
   tiles: number;
   /** Extra troop capacity from developed provinces. */
   capBonus: number;
+  /** Most ready and attacking troops the people can supply; unset without settlements. */
+  manpower?: number;
+  /** Troops raised since the last muster, not yet taken from civilians. */
+  drafted?: number;
   /** Set when the player eliminated another player this match. */
   kills: number;
   /** Number of nations at war on this one. */
@@ -77,9 +81,13 @@ export const troopCap = (p: Player, unit = 1) => {
   return landCap + p.capBonus;
 };
 
+/** The reserve limit: what the land supports, never more than the people can supply. */
+export const reserveCap = (p: Player, config: WorldConfig, landCap: number) =>
+  Math.min(Math.max(p.minor ? 0 : config.startingTroops, Math.min(config.maxTroops + p.capBonus, landCap)), p.manpower ?? Infinity);
+
 /** Troops generated this tick from territory + interest, subject to cap. */
 export function tickEconomy(player: Player, config: WorldConfig, maxTroopsForTiles: number, _unit = 1, land = 0): number {
-  const cap = Math.max(player.minor ? 0 : config.startingTroops, Math.min(config.maxTroops + player.capBonus, maxTroopsForTiles));
+  const cap = reserveCap(player, config, maxTroopsForTiles);
   const stored = player.troops + player.committed;
   // OpenFront-style momentum with a deliberately lower scale for Project Fall:
   // population momentum rises with the current reserve, while cap headroom and

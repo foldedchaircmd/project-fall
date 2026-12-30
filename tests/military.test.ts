@@ -17,26 +17,35 @@ const civilians = (w: World, town: number) => w.admin.provinces[w.admin.settleme
 const run = (w: World, ticks: number) => { for (let i = 0; i < ticks; i++) { w.tick++; mil.tickMilitary(w); } };
 
 describe("recruitment", () => {
-  it("takes people out of the workforce and returns them on cancel", () => {
+  it("takes troops from the ready pool and returns them on cancel", () => {
     const { w, town } = setup();
-    const before = civilians(w, town);
+    const before = w.players[0].troops;
     expect(mil.recruit(w, town, "levy")).toBe(true);
-    expect(civilians(w, town)).toBeCloseTo(before - 0.4);
+    expect(w.players[0].troops).toBe(before - 400);
     expect(mil.serving(w, w.admin.settlements[town].province)).toBe(400);
     mil.cancelRecruit(w, w.military.queue[0].id);
-    expect(civilians(w, town)).toBeCloseTo(before);
+    expect(w.players[0].troops).toBe(before);
     expect(w.military.queue).toHaveLength(0);
   });
 
-  it("takes time, then makes a regiment, and manpower runs out", () => {
+  it("takes time, then makes a regiment, and ready troops run out", () => {
     const { w, town } = setup();
+    w.players[0].troops = 500;
     mil.recruit(w, town, "levy");
     expect(w.military.garrisons[town]).toBeUndefined();
     run(w, 120);
     expect(w.military.garrisons[town]).toHaveLength(1);
-    while (mil.recruit(w, town, "levy"));
-    expect(mil.recruitBlock(w, town, "levy")).toBe("Not enough manpower");
-    expect(civilians(w, town)).toBeGreaterThanOrEqual(2);
+    expect(mil.recruitBlock(w, town, "levy")).not.toBeNull();
+  });
+
+  it("drafts new troops out of the civilians and caps them by population", () => {
+    const { w, town } = setup();
+    const p = w.players[0], before = civilians(w, town);
+    p.drafted = 1000;
+    mil.muster(w);
+    expect(civilians(w, town)).toBeCloseTo(before - 0.1);
+    expect(p.manpower).toBeGreaterThan(0);
+    expect(p.manpower!).toBeLessThan(civilians(w, town) * 10_000);
   });
 });
 
@@ -87,6 +96,23 @@ describe("campaign", () => {
     mine.stance = "march";
     run(w, 1);
     expect(mine.engaged).toBe(999);
+  });
+
+  it("fights an engagement to a finish and the loser falls back", () => {
+    const { w, town } = setup();
+    const mine = armyAt(w, town);
+    const enemy: mil.Army = { ...structuredClone(mine), id: 999, country: 1 };
+    for (const r of enemy.regiments) { r.country = 1; r.men = 100; }
+    w.military.armies.push(enemy);
+    w.players[1].isAI = false; // hold its ground instead of withdrawing
+    declare(w, 0, 1, "test");
+    w.wars[0].from = w.tick;
+    run(w, 10);
+    expect(mine.engaged).toBe(999);
+    run(w, 1000);
+    expect(mine.engaged).toBeNull();
+    expect(mil.menOf(enemy.regiments)).toBeLessThan(100);
+    expect(w.admin.notices.some((n) => n.startsWith("Victory"))).toBe(true);
   });
 
   it("holds an aggressor back until the war warning ends", () => {

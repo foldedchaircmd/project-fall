@@ -1,4 +1,4 @@
-import { troopCap } from "../sim/player";
+import { reserveCap, troopCap } from "../sim/player";
 /** HUD: leaderboard, attack ratio slider, troop counts, end screen. */
 
 import type { World } from "../sim/world";
@@ -100,10 +100,8 @@ export class Hud {
   /** Refresh dynamic values; call once per animation frame (cheap DOM writes). */
   update(): void {
     const human = this.world.players[0];
-    const cap = Math.max(this.world.config.startingTroops, Math.min(
-      this.world.config.maxTroops + human.capBonus,
-      troopCap(human, this.world.grid.unit),
-    ));
+    const cap = reserveCap(human, this.world.config, troopCap(human, this.world.grid.unit));
+    this.ratioLabel.textContent = `${Math.round(this.ratio * 100)}% · ${fmt(human.troops * this.ratio)}`;
     this.statTroops.textContent = `${fmt(human.troops)} / ${fmt(cap)}`;
     const landPct = (human.tiles / this.world.landTiles) * 100;
     this.statLand.textContent = landPct.toFixed(1) + "%";

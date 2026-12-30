@@ -338,3 +338,12 @@ Unfinished / limits
 - Headless profile: terrain chunk painting (noise/paint) was the main zoom cost; headless frame times only modestly better, so real-browser feel needs the player's check. Same 10 failing tests.
 - ROOT CAUSE of the zoom "reload" (2026-12-30): the coarse-chunk fallback in `TerrainArt.draw` used `cx * p / q` instead of `cx * q / p`, so unpainted chunks drew the wrong (or no) coarse chunk and left blank ocean-coloured patches. Fixed; verified by screenshotting zoom in/out and finding zero blank frames. The LRU cache and prefetch from the previous commit stay.
 - Chunk seams (2026-12-30): `paint` used to fill ground over a chunk's whole bounding rectangle, burying neighbours' mountains/trees under opaque ground (bare triangles, horizontal cuts, popping as chunks finished). Ground and flat marks are now limited to the chunk's own square plus 1 tile. Sprites are drawn with smoothing off when upscaled (crisp pixel art), rounded to whole pixels; detail level has hysteresis (0.7 log2 steps).
+
+## One army pool and headless battles (2026-12-30)
+- One population unit = 10,000 people (`MILITARY.peoplePerPop`). New reserve troops are drafted from civilians once a second (`muster`); at most 30% of a nation can be under arms.
+- Attack slider and regiments share `player.troops`. Cancel/disband returns men to the pool; the dead stay dead.
+- `src/sim/battle.ts`: deterministic rounds (front width by terrain, reserves, archers, cavalry flank, morale break, pursuit), run for engaged armies. Withdrawing also takes pursuit losses.
+- HUD: net gold/s now includes rents and army wages; hover breakdowns for gold, people, troops; attack slider shows the troop count.
+- Automated: typecheck and build pass; 89/92 tests pass. Still failing as before this change: investment develops a province; attack stops when pool is dry; tiny-map match concludes.
+- Not verified by the player. Not done: auto-pause and battle panel, reinforcing a running battle, tactical view, country-label overlap, vertical line on map.
+- Next task: battle panel with auto-pause when the player's army engages.

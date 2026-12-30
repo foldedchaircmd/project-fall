@@ -4,6 +4,7 @@ import { TUNING } from "./tuning";
 /** Administrative layer: settlements, provinces, regions. Reads ownership, never writes it. */
 import { tickAdminAI } from "./aiAdmin";
 import { serving } from "./military";
+import { MILITARY } from "./units";
 import { aiFocus, national, produce, settleFood, settleResources, GOODS, FOOD_STORAGE_CAP, type Economy, type National } from "./economy";
 import { buildingCount, buildingUpkeep, foodStorageBonus, tradeValueBonus } from "./settlementBuildings";
 import { Terrain } from "./grid";
@@ -48,7 +49,7 @@ export function createAdmin(width: number, height: number, players: number, seed
 const cellOf = (w: World, tile: number) =>
   Math.floor(Math.floor(tile / w.grid.width) / w.admin.cell) * w.admin.cols + Math.floor((tile % w.grid.width) / w.admin.cell);
 
-export const populationLabel = (s: Settlement) => Math.round(s.population * 1000).toLocaleString("en-US");
+export const populationLabel = (s: Settlement) => Math.round(s.population * MILITARY.peoplePerPop).toLocaleString("en-US");
 
 /** Growth and recruiting change a province total; pass that change to its towns, then total them. */
 /** Recruiting and discharge move civilians of one town, not of the whole province. */
@@ -341,7 +342,7 @@ export function tickAdmin(w: World): void {
       + (a.towns[s.id]?.buildings.filter((b) => b.kind === "house" || b.kind === "hall").length ?? 0) * 1.5
       + farmUnits(a.towns[s.id]?.fields ?? []) * 1.5
       + p.development * 20 + Math.sqrt(land / members.length) + (state.capital === s.id ? 8 : 0));
-    const room = Math.max(1, 8 + land * quality * 0.5 - serving(w, p.id) / 1000);
+    const room = Math.max(1, 8 + land * quality * 0.5 - serving(w, p.id) / MILITARY.peoplePerPop);
     const fit = Math.min(1, room / Math.max(1, housing.reduce((x, y) => x + y, 0)));
     const fed = Math.max(0, Math.min(1, state.eco.fed));
     const academyCount = members.reduce((count, s) => count + buildingCount(w, s.id, "academy"), 0);

@@ -50,7 +50,7 @@ export function tickAI(
   if (state.cooldown > 0) return null;
   state.cooldown = ai.minor ? 25 + Math.floor(rng() * 25) : 8 + Math.floor(rng() * 10);
   // Stop when spent, and wait until well recovered.
-  const full = (ai.troops + ai.committed) / troopCap(ai, grid.unit);
+  const full = (ai.troops + ai.committed) / Math.max(1, Math.min(troopCap(ai, grid.unit), ai.manpower ?? Infinity));
   if (full < TUNING.aiRestThreshold) state.resting = true;
   else if (full > TUNING.aiResumeThreshold) state.resting = false;
 

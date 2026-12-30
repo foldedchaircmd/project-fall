@@ -1,4 +1,5 @@
 /** Cartographic nation names, plus capital and town marks on the far map. */
+import { MILITARY } from "../sim/units";
 import type { World } from "../sim/world";
 import { isoX, isoY } from "./iso";
 
@@ -83,7 +84,7 @@ function place(ctx: CanvasRenderingContext2D, w: World): Name[] {
       }
     }
     if (!found) return [];
-    const n = people[id] ?? 0;
+    const n = (people[id] ?? 0) * MILITARY.peoplePerPop / 1000; // thousands of people
     return [{ id, x: (found.x + 0.5) * k, y: (found.y + 0.5) * k, angle: found.angle, fit: found.fit * k, text, widths, em,
       people: n >= 1000 ? `${(n / 1000).toFixed(1)}M` : n >= 0.1 ? `${n.toFixed(1)}k` : "" }];
   });

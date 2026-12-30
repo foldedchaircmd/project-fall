@@ -5,7 +5,7 @@ import { settlementDetailAlpha } from "../src/render/townArt";
 import type { Country, Province } from "../src/sim/admin";
 
 test("each settlement labels its own population", () => {
-  expect([3.2, 0.85, 0.54].map((population) => populationLabel({ population } as Settlement))).toEqual(["3,200", "850", "540"]);
+  expect([3.2, 0.85, 0.54].map((population) => populationLabel({ population } as Settlement))).toEqual(["32,000", "8,500", "5,400"]);
 });
 test("more towns work more farmland, and Food priority adds output", () => {
   const food = (towns: number, focus: "balanced" | "farms") => {

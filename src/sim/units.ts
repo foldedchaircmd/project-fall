@@ -35,8 +35,8 @@ export const TRADITIONS: Record<string, Tradition> = {
 };
 
 export const MILITARY = {
-  levyShare: 0.1, // most of a province that may serve; capital and development add to it
-  civilianFloor: 2, // thousands who always stay
+  peoplePerPop: 10_000, // people in one unit of settlement population
+  serveShare: 0.3, // most of a nation that may be under arms
   queueLimit: 5,
   armyLimit: 3,
   pay: 0.00015, // gold per soldier in the field per second

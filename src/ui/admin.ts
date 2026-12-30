@@ -1,4 +1,6 @@
 import { populationLabel } from "../sim/admin";
+import { fieldedMen, menOf } from "../sim/military";
+import { MILITARY } from "../sim/units";
 import { hireMercenaries, MERC_PRICE, MERC_TROOPS } from "../sim/gold";
 /** Dock buttons, town card, national priority and short notices for the human player. */
 import "./admin.css";
@@ -83,11 +85,17 @@ export class AdminPanel {
     const w = this.world, a = w.admin, state = a.countries[0], eco = state.eco;
     for (const text of a.notices.splice(0)) this.notice(text);
     const set = (id: string, text: string) => { const el = document.getElementById(id); if (el && el.textContent !== text) el.textContent = text; };
-    const net = state.income - state.upkeep;
+    const rents = state.capital === null ? 2 : 0.5;
+    const wages = w.military.armies.reduce((n, x) => n + (x.country === 0 ? menOf(x.regiments) * MILITARY.pay : 0), 0);
+    const net = state.income + rents - state.upkeep - wages;
     set("stat-gold", `${Math.floor(state.treasury)} ${net >= 0 ? "+" : ""}${net.toFixed(1)}/s`);
-    const book = document.getElementById("stat-people")?.closest(".stat")?.parentElement;
-    if (book) book.title = "Gold so far\n" + Object.entries(a.countries[0].ledger ?? {}).map(([k, v]) => `${k}: ${v >= 0 ? "+" : ""}${Math.round(v)}`).join("\n");
-    set("stat-people", `${Math.round(a.provinces.reduce((n, p) => n + (p.country === 0 ? p.population : 0), 0))}k`);
+    const civilians = Math.round(a.provinces.reduce((n, p) => n + (p.country === 0 ? p.population : 0), 0) * MILITARY.peoplePerPop);
+    const you = w.players[0], fielded = fieldedMen(w, 0), soldiers = Math.round(you.troops + you.committed) + fielded;
+    set("stat-people", `${((civilians + soldiers) / 1000).toFixed(1)}k`);
+    const tip = (id: string, text: string) => { const box = document.getElementById(id)?.closest<HTMLElement>(".stat"); if (box && box.title !== text) box.title = text; };
+    tip("stat-gold", `Per second\nTax +${state.income.toFixed(1)}\n${state.capital === null ? "Settling stipend" : "Crown rents"} +${rents}\nUpkeep -${state.upkeep.toFixed(1)}\nArmy wages -${wages.toFixed(1)}\n\nSo far\n` + Object.entries(state.ledger ?? {}).map(([k, v]) => `${k}: ${v >= 0 ? "+" : ""}${Math.round(v)}`).join("\n"));
+    tip("stat-people", `Civilians: ${civilians.toLocaleString("en-US")}\nSoldiers: ${soldiers.toLocaleString("en-US")}\nUp to ${MILITARY.serveShare * 100}% can be under arms`);
+    tip("stat-troops", `Ready: ${Math.floor(you.troops)}\nAttacking: ${Math.floor(you.committed)}\nIn regiments and training: ${fielded}\nNew troops are drawn from civilians`);
     set("stat-food", eco.stock.food <= 0 ? "None left!" : eco.flow.food < 0 ? (eco.stock.food < 20 ? "Running low" : "Dropping") : "Plenty");
     if (this.held) return; // do not replace controls mid-click or mid-drag
 
