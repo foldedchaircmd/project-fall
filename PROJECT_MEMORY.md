@@ -336,3 +336,4 @@ Unfinished / limits
 - Chunk cache is now LRU (160) instead of 48 FIFO; adjacent detail levels are prefetched in spare frame time.
 - Parchment atlas is painted once directly in projected space at 2-3 px per tile (was 1 px per tile, stretched), warmed after load.
 - Headless profile: terrain chunk painting (noise/paint) was the main zoom cost; headless frame times only modestly better, so real-browser feel needs the player's check. Same 10 failing tests.
+- ROOT CAUSE of the zoom "reload" (2026-12-30): the coarse-chunk fallback in `TerrainArt.draw` used `cx * p / q` instead of `cx * q / p`, so unpainted chunks drew the wrong (or no) coarse chunk and left blank ocean-coloured patches. Fixed; verified by screenshotting zoom in/out and finding zero blank frames. The LRU cache and prefetch from the previous commit stay.

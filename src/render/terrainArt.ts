@@ -400,8 +400,8 @@ export class TerrainArt {
         }
         if (done) { c.drawImage(done, left, top, W * s / p, H * s / p); continue; }
         let q = p / 2;
-        while (q > 1 && !this.touch(`${q}:${Math.floor((cx * p) / q)}:${Math.floor((cy * p) / q)}`)) q /= 2;
-        const cxc = Math.floor((cx * p) / q), cyc = Math.floor((cy * p) / q);
+        while (q > 1 && !this.touch(`${q}:${Math.floor((cx * q) / p)}:${Math.floor((cy * q) / p)}`)) q /= 2;
+        const cxc = Math.floor((cx * q) / p), cyc = Math.floor((cy * q) / p);
         const coarse = TerrainArt.extent(q, cxc, cyc);
         c.drawImage(this.chunk(q, cxc, cyc), (coarse.X0 - camera.x) * s, (coarse.Y0 - camera.y) * s, coarse.W * s / q, coarse.H * s / q);
       }
