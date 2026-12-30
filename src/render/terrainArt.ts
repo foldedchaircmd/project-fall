@@ -211,6 +211,9 @@ export class TerrainArt {
         const u = py + px / 2, v = py - px / 2;
         const at = (my * W + mx) * 4;
         if (u < 0 || v < 0 || u >= this.grid.width || v >= this.grid.height) continue; // transparent beyond the map
+        // Only this chunk's own square (plus a tile of overlap): the rest of the rectangle belongs to
+        // neighbours, and opaque ground here would bury their trees and mountains.
+        if (u < u0 - 1 || u >= u0 + span + 1 || v < v0 - 1 || v >= v0 + span + 1) continue;
         // Noise is sampled in map space, so nothing moves with zoom.
         const ax = Math.floor(u * 4), ay = Math.floor(v * 4);
         const l = this.sample(this.land, u - 0.5, v - 0.5) + (noise(ax, ay, 5, s) - 0.5) * 0.3;
@@ -243,7 +246,9 @@ export class TerrainArt {
     c.putImageData(image, 0, 0);
 
     // Flat ground marks (rivers, desert lines, speckles) drawn on the ground plane.
+    c.save();
     c.setTransform(p, p / 2, -p, p / 2, -X0 * p, -Y0 * p);
+    c.beginPath(); c.rect(u0 - 1, v0 - 1, span + 2, span + 2); c.clip();
     const stroke = (points: [number, number][], color: string, width: number, dash: number[] = []) => {
       c.strokeStyle = color;
       c.lineWidth = width;
@@ -304,14 +309,19 @@ export class TerrainArt {
     // Painter's order: further up the screen first, then left to right.
     items.sort((q, r) => q.my - r.my || q.mx - r.mx);
     const k2 = p / 4;
+    c.restore();
     c.setTransform(1, 0, 0, 1, 0, 0);
-    for (const { mx, my, a } of items) c.drawImage(a.canvas, mx - a.ax * k2, my - a.ay * k2, a.canvas.width * k2, a.canvas.height * k2);
+    // Upscaled art stays crisp pixel art; only shrinking uses smoothing.
+    c.imageSmoothingEnabled = k2 < 1;
+    c.imageSmoothingQuality = "high";
+    for (const { mx, my, a } of items) c.drawImage(a.canvas, Math.round(mx - a.ax * k2), Math.round(my - a.ay * k2), Math.round(a.canvas.width * k2), Math.round(a.canvas.height * k2));
 
     while (this.cache.size > CACHE_LIMIT) this.cache.delete(this.cache.keys().next().value!);
     this.cache.set(key, canvas);
     return canvas;
   }
 
+  private level = 0;
   private atlas: { canvas: HTMLCanvasElement; k: number } | undefined;
 
   /** The strategic map, painted once straight into projected space at 2-3 pixels per tile, so it is
@@ -374,7 +384,10 @@ export class TerrainArt {
 
   /** Draw the visible part of the map, at a detail level matched to the zoom. */
   draw(c: Ctx, camera: View, viewW: number, viewH: number): void {
-    const p = 2 ** Math.max(0, Math.min(4, Math.round(Math.log2(camera.scale / 1.7))));
+    // Switch detail level only once the zoom is clearly past the midpoint, so hovering near it never flickers.
+    const want = Math.log2(camera.scale / 1.7);
+    if (Math.abs(want - this.level) > 0.7) this.level = Math.max(0, Math.min(4, Math.round(want)));
+    const p = 2 ** this.level;
     const span = CHUNK / p;
     const view = visibleWorld(camera, viewW, viewH, this.grid);
     const s = camera.scale;
