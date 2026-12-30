@@ -24,6 +24,12 @@ export interface StartOptions {
   height: number;
 }
 
+/** Patch notes, newest first. */
+const ANNALS: [string, string, string[]][] = [
+  ["30 December 2026", "The war table", ["A new main menu.", "Your troops are now raised from your people, and the dead stay dead.", "Armies that meet now fight battles, with flanks, reserves and pursuit.", "The gold readout counts crown rents and army wages."]],
+  ["29 December 2026", "Towns and peoples", ["Settlements grow through five stages, from camp to metropolis.", "Classical, eastern and timber building styles.", "Walls for larger towns and a monument for each city."]],
+];
+
 const PREVIEW = { width: 1600, height: 800 };
 
 /** A camera that frames the whole isometric map (a diamond) with a small margin. */
@@ -99,17 +105,26 @@ export function showStartScreen(onStart: (opts: StartOptions) => void): void {
   const overlay = document.createElement("div");
   overlay.id = "start-screen";
   overlay.className = "warroom";
+  overlay.dataset.screen = "home";
   const theatres: [string, string][] = [...Object.entries(REGIONS).map(([id, r]): [string, string] => [id, r.name]), ["procedural", "Fictional ground"]];
   
   const cards = (target: string, entries: [string, string][]) =>
     `<div class="cards" data-for="${target}">${entries.map(([value, label]) => `<button type="button" data-value="${value}">${label}</button>`).join("")}</div>`;
+  const majors: [string, string][] = ["3", "5", "7", "11", "15", "20"].map((n) => [n, n]);
+  const minorList: [string, string][] = [["0", "None"], ["10", "10"], ["20", "20"], ["35", "35"]];
+  const levels: [string, string][] = [["relaxed", "Relaxed"], ["standard", "Standard"], ["brutal", "Brutal"]];
   const sizeCards = Object.entries(SIZES).map(([id, [w]]): [string, string] =>
     [id, `<b>${id.split("-").map((p) => p[0].toUpperCase() + p.slice(1)).join(" ")}</b><i>${w.toLocaleString("en")}²</i>`]);
   overlay.innerHTML = `
-    <header><h1>Project Frontline</h1><p>Operations room</p></header>
-    <nav>
-      <label for="in-region">Theatre of war</label>
-      <select id="in-region" class="sr" tabindex="-1">${optionList(theatres, "europe")}</select>
+    <div class="props" aria-hidden="true">
+      <i class="candle left"></i><i class="candle right"></i><i class="coins"></i>
+      <svg class="compass" viewBox="-50 -50 100 100"><circle r="46"/><circle r="36"/><path d="M0-44 7-7 44 0 7 7 0 44-7 7-44 0-7-7Z"/><path d="M-22-22 0-6 22-22 6 0 22 22 0 6-22 22-6 0Z"/></svg>
+      <svg class="dagger" viewBox="0 0 40 200"><path class="blade" d="M20 0 28 40V132H12V40Z"/><path d="M0 132H40V142H0ZM15 142H25V184H15Z"/><circle cx="20" cy="190" r="9"/></svg>
+    </div>
+    <header><h1>Project Frontline</h1><p>From the legions of Rome to the banners of the late Middle Ages</p></header>
+    <nav aria-label="Theatre of war">
+      <h3>Theatre of war</h3>
+      <select id="in-region" class="sr" tabindex="-1" aria-label="Theatre of war">${optionList(theatres, "europe")}</select>
       ${cards("in-region", theatres)}
     </nav>
     <main>
@@ -122,23 +137,39 @@ export function showStartScreen(onStart: (opts: StartOptions) => void): void {
         <dl id="map-facts"></dl>
       </div>
     </main>
-    <aside>
+    <aside aria-label="War orders">
+      <h3>War orders</h3>
       <label>Nation name <input id="in-name" maxlength="16" value="Commander" /></label>
-      <label>Difficulty <select id="in-level">${optionList([["relaxed", "Relaxed"], ["standard", "Standard"], ["brutal", "Brutal"]], "standard")}</select></label>
-<label>Minor nations <select id="in-minors">${optionList([["0", "none"], ["10", "10, few"], ["20", "20, many"], ["35", "35, crowded"]], "20")}</select></label>
-<label>Major nations <select id="in-opponents">${optionList([["3", "3, skirmish"], ["5", "5, standard"], ["7", "7, crowded"], ["11", "11, chaos"], ["15", "15, war world"], ["20", "20, everyone"]], "5")}</select></label>
+      <fieldset><legend>Major nations</legend><select id="in-opponents" class="sr" tabindex="-1" aria-label="Major nations">${optionList(majors, "5")}</select>${cards("in-opponents", majors)}</fieldset>
       <div id="banners" aria-hidden="true"></div>
+      <fieldset><legend>Minor nations</legend><select id="in-minors" class="sr" tabindex="-1" aria-label="Minor nations">${optionList(minorList, "20")}</select>${cards("in-minors", minorList)}</fieldset>
+      <fieldset><legend>Difficulty</legend><select id="in-level" class="sr" tabindex="-1" aria-label="Difficulty">${optionList(levels, "standard")}</select>${cards("in-level", levels)}</fieldset>
       <label>World seed <input id="in-seed" type="number" min="1" max="999999999" value="${1 + Math.floor(Math.random() * 999999998)}" /></label>
       <p id="start-status" role="status"></p>
       <button id="btn-location">Choose starting location</button>
       <button id="btn-back" hidden>Cancel selection</button>
-      <button id="btn-confirm" disabled>Deploy</button>
+      <button id="btn-confirm" disabled>March to war</button>
     </aside>
     <footer>
-      <label for="in-size">Map size</label>
-      <select id="in-size" class="sr" tabindex="-1">${optionList(Object.keys(SIZES).map((id) => [id, id]), "medium")}</select>
-      ${cards("in-size", sizeCards)}
-    </footer>`;
+      <div class="home-menu">
+        <button type="button" id="go-solo">Singleplayer</button>
+        <button type="button" id="go-multi">Multiplayer</button>
+        <button type="button" id="go-annals">Annals</button>
+        <p id="home-note" role="status"></p>
+      </div>
+      <div class="sizes">
+        <button type="button" id="go-home">Back to the table</button>
+        <select id="in-size" class="sr" tabindex="-1" aria-label="Map size">${optionList(Object.keys(SIZES).map((id) => [id, id]), "medium")}</select>
+        ${cards("in-size", sizeCards)}
+      </div>
+    </footer>
+    <section id="annals" role="dialog" aria-label="Annals" hidden>
+      <div class="scroll">
+        <h2>Annals</h2>
+        ${ANNALS.map(([date, title, notes]) => `<article><time>${date}</time><h4>${title}</h4><ul>${notes.map((n) => `<li>${n}</li>`).join("")}</ul></article>`).join("")}
+        <button type="button" id="annals-close">Close the annals</button>
+      </div>
+    </section>`;
   document.body.appendChild(overlay);
 
   const el = <T extends Element = HTMLElement>(selector: string) => overlay.querySelector<T & HTMLElement>(selector)!;
@@ -204,7 +235,26 @@ export function showStartScreen(onStart: (opts: StartOptions) => void): void {
     select.value = button.dataset.value!;
     select.dispatchEvent(new Event("input"));
   }));
-  el("#in-opponents").addEventListener("input", sync);
+  for (const id of ["#in-opponents", "#in-minors", "#in-level"]) el(id).addEventListener("input", sync);
+
+  // The table has two states: the main menu, and a campaign being planned.
+  const annals = el("#annals");
+  const show = (screen: "home" | "solo"): void => {
+    overlay.dataset.screen = screen;
+    el("#home-note").textContent = "";
+    if (screen === "home") setPlacing(false);
+  };
+  const closeAnnals = (): void => { annals.hidden = true; el("#go-annals").focus(); };
+  el("#go-solo").addEventListener("click", () => { show("solo"); el("#go-home").focus(); });
+  el("#go-home").addEventListener("click", () => { show("home"); el("#go-solo").focus(); });
+  el("#go-multi").addEventListener("click", () => { el("#home-note").textContent = "Multiplayer is not built yet. Play Singleplayer for now."; });
+  el("#go-annals").addEventListener("click", () => { annals.hidden = false; el("#annals-close").focus(); });
+  el("#annals-close").addEventListener("click", closeAnnals);
+  overlay.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (!annals.hidden) closeAnnals();
+    else if (overlay.dataset.screen === "solo") { show("home"); el("#go-solo").focus(); }
+  });
   for (const selector of ["#in-region", "#in-size", "#in-seed"]) el(selector).addEventListener("input", rebuild);
   el("#btn-location").addEventListener("click", () => setPlacing(true));
   el("#btn-back").addEventListener("click", () => setPlacing(false));
@@ -241,4 +291,5 @@ export function showStartScreen(onStart: (opts: StartOptions) => void): void {
   });
 
   rebuild();
+  show(/[?&]e2e/.test(location.search) ? "solo" : "home"); // browser scripts go straight to setup
 }

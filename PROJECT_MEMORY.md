@@ -347,3 +347,8 @@ Unfinished / limits
 - Automated: typecheck and build pass; 89/92 tests pass. Still failing as before this change: investment develops a province; attack stops when pool is dry; tiny-map match concludes.
 - Not verified by the player. Not done: auto-pause and battle panel, reinforcing a running battle, tactical view, country-label overlap, vertical line on map.
 - Next task: battle panel with auto-pause when the player's army engages.
+
+## War table main menu (2026-12-30)
+- `src/ui/start.ts` + `menu.css`: home (Singleplayer, Multiplayer, Annals) and campaign setup on one war table. `?e2e` opens setup directly.
+- Multiplayer is a notice only. Patch notes live in `ANNALS` in `start.ts`.
+- Typecheck and build pass; 89/92 tests (same three older failures). Menu not yet seen in a browser by the player.
