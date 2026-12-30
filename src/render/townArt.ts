@@ -35,7 +35,7 @@ function sprite(kind: Kind, stage = 0, look = 0, turn = false, style: Style = "c
 const layers = new WeakMap<Town, Layer>();
 type Layer = { key: string; canvas: HTMLCanvasElement; x: number; y: number; w: number; h: number };
 /** Streets, walls and finished buildings, redrawn only when the town changes. */
-function townLayer(w: World, town: Town, id: number): Layer {
+function townLayer(w: World, town: Town, id: number, blocked: (u: number, v: number) => boolean): Layer {
   const done = town.buildings.filter((b) => w.tick - b.at >= SCAFFOLD).sort((p, q) => p.y - q.y);
   const key = JSON.stringify([id, town.tier, town.walled, town.culture ?? null, town.family ?? null, town.revision ?? 0, done.map((b) => [b.x, b.y, b.kind, b.stage ?? 0, b.look ?? 0, b.turn ?? false, b.style ?? "classical", b.family ?? null, b.door ?? null])]);
   let layer = layers.get(town);
@@ -120,6 +120,8 @@ function townLayer(w: World, town: Town, id: number): Layer {
   // Empty plots hemmed in by buildings become orchard gardens, so blocks have no bald gaps.
   g.shadowColor = "transparent";
   for (const q of town.slots) {
+    const t = w.admin.settlements[id].tile;
+    if (blocked((t % w.grid.width) + 0.5 + q.x, Math.floor(t / w.grid.width) + 0.5 + q.y)) continue; // no garden in a river bed
     const close = (b: { x: number; y: number }, k: number) => Math.abs(b.x - q.x) < PLOT.w * k && Math.abs(b.y - q.y) < PLOT.h * k;
     if (town.buildings.some((b) => close(b, 0.9)) || done.filter((b) => close(b, 1.7)).length < 2) continue;
     for (const [ox, oy] of [[-0.45, -0.2], [0.35, -0.35], [0, 0.3]]) {
@@ -185,7 +187,7 @@ export const detailAlpha = (scale: number) => Math.max(0, Math.min(1, (scale - 5
 /** Buildings appear at normal strategy zoom and reach full detail before close inspection. */
 export const settlementDetailAlpha = (scale: number) => Math.max(0, Math.min(1, (scale - 1.0) / 1.5));
 
-export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, width: number, height: number): void {
+export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, width: number, height: number, blocked: (u: number, v: number) => boolean = () => false): void {
   const a = w.admin, s = cam.scale, detail = settlementDetailAlpha(s);
   // Flat ground marks (rivers, roads, bridges) draw through the shared projection;
   // upright sprites draw at screen positions computed with toScreen-style helpers.
@@ -197,11 +199,14 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
   ctx.save();
   ctx.lineCap = ctx.lineJoin = "round";
 
-  ctx.strokeStyle = "#4f86b0"; ctx.lineWidth = Math.max(1, s * 0.8);
-  for (const line of a.rivers ?? []) {
-    ctx.beginPath();
-    line.forEach((t, i) => { const c = center(t); if (i) ctx.lineTo(X(c.x, c.y), Y(c.x, c.y)); else ctx.moveTo(X(c.x, c.y), Y(c.x, c.y)); });
-    ctx.stroke();
+  // Earthy banks under every river first, then the water.
+  for (const [color, wide] of [["#8d8a5e", 1.6], ["#3f86ad", 0.8]] as const) {
+    ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, s * wide);
+    for (const line of a.rivers ?? []) {
+      ctx.beginPath();
+      line.forEach((t, i) => { const c = center(t); if (i) ctx.lineTo(X(c.x, c.y), Y(c.x, c.y)); else ctx.moveTo(X(c.x, c.y), Y(c.x, c.y)); });
+      ctx.stroke();
+    }
   }
 
   // Fields lie under everything else.
@@ -311,7 +316,7 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     const at = a.settlements[id], c = center(at.tile);
     if (!town || at.country < 0 || !onGround(c.x, c.y, 20 * s)) continue;
     ctx.globalAlpha = detail;
-    const layer = townLayer(w, town, id);
+    const layer = townLayer(w, town, id, blocked);
     // The layer canvas is painted in projected town-local units; the town's projected
     // ground point anchors it. Draw order across towns follows projected Y.
     const [lx, ly] = S(c.x, c.y);

@@ -8,6 +8,7 @@ import type { MapId } from "../geo/regions";
 import { Terrain } from "../sim/grid";
 import type { Grid } from "../sim/grid";
 import { visibleWorld, type View } from "./iso";
+import { RIVER_WIDTH, RiverMask } from "./riverMask";
 
 const CHUNK = 256;
 type Ctx = CanvasRenderingContext2D;
@@ -84,6 +85,8 @@ export class TerrainArt {
   private readonly lat: Float32Array;
   private readonly rivers: [number, number][][] = [];
 
+  private readonly water: RiverMask;
+
   private readonly grid: Grid;
   private readonly seed: number;
 
@@ -91,6 +94,7 @@ export class TerrainArt {
     this.grid = grid;
     this.seed = seed;
     const { width, height } = grid;
+    this.water = new RiverMask(width, height);
     const terrain = grid.terrain.toArray();
     this.land = Float32Array.from(terrain, (t) => (t === Terrain.Ocean ? 0 : 1));
     // Distance from land (two-pass), for shallow and deep water.
@@ -128,7 +132,10 @@ export class TerrainArt {
       }
       for (const line of features.rivers) {
         const points = line.map(to);
-        if (points.some(([x, y]) => x >= 0 && x < width && y >= 0 && y < height)) this.rivers.push(points);
+        if (points.some(([x, y]) => x >= 0 && x < width && y >= 0 && y < height)) {
+          this.rivers.push(points);
+          this.water.add(points);
+        }
       }
     }
     const pixels = m.getImageData(0, 0, width, height).data;
@@ -137,6 +144,17 @@ export class TerrainArt {
       this.biome[i] = pixels[i * 4] > 128 ? 1 : pixels[i * 4 + 1] > 128 ? 2 : this.biome[i] === 3 ? 3 : 0;
     }
 
+  }
+
+  /** Rivers drawn elsewhere (the match's own, in these coordinates) that scenery must also avoid. */
+  addRivers(lines: [number, number][][]): void {
+    for (const line of lines) this.water.add(line);
+    this.cache.clear();
+    this.pending.clear();
+  }
+
+  riverAt(u: number, v: number): boolean {
+    return this.water.at(u, v);
   }
 
   private sample(field: Float32Array, u: number, v: number): number {
@@ -227,7 +245,9 @@ export class TerrainArt {
       for (const [u, v] of points) c.lineTo(u, v);
       c.stroke();
     };
-    for (const river of this.rivers) stroke(river, "#3f86ad", Math.max(1, p / 2));
+    // Earthy banks first, so tributaries join without a seam; widths are in tiles, so zoom never changes them.
+    for (const river of this.rivers) stroke(river, "#8d8a5e", RIVER_WIDTH + 1);
+    for (const river of this.rivers) stroke(river, "#3f86ad", RIVER_WIDTH);
     c.setLineDash([]);
 
     const dry = (ax: number, ay: number, r: number) => [-r, r].every((o) => this.sample(this.land, (ax + o) / 4 - 0.5, ay / 4 - 0.5) > 0.85);
@@ -243,13 +263,19 @@ export class TerrainArt {
         const roll = hash(gx, gy, s + 5), lat = latOf(ay), kind = this.kind(tu, tv);
         const wood = noise(ax, ay, 46, s + 6) + (lat > 50 && lat < 66 ? 0.12 : lat < 15 ? 0.1 : 0);
         let a: Art | undefined;
+        if (this.water.covers(tu, tv, 5, 5, 3, 5)) continue; // ground speckles stay off the banks too
+        // Dense stands with clearings between them, not an even sprinkle.
+        const cover = Math.max(0.12, Math.min(0.97, (noise(ax, ay, 30, s + 14) - 0.2) * 2.6));
+        // Thinning trees where open land meets forest.
+        const edge = kind === 0 && [[-4, 0], [4, 0], [0, -4], [0, 4]].some(([du, dv]) => this.kind(tu + du, tv + dv) === 3);
         if (kind === 1) {
-          const h = 7 + Math.floor(noise(ax, ay, 34, s + 9) * 9 + roll * 3);
-          a = peakArt(h, lat > 40 && h > 13);
-        } else if (kind === 3 && roll < 0.78) {
-          // Trees follow the actual forest biome, forming restrained woodland clusters.
-          a = tree(lat > 48 ? "pine" : lat < 23 && roll < 0.3 ? "palm" : "oak", Math.floor(hash(gx, gy, s + 7) * GREENS.length));
-        } else if (kind === 0 && wood > 0.84 && roll < 0.12 && lat < 66) {
+          // Ranges stand tallest in their middle and fall away into foothills.
+          const core = [[-6, 0], [6, 0], [0, -6], [0, 6]].filter(([du, dv]) => this.kind(tu + du, tv + dv) === 1).length / 4;
+          const h = 5 + Math.floor(core * 6 + noise(ax, ay, 34, s + 9) * 8 + roll * 2);
+          a = peakArt(h, lat > 40 && h > 14);
+        } else if (kind === 3 && roll < cover) {
+          a = tree(lat > 48 ? "pine" : lat < 23 && hash(gx, gy, s + 15) < 0.35 ? "palm" : "oak", Math.floor(hash(gx, gy, s + 7) * GREENS.length));
+        } else if (kind === 0 && lat < 66 && ((edge && roll < 0.2) || (wood > 0.84 && roll < 0.12))) {
           // Very sparse woodland-edge trees; open grassland remains open.
           a = tree(lat > 48 ? "pine" : lat < 23 ? "palm" : "oak", Math.floor(hash(gx, gy, s + 7) * GREENS.length));
         } else if (kind === 2 && roll < 0.08) {
@@ -260,7 +286,7 @@ export class TerrainArt {
           c.fillStyle = "#c9b77d"; c.fillRect(ax / 4, ay / 4, 0.25, 0.25);
           continue;
         }
-        if (!a) continue;
+        if (!a || this.water.covers(tu, tv, a.ax, a.canvas.width - a.ax, a.ay, a.canvas.height - a.ay)) continue;
         // Anchor in this canvas's projected pixels; skip what cannot reach the canvas.
         const mx = (tu - tv - X0) * p, my = ((tu + tv) / 2 - Y0) * p;
         if (mx < -24 || mx > W + 24 || my < -8 || my > H + 6 * p) continue;

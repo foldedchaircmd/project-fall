@@ -29,6 +29,7 @@ export class Renderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly art: TerrainArt;
+  private riversMasked = false;
   private readonly districts = new Districts();
   private readonly layers = new Map<number, { canvas: HTMLCanvasElement; version: number; step: number }>();
   private adminVersion = -1;
@@ -238,7 +239,8 @@ export class Renderer {
     ctx.globalAlpha = 1;
     ctx.setLineDash([]);
     ctx.restore();
-    drawTowns(ctx, this.world, camera, this.canvas.width, this.canvas.height);
+    const k = this.world.grid.width / this.world.base.width;
+    drawTowns(ctx, this.world, camera, this.canvas.width, this.canvas.height, (u, v) => this.art.riverAt(u / k, v / k));
     drawLabels(ctx, this.world, camera); // nation names lie under town names
 
     ctx.textAlign = "center";
@@ -286,6 +288,12 @@ export class Renderer {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     const f = world.grid.width / world.base.width;
     const view = { x: camera.x / f, y: camera.y / f, scale: camera.scale * f }, far = farness(camera.scale);
+    const { rivers } = this.world.admin;
+    if (rivers && !this.riversMasked) {
+      const w = this.world.grid.width;
+      this.art.addRivers(rivers.map((line) => line.map((t): [number, number] => [((t % w) + 0.5) / f, (Math.floor(t / w) + 0.5) / f])));
+      this.riversMasked = true;
+    }
     if (far < 1) this.art.draw(ctx, view, canvas.width, canvas.height);
     this.art.drawAtlas(ctx, view, far);
     this.drawOwnership(camera);

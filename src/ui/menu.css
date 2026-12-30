@@ -1,38 +1,30 @@
 #start-screen.warroom {
-  --ink: #2b2015; --paper: #d9c59a; --paper-hi: #efe0b8; --brass: #c0a060; --wax: #8e2a1c;
+  --ink: #2b2118; --paper: #d8c6a0; --paper-hi: #ede0bd; --brass: #a8894f; --wax: #6e1f27; --stone: #25221f; --stone-hi: #35302b;
   position: fixed; inset: 0; z-index: 20; overflow: auto; display: grid;
-  grid-template: "head head head" auto "nav map orders" minmax(0, 1fr) "foot foot foot" auto / 220px minmax(0, 1fr) 250px;
-  gap: 0 18px; color: var(--paper-hi); font: 500 17px/1.25 "Barlow Condensed", sans-serif;
-  background:
-    radial-gradient(ellipse 60% 75% at 50% 42%, rgba(255, 208, 128, .3), transparent 70%),
-    radial-gradient(ellipse at 50% 45%, transparent 40%, rgba(0, 0, 0, .82) 100%),
-    repeating-linear-gradient(91deg, rgba(0, 0, 0, .22) 0 2px, transparent 2px 9px, rgba(255, 210, 150, .04) 9px 11px, transparent 11px 140px, rgba(0, 0, 0, .5) 140px 143px),
-    #35210f;
+  grid-template: "head head head" auto "nav map orders" minmax(0, 1fr) "foot foot foot" auto / 190px minmax(0, 1fr) 250px;
+  gap: 0 16px; color: var(--paper-hi); font: 500 17px/1.25 "Barlow Condensed", sans-serif;
+  background: radial-gradient(ellipse at 50% 40%, var(--stone-hi), #171513 85%);
 }
 .warroom * { box-sizing: border-box; }
 .warroom [hidden] { display: none; }
 .warroom h1, .warroom h2, .warroom p, .warroom dl, .warroom dd { margin: 0; }
 .warroom .sr { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.warroom header { grid-area: head; display: flex; align-items: baseline; gap: 18px; padding: 8px 22px; background: linear-gradient(#4a2d17, #25150a); border-bottom: 2px solid var(--brass); box-shadow: 0 6px 18px #000a; }
-.warroom h1 { font: 700 34px "Barlow Condensed", sans-serif; letter-spacing: .04em; text-transform: uppercase; }
-.warroom header p { font: italic 17px "Libre Caslon Text", serif; color: var(--brass); }
-.warroom nav { grid-area: nav; align-self: center; padding: 10px 0 10px 18px; }
-.warroom aside { grid-area: orders; align-self: center; margin-right: 18px; padding: 18px 16px; display: flex; flex-direction: column; gap: 11px; color: var(--ink); background: linear-gradient(160deg, var(--paper-hi), var(--paper) 70%, #b39c6e); box-shadow: 0 14px 30px #000b; transform: rotate(.7deg); }
-.warroom nav > label, .warroom footer > label { color: var(--brass); font-size: 18px; }
-.warroom .cards button { position: relative; display: block; cursor: pointer; border: 0; color: var(--ink); background: linear-gradient(170deg, var(--paper-hi), var(--paper)); font: 600 18px "Barlow Condensed", sans-serif; box-shadow: 0 5px 10px #000a; }
-.warroom nav .cards button { width: 100%; margin-top: 9px; padding: 8px 12px 8px 30px; text-align: left; transform: rotate(-1deg); }
-.warroom nav .cards button:nth-child(even) { transform: rotate(1deg); }
-.warroom nav .cards button::before { content: ""; position: absolute; left: 10px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #f5dfa0, #7a5c24); box-shadow: 1px 2px 3px #0008; }
-.warroom .cards button:hover { filter: brightness(1.1); }
-.warroom .cards button[aria-pressed="true"] { background: var(--wax); color: var(--paper-hi); }
+.warroom header { grid-area: head; display: flex; align-items: baseline; gap: 18px; padding: 8px 22px; background: var(--stone); border-bottom: 1px solid var(--brass); }
+.warroom h1 { font: 400 27px "Libre Caslon Text", serif; letter-spacing: .08em; text-transform: uppercase; }
+.warroom header p { font: italic 16px "Libre Caslon Text", serif; color: var(--brass); }
+.warroom nav { grid-area: nav; align-self: center; padding: 10px 0 10px 16px; }
+.warroom aside { grid-area: orders; align-self: center; margin-right: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; color: var(--ink); background: var(--paper); border: 1px solid var(--brass); box-shadow: inset 0 0 0 4px var(--paper), inset 0 0 0 5px #a8894f88; }
+.warroom nav > label, .warroom footer > label { color: var(--brass); font-size: 17px; letter-spacing: .08em; text-transform: uppercase; }
+.warroom .cards button { display: block; cursor: pointer; border: 1px solid #a8894f66; color: var(--paper-hi); background: var(--stone); font: 600 17px "Barlow Condensed", sans-serif; }
+.warroom nav .cards button { width: 100%; margin-top: 6px; padding: 8px 12px; text-align: left; }
+.warroom .cards button:hover { border-color: var(--brass); }
+.warroom .cards button[aria-pressed="true"] { background: var(--wax); border-color: var(--brass); }
 .warroom main { grid-area: map; display: flex; align-items: center; justify-content: center; min-width: 0; padding: 14px 0; }
-.warroom .sheet { position: relative; width: min(100%, calc(100vh - 250px)); min-width: min(100%, 300px); padding: 8px 14px 10px; color: var(--ink); background: linear-gradient(135deg, var(--paper-hi), var(--paper) 60%, #a98f62); box-shadow: 0 22px 45px #000c; }
-.warroom .sheet::before, .warroom .sheet::after { content: ""; position: absolute; top: 8px; width: 15px; height: 15px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #f5dfa0, #6d501c); box-shadow: 2px 3px 4px #0009; }
-.warroom .sheet::before { left: 10px; } .warroom .sheet::after { right: 10px; }
+.warroom .sheet { width: min(100%, calc((100vh - 260px) * 2)); min-width: min(100%, 300px); padding: 8px 12px 10px; color: var(--ink); background: var(--paper); border: 1px solid var(--brass); box-shadow: 0 16px 36px #000a; }
 .warroom h2 { font: 400 25px "Libre Caslon Text", serif; text-align: center; padding-bottom: 6px; }
-.warroom .chart { position: relative; aspect-ratio: 1; border: 3px double var(--ink); }
+.warroom .chart { position: relative; aspect-ratio: 2; border: 3px double var(--ink); background: #2c3f4a; }
 .warroom canvas, .warroom svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.warroom canvas { filter: sepia(.3) saturate(.85); image-rendering: pixelated; }
+.warroom canvas { filter: sepia(.18) saturate(.9); image-rendering: pixelated; }
 .warroom canvas.placing { cursor: crosshair; }
 .warroom svg { pointer-events: none; font-family: "Libre Caslon Text", serif; }
 .warroom svg path { stroke: rgba(43, 32, 21, .35); vector-effect: non-scaling-stroke; fill: none; }
@@ -41,16 +33,16 @@
 .warroom dl div { display: flex; gap: 6px; } .warroom dt { color: var(--wax); }
 .warroom aside label { display: block; font-size: 15px; color: var(--wax); }
 .warroom input, .warroom aside select { display: block; width: 100%; padding: 6px 2px; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; background: transparent; color: var(--ink); font: 600 19px "Barlow Condensed", sans-serif; }
-.warroom #banners { display: flex; flex-wrap: wrap; gap: 5px; min-height: 30px; }
-.warroom #banners span { width: 14px; height: 30px; background: var(--c); border-top: 3px solid var(--ink); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%); }
+.warroom #banners { display: flex; flex-wrap: wrap; gap: 5px; min-height: 22px; }
+.warroom #banners span { width: 12px; height: 22px; background: var(--c); border-top: 3px solid var(--ink); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 78%, 0 100%); }
 .warroom #start-status { font: 13px/1.4 "Libre Caslon Text", serif; min-height: 38px; }
-.warroom aside button { padding: 9px; border: 2px solid var(--ink); background: transparent; color: var(--ink); font: 700 18px "Barlow Condensed", sans-serif; cursor: pointer; }
-.warroom #btn-confirm { align-self: center; width: 98px; height: 98px; border-radius: 50%; border: 6px double #c4604c; background: radial-gradient(circle at 35% 30%, #c2412d, var(--wax) 60%, #5a150d); color: #fbe9c8; text-transform: uppercase; font-size: 21px; box-shadow: 0 6px 12px #0009; }
-.warroom #btn-confirm:disabled { filter: grayscale(.7); opacity: .55; cursor: default; }
+.warroom aside button { padding: 8px; border: 1px solid var(--ink); background: transparent; color: var(--ink); font: 700 18px "Barlow Condensed", sans-serif; cursor: pointer; }
+.warroom #btn-confirm { padding: 14px; border-color: var(--brass); background: var(--wax); color: var(--paper-hi); text-transform: uppercase; letter-spacing: .14em; font-size: 22px; }
+.warroom #btn-confirm:disabled { opacity: .45; cursor: default; }
 .warroom :focus-visible { outline: 3px solid #ffe08a; outline-offset: 2px; }
 .warroom footer { grid-area: foot; display: flex; align-items: center; justify-content: center; gap: 16px; padding: 4px 16px 16px; }
 .warroom footer .cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
-.warroom footer .cards button { min-width: 110px; padding: 7px 14px; border-left: 9px solid #5b3a1c; border-right: 9px solid #5b3a1c; border-radius: 8px; }
+.warroom footer .cards button { min-width: 112px; padding: 6px 14px; }
 .warroom footer b, .warroom footer i { display: block; } .warroom footer i { font: 14px "Libre Caslon Text", serif; }
 @media (max-width: 900px) {
   #start-screen.warroom { grid-template: "head" auto "map" auto "foot" auto "nav" auto "orders" auto / minmax(0, 1fr); align-content: start; }

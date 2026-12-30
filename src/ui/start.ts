@@ -3,6 +3,7 @@ import "@fontsource/barlow-condensed/700.css";
 import "@fontsource/libre-caslon-text/400.css";
 import "./menu.css";
 import { TerrainArt } from "../render/terrainArt";
+import { groundTransform, isoX, isoY, toScreen, toWorld } from "../render/iso";
 /** Match setup and an actual map-based starting-location picker. */
 
 import { PLAYER_COLORS } from "../sim/world";
@@ -23,31 +24,47 @@ export interface StartOptions {
   height: number;
 }
 
+const PREVIEW = { width: 1600, height: 800 };
+
+/** A camera that frames the whole isometric map (a diamond) with a small margin. */
+function previewView(width: number, height: number) {
+  const pad = (width + height) / 100, wide = width + height + 4 * pad;
+  return { x: -height - 2 * pad, y: -pad, scale: PREVIEW.width / wide, wide };
+}
+
 function paintPreview(canvas: HTMLCanvasElement, art: TerrainArt, grid: Grid, playable: Uint8Array | null, chosen: number | null): void {
   const context = canvas.getContext("2d")!;
-  const { width } = grid;
-  const terrain = grid.terrain.toArray();
-  canvas.width = canvas.height = 1000;
-  const k = canvas.width / width;
-  art.draw(context, { x: 0, y: 0, scale: k }, canvas.width, canvas.height);
+  const { width, height } = grid;
+  canvas.width = PREVIEW.width; canvas.height = PREVIEW.height;
+  const view = previewView(width, height);
+  art.draw(context, view, canvas.width, canvas.height);
   if (playable) {
-    context.fillStyle = "rgba(16, 22, 26, .55)";
-    for (let i = 0; i < terrain.length; i++) {
-      if (terrain[i] !== Terrain.Ocean && !playable[i]) context.fillRect((i % width) * k, Math.floor(i / width) * k, Math.ceil(k), Math.ceil(k));
-    }
+    const terrain = grid.terrain.toArray();
+    const shade = document.createElement("canvas");
+    shade.width = width; shade.height = height;
+    const s = shade.getContext("2d")!, image = s.createImageData(width, height);
+    for (let i = 0; i < terrain.length; i++) if (terrain[i] !== Terrain.Ocean && !playable[i]) image.data.set([16, 18, 22, 150], i * 4);
+    s.putImageData(image, 0, 0);
+    context.save();
+    groundTransform(context, view);
+    context.drawImage(shade, 0, 0);
+    context.restore();
   }
   if (chosen === null) return;
-  const x = ((chosen % width) + 0.5) * k;
-  const y = (Math.floor(chosen / width) + 0.5) * k;
-  context.strokeStyle = "#e0432b";
+  const [x, y] = toScreen(view, (chosen % width) + 0.5, Math.floor(chosen / width) + 0.5);
+  context.strokeStyle = "#f4e3b5";
+  context.lineWidth = 8;
+  const mark = () => {
+    context.beginPath();
+    context.ellipse(x, y, 24, 12, 0, 0, Math.PI * 2);
+    context.moveTo(x, y);
+    context.lineTo(x, y - 36);
+    context.stroke();
+  };
+  mark();
+  context.strokeStyle = "#7d1f24";
   context.lineWidth = 4;
-  context.beginPath();
-  context.arc(x, y, 14, 0, Math.PI * 2);
-  context.moveTo(x - 26, y);
-  context.lineTo(x + 26, y);
-  context.moveTo(x, y - 26);
-  context.lineTo(x, y + 26);
-  context.stroke();
+  mark();
 }
 
 const degrees = (value: number, positive: string, negative: string): string => {
@@ -65,12 +82,12 @@ function graticule(id: MapId, width: number, height: number): string {
   for (let lon = -360; lon <= 360; lon += step) {
     const x = project(lon, 0)[0];
     if (x < width * 0.04 || x > width * 0.96) continue;
-    out += `<path d="M${x} 0V${height}"/><text x="${x + width / 200}" y="${height - width / 120}">${degrees(lon, "E", "W")}</text>`;
+    out += `<path transform="matrix(1 .5 -1 .5 0 0)" d="M${x} 0V${height}"/><text x="${isoX(x, height)}" y="${isoY(x, height)}">${degrees(lon, "E", "W")}</text>`;
   }
   for (let lat = -60; lat <= 80; lat += step) {
     const y = project(0, lat)[1];
     if (y < height * 0.06 || y > height * 0.9) continue;
-    out += `<path d="M0 ${y}H${width}"/><text x="${width / 160}" y="${y - width / 240}">${degrees(lat, "N", "S")}</text>`;
+    out += `<path transform="matrix(1 .5 -1 .5 0 0)" d="M0 ${y}H${width}"/><text x="${isoX(0, y)}" y="${isoY(0, y)}">${degrees(lat, "N", "S")}</text>`;
   }
   return out;
 }
@@ -166,7 +183,8 @@ export function showStartScreen(onStart: (opts: StartOptions) => void): void {
     art = new TerrainArt(map, region, seed);
     const name = theatres.find(([id]) => id === region)![1];
     el("#map-title").textContent = name;
-    el("#graticule").setAttribute("viewBox", `0 0 ${width} ${height}`);
+    const view = previewView(width, height);
+    el("#graticule").setAttribute("viewBox", `${view.x} ${view.y} ${view.wide} ${view.wide / 2}`);
     el("#graticule").style.fontSize = `${width / 70}px`;
     el("#graticule").innerHTML = graticule(region, width, height);
     const land = map.terrain.toArray().reduce((n, t) => n + (t === Terrain.Ocean ? 0 : 1), 0);
@@ -194,8 +212,9 @@ export function showStartScreen(onStart: (opts: StartOptions) => void): void {
   canvas.addEventListener("click", (event) => {
     if (!placing) return;
     const rect = canvas.getBoundingClientRect();
-    const x = Math.max(0, Math.min(map.width - 1, Math.floor(((event.clientX - rect.left) / rect.width) * map.width)));
-    const y = Math.max(0, Math.min(map.height - 1, Math.floor(((event.clientY - rect.top) / rect.height) * map.height)));
+    const at = toWorld(previewView(map.width, map.height), ((event.clientX - rect.left) / rect.width) * PREVIEW.width, ((event.clientY - rect.top) / rect.height) * PREVIEW.height);
+    const x = Math.floor(at.x), y = Math.floor(at.y);
+    if (x < 0 || y < 0 || x >= map.width || y >= map.height) return;
     const tile = y * map.width + x;
     if (!playable[tile] || map.terrain.get(tile) === Terrain.Mountain || map.terrain.get(tile) === Terrain.Ocean) {
       status.textContent = "You cannot start there. Choose bright lowland or forest.";

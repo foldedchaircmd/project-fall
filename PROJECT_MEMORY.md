@@ -324,3 +324,10 @@ Unfinished / limits
 - Building sprite outline removed (f3648a2).
 - Far map: real province lines (15a22bf, 7f656cd), parchment atlas look (92f0c30), visual-only geographic districts in `src/render/districts.ts` (ef17ef7; not game provinces).
 - Build passed; 66 of 76 tests pass, same 10 failures. Awaiting player screenshots.
+
+## River exclusion, terrain and menu pass (2026-12-30)
+- `src/render/riverMask.ts`: scenery (trees, peaks, speckles, orchard gardens) keeps off both river systems, bank and canopy included. River width is now fixed in tiles (it used to grow with zoom detail).
+- Two river systems remain: geographic polylines (decoration only) and match rivers (`admin.rivers`, known to the sim). Farms/buildings avoid only match rivers.
+- Forests clump with clearings and thinner edges; ranges rise toward their middle.
+- Menu map preview and starting-site click now use the isometric projection (left half was off-canvas); menu restyled, no rotations.
+- Build passed; 76 of 86 tests pass, same 10 failures as 553e1e8. `test:menu` passed. Awaiting player screenshots.
