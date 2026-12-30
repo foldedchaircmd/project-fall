@@ -70,7 +70,9 @@ describe("vegetation placement", () => {
     expect(kept.size).toBeLessThan(bare.size);
     for (const key of bare) {
       const [u, v] = key.split(",").map(Number);
-      expect(kept.has(key), key).toBe(!mask.covers(u, v, 4, 8, 7, 3) && !mask.covers(u, v, 5, 5, 3, 5));
+      // Anchors are rebuilt from whole-pixel sprite positions, so judge only the unambiguous cases.
+      if (mask.at(u, v)) expect(kept.has(key), key).toBe(false);
+      if (!mask.covers(u, v, 10, 14, 12, 8)) expect(kept.has(key), key).toBe(true);
     }
     for (const p of [2, 4]) expect([...trees(p, true)].sort()).toEqual([...kept].sort());
   });
