@@ -145,6 +145,35 @@ export function landTileCount(grid: Grid): number {
   return count;
 }
 
+/** True if every tile the straight line between two tile centres touches passes `ok`. The first tile is not tested. */
+export function clearLine(width: number, from: number, to: number, ok: (tile: number) => boolean): boolean {
+  const tx = to % width, ty = Math.floor(to / width);
+  let x = from % width, y = Math.floor(from / width);
+  const nx = Math.abs(tx - x), ny = Math.abs(ty - y), sx = Math.sign(tx - x), sy = Math.sign(ty - y);
+  for (let ix = 0, iy = 0; ix < nx || iy < ny;) {
+    const side = (1 + 2 * ix) * ny - (1 + 2 * iy) * nx;
+    if (side === 0) { // through a corner: never squeeze between two blocked neighbours
+      if (!ok(y * width + x + sx) || !ok((y + sy) * width + x)) return false;
+      x += sx; y += sy; ix++; iy++;
+    } else if (side < 0) { x += sx; ix++; } else { y += sy; iy++; }
+    if (!ok(y * width + x)) return false;
+  }
+  return true;
+}
+
+/** The passable tile nearest the middle of a square cell, or -1 if the cell has none. */
+export function cellPoint(width: number, height: number, size: number, cx: number, cy: number, ok: (tile: number) => boolean): number {
+  const x0 = cx * size, y0 = cy * size, x1 = Math.min(width, x0 + size), y1 = Math.min(height, y0 + size);
+  const mx = Math.min(width - 1, x0 + (size >> 1)), my = Math.min(height - 1, y0 + (size >> 1));
+  if (ok(my * width + mx)) return my * width + mx;
+  let best = -1, near = Infinity;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const d = (x - mx) ** 2 + (y - my) ** 2;
+    if (d < near && ok(y * width + x)) { best = y * width + x; near = d; }
+  }
+  return best;
+}
+
 /** Count claimable land in a circular starter-area radius around a tile. */
 export function countLandInRadius(grid: Grid, centerTile: number, radius = 4): number {
   if (!Number.isInteger(centerTile) || centerTile < 0 || centerTile >= grid.terrain.length) return 0;

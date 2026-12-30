@@ -1,3 +1,4 @@
+import { onOwnGround } from "../sim/towns";
 import { paintBuilding, type Art } from "./buildingArt";
 import { drawWalls } from "./wallArt";
 import type { Style } from "../sim/culture";
@@ -56,11 +57,12 @@ function townLayer(w: World, town: Town, id: number, blocked: (u: number, v: num
   const served = done.length ? town.streets.map((line) => { const p = along(line, 0.5), i = p.findIndex(([x, y]) => near(x, y)); let j = p.length - 1; while (j > i && !near(p[j][0], p[j][1])) j--; return i < 0 ? [] : p.slice(i, j + 1); }) : [];
   // Lanes from the square to streets that stop just short of it.
   for (const line of town.streets) for (const end of [line[0], line[line.length - 1]]) if (done.length && Math.hypot(end[0], end[1]) < 4.2) served.push([[0, 0], end]);
-  ground(g, town, done, served, x0, y0, wide, high);
+  const home = w.admin.settlements[id], drawn = served.flatMap((line) => onOwnGround(w, home, line));
+  ground(g, town, done, drawn, x0, y0, wide, high);
   g.lineCap = g.lineJoin = "round";
   const run = (p: [number, number][]) => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)))); g.stroke(); };
   const road = ["#a58a5c", "#c3ac7e", "#bfb194", "#c9bea3", "#d8cfba"][town.tier];
-  for (const [color, extra] of [[road, 0]] as const) { g.strokeStyle = color; g.lineWidth = (ROAD * (town.tier ? 2 : 1.5) + extra) * PX; served.forEach(run); }
+  for (const [color, extra] of [[road, 0]] as const) { g.strokeStyle = color; g.lineWidth = (ROAD * (town.tier ? 2 : 1.5) + extra) * PX; drawn.forEach(run); }
   const diamond = (c: CanvasRenderingContext2D, x: number, y: number, hw: number) => { c.beginPath(); c.moveTo(x - hw, y); c.lineTo(x, y - hw / 2); c.lineTo(x + hw, y); c.lineTo(x, y + hw / 2); c.fill(); };
   if (done.length) { g.fillStyle = road; diamond(g, X(0), Y(0), 2.9 * PX); }
   // Staggered setts and kerb stones on paved streets; loose pebbles on earth ones. Drawn once into the cached layer.

@@ -1,4 +1,4 @@
-import { farmUnits } from "./towns";
+import { farmUnits, ensureRivers } from "./towns";
 import { gold } from "./ledger";
 import { TUNING } from "./tuning";
 /** Administrative layer: settlements, provinces, regions. Reads ownership, never writes it. */
@@ -75,14 +75,30 @@ export function reconcile(a: Admin): void {
 export const cityCost = (w: World, country: number) =>
   w.admin.countries[country].capital === null ? (w.admin.capitalPrice ?? 0) : Math.round(750 * ((w.admin.countries[country].paidTownFoundingCount ?? 0) + 1) ** 2 * (w.admin.sites?.some((s) => s.kind === "marble" && s.owner === country) ? 0.75 : 1));
 
-/** Found a capital (first) or a city. Returns an error message, or null on success. */
-export function foundSettlement(w: World, country: number, tile: number, free = false): string | null {
-  const a = w.admin, g = w.grid, state = a.countries[country];
+/** Why a town cannot stand here, or null. Shared by founding and the AI's site search. */
+export function siteError(w: World, country: number, tile: number): string | null {
+  const a = w.admin, g = w.grid;
   if (g.terrain.get(tile) === Terrain.Ocean || g.owner.get(tile) !== country) return "Found settlements on your own land.";
   if (g.terrain.get(tile) === Terrain.Mountain) return "Mountains are too steep to settle.";
   const width = g.width, near = (t: number) => Math.hypot((t % width) - (tile % width), Math.floor(t / width) - Math.floor(tile / width)) / a.cell;
   if (a.settlements.some((s) => near(s.tile) < 7)) return "Too close to another settlement.";
   for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) if (g.terrain.get(tile + y * width + x) === Terrain.Mountain) return "Too close to the mountains to build a town.";
+  ensureRivers(w);
+  for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
+    const t = tile + y * width + x;
+    if (a.wet?.has(t)) return "Too close to a river to build a town.";
+    const o = g.owner.get(t);
+    if (o >= 0 && o !== country) return "Too close to a border to build a town.";
+  }
+  return null;
+}
+
+/** Found a capital (first) or a city. Returns an error message, or null on success. */
+export function foundSettlement(w: World, country: number, tile: number, free = false): string | null {
+  const a = w.admin, g = w.grid, state = a.countries[country];
+  const invalid = siteError(w, country, tile);
+  if (invalid) return invalid;
+  const width = g.width, near = (t: number) => Math.hypot((t % width) - (tile % width), Math.floor(t / width) - Math.floor(tile / width)) / a.cell;
   const cost = free ? 0 : cityCost(w, country);
   if (state.treasury < cost) return `A new city costs ${cost}. Treasury: ${Math.floor(state.treasury)}.`;
   gold(state, "founding", -cost);

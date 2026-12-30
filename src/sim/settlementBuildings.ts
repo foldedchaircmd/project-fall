@@ -2,7 +2,7 @@ import { MILITARY } from "./units";
 import { gold } from "./ledger";
 import { cultureProfile } from "./culture";
 import { appearance, district, PLOT, type District } from "./layout";
-import type { Built, Kind, Town } from "./towns";
+import { buildable, type Built, type Kind, type Town } from "./towns";
 import type { World } from "./world";
 
 export type BuildingId = "market" | "granary" | "barracks" | "guildHall" | "academy" | "walls";
@@ -54,7 +54,9 @@ function availablePlot(w: World, townId: number, def: BuildingDefinition): Town[
   const town = townOf(w, townId);
   if (!town) return undefined;
   const reserved = town.construction?.plot;
+  const s = settlementOf(w, townId), x = s.tile % w.grid.width, y = Math.floor(s.tile / w.grid.width);
   return town.slots.find((slot) => {
+    if (!buildable(w, s.country, x + slot.x, y + slot.y)) return false;
     if (district(slot, town.districtSeed ?? (w.admin.seed + townId), town.layout) !== def.district) return false;
     if (reserved && Math.abs(reserved.x - slot.x) < PLOT.w && Math.abs(reserved.y - slot.y) < PLOT.h) return false;
     return town.buildings.every((b) => Math.abs(b.x - slot.x) >= PLOT.w || Math.abs(b.y - slot.y) >= PLOT.h);

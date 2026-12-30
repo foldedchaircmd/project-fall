@@ -1,3 +1,4 @@
+import { ensureRivers } from "./towns";
 import { gold } from "./ledger";
 import { moveCivilians } from "./admin";
 import { battleRound, pursue } from "./battle";
@@ -9,7 +10,7 @@ import { buildingCount, recruitmentSlots, recruitmentSpeed } from "./settlementB
  * Civilians are drafted into the nation's one ready pool (player.troops). Attacks and regiments both
  * draw on that pool; cancelling or disbanding returns the survivors to it; the dead stay dead.
  */
-import { Terrain } from "./grid";
+import { Terrain, cellPoint, clearLine } from "./grid";
 import { allied } from "./pacts";
 import { warBetween, warsOf } from "./war";
 import { MILITARY as M, UNITS, TRADITIONS } from "./units";
@@ -204,25 +205,57 @@ export const hostile = (w: World, a: number, b: number) => { const x = warBetwee
  * `leaving` is the nation whose land the army already stands on, so peace never traps it inside.
  */
 export function mayEnter(w: World, country: number, tile: number, leaving = -1): boolean {
-  if (ground(w, tile) === Terrain.Ocean) return false;
+  if (ground(w, tile) === Terrain.Ocean || w.grid.terrain.get(tile) === Terrain.Mountain) return false;
   const o = w.grid.owner.get(tile);
   if (o < 0 || o === country || o === leaving || allied(w, country, o)) return true;
   const x = warBetween(w, country, o);
   return !!x && (x.by !== country || w.tick >= x.from);
 }
 
-/** A* over a coarse grid (at most pathColumns wide, so large maps stay cheap). Returns tile waypoints, or null when no lawful land route exists. */
+/** Crossings made by built stretches of road: each bank maps to the banks its bridges reach. */
+function bridges(w: World) {
+  const banks = new Map<number, number[]>(), deck = new Map<number, number[]>(), wet = w.admin.wet!, { width } = w.grid;
+  const join = (a: number, b: number) => {
+    banks.set(a, [...(banks.get(a) ?? []), b]); banks.set(b, [...(banks.get(b) ?? []), a]);
+    clearLine(width, a, b, (t) => { if (wet.has(t)) deck.set(t, [a, b]); return true; });
+  };
+  for (const r of w.admin.roads) if (r) for (let i = 0; i < (r.finished ? r.path.length - 1 : Math.floor(r.done)); i++) {
+    if (clearLine(width, r.path[i], r.path[i + 1], (t) => !wet.has(t))) continue;
+    let bank = r.path[i], over = false;
+    clearLine(width, r.path[i], r.path[i + 1], (t) => {
+      if (wet.has(t)) over = true;
+      else { if (over) join(bank, t); bank = t; over = false; }
+      return true;
+    });
+  }
+  return { banks, deck };
+}
+
+/**
+ * A* over a coarse grid (at most pathColumns wide, so large maps stay cheap). Every tile of every leg is checked:
+ * mountains block, and rivers can only be crossed where a road has bridged them.
+ * Returns tile waypoints, or null when no lawful land route exists.
+ */
 export function findPath(w: World, country: number, from: number, to: number): number[] | null {
+  ensureRivers(w);
   const g = w.grid, size = Math.max(w.admin.cell, Math.ceil(g.width / M.pathColumns)), cols = Math.ceil(g.width / size), rows = Math.ceil(g.height / size);
   const cellOfTile = (t: number) => Math.floor(Math.floor(t / g.width) / size) * cols + Math.floor((t % g.width) / size);
-  const tileOfCell = (c: number) => Math.min(g.height - 1, Math.floor(c / cols) * size + (size >> 1)) * g.width + Math.min(g.width - 1, (c % cols) * size + (size >> 1));
-  const start = cellOfTile(from), goal = cellOfTile(to);
+  const apart = (a: number, b: number) => Math.hypot((a % g.width) - (b % g.width), Math.floor(a / g.width) - Math.floor(b / g.width)) / size;
+  const walk = (t: number) => ground(w, t) !== Terrain.Ocean && g.terrain.get(t) !== Terrain.Mountain && !w.admin.wet!.has(t);
   if (!mayEnter(w, country, to) || landmass(w, from) !== landmass(w, to)) return null;
-  const under = w.grid.owner.get(from), leaving = under === w.grid.owner.get(to) ? -1 : under;
+  const under = g.owner.get(from), leaving = under === g.owner.get(to) ? -1 : under;
   const roads = new Set<number>();
   for (const r of w.admin.roads) if (r?.open) for (const t of r.path.slice(0, r.finished ? r.path.length : r.done)) roads.add(cellOfTile(t));
-  const cost = new Map<number, number>([[start, 0]]), came = new Map<number, number>();
-  const heap: [number, number][] = [[0, start]];
+  const { banks, deck } = bridges(w), banksIn = new Map<number, number[]>();
+  for (const t of banks.keys()) banksIn.set(cellOfTile(t), [...(banksIn.get(cellOfTile(t)) ?? []), t]);
+  const points = new Map<number, number>();
+  const point = (c: number) => {
+    let p = points.get(c);
+    if (p === undefined) points.set(c, (p = cellPoint(g.width, g.height, size, c % cols, Math.floor(c / cols), walk)));
+    return p;
+  };
+  const cost = new Map<number, number>([[from, 0]]), came = new Map<number, number>();
+  const heap: [number, number][] = [[0, from]];
   const pop = () => {
     const top = heap[0], last = heap.pop()!;
     if (heap.length) {
@@ -246,25 +279,27 @@ export function findPath(w: World, country: number, from: number, to: number): n
     }
   };
   for (let steps = 0; heap.length && steps < M.pathBudget; steps++) {
-    const c = pop()[1];
-    if (c === goal) {
+    const at = pop()[1];
+    if (at === to) {
       const path = [to];
-      for (let at = came.get(c); at !== undefined && at !== start; at = came.get(at)) path.push(tileOfCell(at));
+      for (let t = came.get(to); t !== undefined && t !== from; t = came.get(t)) path.push(t);
       return path.reverse();
     }
-    const x = c % cols, y = Math.floor(c / cols);
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      const nx = x + dx, ny = y + dy, n = ny * cols + nx;
-      if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
-      const t = n === goal ? to : tileOfCell(n);
-      // Also test halfway, so a coarse step cannot hop a channel.
-      const here = c === start ? from : tileOfCell(c);
-      const half = ((Math.floor(here / g.width) + Math.floor(t / g.width)) >> 1) * g.width + (((here % g.width) + (t % g.width)) >> 1);
-      if (!mayEnter(w, country, t, leaving) || ground(w, half) === Terrain.Ocean) continue;
-      const next = cost.get(c)! + Math.hypot(dx, dy) * (roads.has(n) ? M.roadCost : M.terrainCost[ground(w, t)]);
-      if (next >= (cost.get(n) ?? Infinity)) continue;
-      cost.set(n, next); came.set(n, c);
-      push([next + Math.hypot(nx - (goal % cols), ny - Math.floor(goal / cols)) * M.pathGreed, n]);
+    const c = cellOfTile(at), x = c % cols, y = Math.floor(c / cols);
+    const visit = (t: number, bridged: boolean) => {
+      if (t < 0 || t === at) return;
+      const next = cost.get(at)! + apart(at, t) * (roads.has(cellOfTile(t)) ? M.roadCost : M.terrainCost[ground(w, t)]);
+      if (next >= (cost.get(t) ?? Infinity) || !mayEnter(w, country, t, leaving) || (!bridged && !clearLine(g.width, at, t, walk))) return;
+      cost.set(t, next); came.set(t, at);
+      push([next + apart(t, to) * M.pathGreed, t]);
+    };
+    for (const t of banks.get(at) ?? []) visit(t, true);
+    // An army halted on a bridge can walk off either end.
+    if (at === from) for (const t of deck.get(from) ?? []) visit(t, true);
+    for (let ny = Math.max(0, y - 1); ny <= Math.min(rows - 1, y + 1); ny++) for (let nx = Math.max(0, x - 1); nx <= Math.min(cols - 1, x + 1); nx++) {
+      const n = ny * cols + nx;
+      visit(n === cellOfTile(to) ? to : point(n), false);
+      for (const t of banksIn.get(n) ?? []) visit(t, false);
     }
   }
   return null;

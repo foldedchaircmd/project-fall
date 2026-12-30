@@ -18,9 +18,10 @@ function mockTown(population = 2): { world: World; town: Town } {
   eco.stock.goods = 20;
   const world = {
     tick: 0,
+    grid: { width: 40, height: 40, owner: { get: () => 0 }, terrain: { get: () => 1 } },
     admin: {
       seed: 3,
-      settlements: [{ id: 0, name: "Test", tile: 0, country: 0, province: 0, population, prosperity: 50 }],
+      settlements: [{ id: 0, name: "Test", tile: 820, country: 0, province: 0, population, prosperity: 50 }],
       towns: [town],
       countries: [{ capital: 0, treasury: 10000, ledger: {}, eco }],
       notices: [],

@@ -164,9 +164,12 @@ export function createWorld(options: MatchOptions): World {
     for (const c of world.admin.countries) c.treasury = 0;
   }
   // Rival countries start organised around a capital; the player chooses theirs.
+  const offsets: [number, number][] = [];
+  for (let y = -radius; y <= radius; y++) for (let x = -radius; x <= radius; x++) offsets.push([x, y]);
+  offsets.sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
   for (let i = 1; i < players.length && !options.goldRush; i++) {
-    const tile = [spawns[i], ...(grid.owner.borders[i] ?? [])].find((t) => grid.owner.get(t) === i && grid.terrain.get(t) !== Terrain.Mountain);
-    if (tile !== undefined) foundSettlement(world, i, tile);
+    // The nearest spot to the spawn that is dry, level and clear of the border.
+    for (const [x, y] of offsets) if (foundSettlement(world, i, spawns[i] + y * grid.width + x) === null) break;
   }
   // The player builds like the historic homeland nearest the chosen start.
   const start = players.length && options.startTile !== undefined ? options.startTile : null;
