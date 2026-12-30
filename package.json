@@ -1,0 +1,28 @@
+{
+  "name": "project-frontline",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:browser": "node scripts/browser-test.mjs",
+    "test:admin": "node scripts/admin-test.mjs",
+    "test:maps": "node scripts/maps-test.mjs",
+    "test:visual": "node scripts/visual-test.mjs",
+    "test:menu": "node scripts/menu-test.mjs",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "^6.0.0",
+    "@fontsource/libre-caslon-text": "^6.0.0"
+  }
+}

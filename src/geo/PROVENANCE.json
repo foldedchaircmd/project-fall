@@ -1,0 +1,21 @@
+{
+  "publisher": "Natural Earth",
+  "theme": "Physical vectors — Land",
+  "scale": "1:50m",
+  "sourceFile": "geojson/ne_50m_land.geojson",
+  "repository": "https://github.com/nvkelso/natural-earth-vector",
+  "repositoryRelease": "v5.1.2",
+  "repositoryCommit": "f1890d9f152c896d250a77557a5751a93d494776",
+  "sourceUrl": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/f1890d9f152c896d250a77557a5751a93d494776/geojson/ne_50m_land.geojson",
+  "retrievalDateUtc": "2026-12-27T11:34:01.018Z",
+  "sourceSha256": "e874b27a51d146452be360cafb3cc50c86001074a67d534113e6534682f9826b",
+  "processedAsset": "src/geo/land.json",
+  "processedAssetSha256": "76ff7598a1d60a1d61eb890faa6a202bd95833440a39a397c7f285cf977047d2",
+  "polygonCount": 1421,
+  "ringCount": 1422,
+  "pointCount": 60645,
+  "coordinateEncoding": "Per-ring delta encoding of longitude/latitude in hundredths of a degree; duplicate consecutive rounded vertices omitted.",
+  "publicDomain": true,
+  "termsUrl": "https://www.naturalearthdata.com/about/terms-of-use/",
+  "note": "The overall repository snapshot tag v5.1.2 is distinct from the Natural Earth website catalogue's layer-specific version label for its standalone 1:50m Land download (4.0.0)."
+}
