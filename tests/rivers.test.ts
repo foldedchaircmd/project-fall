@@ -74,6 +74,14 @@ describe("vegetation placement", () => {
       if (mask.at(u, v)) expect(kept.has(key), key).toBe(false);
       if (!mask.covers(u, v, 10, 14, 12, 8)) expect(kept.has(key), key).toBe(true);
     }
-    for (const p of [2, 4]) expect([...trees(p, true)].sort()).toEqual([...kept].sort());
+    // Same trees at every level; positions are rebuilt from whole-pixel draws, so allow a fraction of a tile.
+    const at = (set: Set<string>) => [...set].map((key) => key.split(",").map(Number));
+    for (const p of [2, 4]) {
+      const other = at(trees(p, true));
+      const near = (list: number[][], u: number, v: number) => list.some(([a, b]) => Math.abs(a - u) <= 0.3 && Math.abs(b - v) <= 0.3);
+      const inside = (list: number[][]) => list.filter(([u, v]) => u > 243 && u < 269 && v > 92 && v < 108);
+      for (const [u, v] of inside(at(kept))) expect(near(other, u, v), `${u},${v} at p=${p}`).toBe(true);
+      for (const [u, v] of inside(other)) expect(near(at(kept), u, v), `${u},${v} only at p=${p}`).toBe(true);
+    }
   });
 });

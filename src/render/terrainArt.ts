@@ -314,7 +314,8 @@ export class TerrainArt {
     // Upscaled art stays crisp pixel art; only shrinking uses smoothing.
     c.imageSmoothingEnabled = k2 < 1;
     c.imageSmoothingQuality = "high";
-    for (const { mx, my, a } of items) c.drawImage(a.canvas, Math.round(mx - a.ax * k2), Math.round(my - a.ay * k2), Math.round(a.canvas.width * k2), Math.round(a.canvas.height * k2));
+    const snap = (n: number) => (k2 >= 1 ? Math.round(n) : n); // whole pixels only where art is enlarged
+    for (const { mx, my, a } of items) c.drawImage(a.canvas, snap(mx - a.ax * k2), snap(my - a.ay * k2), a.canvas.width * k2, a.canvas.height * k2);
 
     while (this.cache.size > CACHE_LIMIT) this.cache.delete(this.cache.keys().next().value!);
     this.cache.set(key, canvas);
