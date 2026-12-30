@@ -1,3 +1,4 @@
+import { MILITARY } from "./units";
 import { gold } from "./ledger";
 import { cultureProfile } from "./culture";
 import { appearance, district, PLOT, type District } from "./layout";
@@ -65,7 +66,7 @@ export function canStartConstruction(w: World, townId: number, id: BuildingId): 
   const def = buildingDefinition(id), s = settlementOf(w, townId), town = townOf(w, townId);
   if (!s || s.country < 0 || !town) return "Settlement plan is not available yet.";
   if (town.construction) return `Already constructing ${buildingDefinition(town.construction.id).name}.`;
-  if (s.population < def.minPopulation) return `Requires ${def.minPopulation.toFixed(1)}k inhabitants.`;
+  if (s.population < def.minPopulation) return `Requires ${Math.round(def.minPopulation * MILITARY.peoplePerPop).toLocaleString("en-US")} inhabitants.`;
   if (town.tier < def.minTier) return `Requires settlement stage: ${["camp", "village", "town", "city", "metropolis"][def.minTier]}.`;
   if (buildingCount(w, townId, id) >= def.maxCount) return "Maximum number already built.";
   for (const req of def.requires ?? []) if (!buildingCount(w, townId, req)) return `Requires a ${buildingDefinition(req).name} first.`;

@@ -127,7 +127,7 @@ export class AdminPanel {
       const count = buildingCount(w, s.id, def.id), blocked = canStartConstruction(w, s.id, def.id);
       const materials = `${def.cost.timber} timber, ${def.cost.iron} iron, ${def.cost.goods} goods`;
       const built = def.id === "walls" ? (town.walled ? "Built" : "") : count ? `Built: ${count}` : "";
-      return `<article class="build-option" title="${def.effect} Needs ${def.minPopulation.toFixed(1)}k inhabitants, ${TIERS[def.minTier]}. Also costs ${materials}."><div><strong>${def.name}</strong><small${blocked ? ` class="blocked"` : ""}>${blocked ?? materials}${built ? ` (${built.toLowerCase()})` : ""}</small></div><button data-act="build" data-id="${def.id}" ${blocked ? "disabled" : ""} aria-label="Build ${def.name}">${def.cost.gold.toLocaleString()}g</button></article>`;
+      return `<article class="build-option" title="${def.effect} Needs ${Math.round(def.minPopulation * MILITARY.peoplePerPop).toLocaleString("en-US")} inhabitants, ${TIERS[def.minTier]}. Also costs ${materials}."><div><strong>${def.name}</strong><small${blocked ? ` class="blocked"` : ""}>${blocked ?? materials}${built ? ` (${built.toLowerCase()})` : ""}</small></div><button data-act="build" data-id="${def.id}" ${blocked ? "disabled" : ""} aria-label="Build ${def.name}">${def.cost.gold.toLocaleString()}g</button></article>`;
     }).join("") : "";
     this.paint(this.card, `<button data-act="close" class="close" aria-label="Close">×</button>
       <h3>${state.capital === s.id ? "★ " : ""}${s.name}</h3>
