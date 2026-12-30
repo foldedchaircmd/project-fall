@@ -42,7 +42,11 @@ export function propose(w: World, to: number, kind: Offer["kind"]): void {
 }
 
 export function tickPacts(w: World): void {
-  w.offers = w.offers.filter((o) => o.until > w.tick && w.players[o.from].alive);
+  // Only the offer on screen counts down; the ones queued behind it wait their turn.
+  for (const o of w.offers.slice(1)) o.until++;
+  w.offers = w.offers.filter((o) => o.until > w.tick && w.players[o.from].alive
+    // A queued alliance offer is void once you are at war or already allied.
+    && !(o.kind === "alliance" && (warBetween(w, 0, o.from) || allied(w, 0, o.from))));
   if (w.tick % 600) return;
   const majors = w.players.filter((p) => p.alive && p.isAI && !p.minor);
   const leader = w.players.reduce((m, p) => (p.tiles > m.tiles ? p : m));
