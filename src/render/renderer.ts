@@ -53,6 +53,7 @@ export class Renderer {
     this.ctx = ctx;
 
     this.art = new TerrainArt(world.base, region, seed);
+    setTimeout(() => this.art.warm(), 0);
   }
 
   setSelectedTile(tile: number | null): void {

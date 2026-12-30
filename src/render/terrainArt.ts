@@ -11,6 +11,7 @@ import { visibleWorld, type View } from "./iso";
 import { RIVER_WIDTH, RiverMask } from "./riverMask";
 
 const CHUNK = 256;
+const CACHE_LIMIT = 160; // chunks kept across zoom levels, so zooming back never repaints
 type Ctx = CanvasRenderingContext2D;
 const SPRITES = {
   pine: ["...a...", "..aab..", ".aaabb.", "..aab..", ".aaabb.", "aaaabbb", "...t..."],
@@ -170,6 +171,13 @@ export class TerrainArt {
     return this.biome[y * width + x];
   }
 
+  /** Least recently used goes first: a hit moves the chunk to the back of the line. */
+  private touch(key: string): HTMLCanvasElement | undefined {
+    const hit = this.cache.get(key);
+    if (hit) { this.cache.delete(key); this.cache.set(key, hit); }
+    return hit;
+  }
+
   private readonly pending = new Map<string, Generator<void, HTMLCanvasElement>>();
 
   private chunk(p: number, cx: number, cy: number): HTMLCanvasElement {
@@ -186,7 +194,7 @@ export class TerrainArt {
   /** Paints one chunk in projected space, pausing every 8 rows so a frame never waits for all of it. */
   private *paint(p: number, cx: number, cy: number): Generator<void, HTMLCanvasElement> {
     const key = `${p}:${cx}:${cy}`;
-    let canvas = this.cache.get(key);
+    let canvas = this.touch(key);
     if (canvas) return canvas;
     const { span, u0, v0, X0, Y0, W, H } = TerrainArt.extent(p, cx, cy);
     canvas = document.createElement("canvas");
@@ -299,59 +307,68 @@ export class TerrainArt {
     c.setTransform(1, 0, 0, 1, 0, 0);
     for (const { mx, my, a } of items) c.drawImage(a.canvas, mx - a.ax * k2, my - a.ay * k2, a.canvas.width * k2, a.canvas.height * k2);
 
-    if (this.cache.size > 48) this.cache.delete(this.cache.keys().next().value!);
+    while (this.cache.size > CACHE_LIMIT) this.cache.delete(this.cache.keys().next().value!);
     this.cache.set(key, canvas);
     return canvas;
   }
 
-  private atlas: HTMLCanvasElement | undefined;
+  private atlas: { canvas: HTMLCanvasElement; k: number } | undefined;
 
-  /** The strategic map, painted once: parchment land with faint relief, grey-teal sea, inked and dotted coasts. */
-  private paintAtlas(): HTMLCanvasElement {
-    const { width, height } = this.grid, s = this.seed, size = width * height;
+  /** The strategic map, painted once straight into projected space at 2-3 pixels per tile, so it is
+   *  sharp at any zoom and needs no per-frame resampling: parchment land, faint relief, inked coasts. */
+  private paintAtlas(): { canvas: HTMLCanvasElement; k: number } {
+    const { width, height } = this.grid, s = this.seed;
+    const k = Math.min(3, Math.max(1, 4096 / (width + height)));
+    const W = Math.ceil((width + height) * k), H = Math.ceil(((width + height) / 2) * k);
     const canvas = document.createElement("canvas");
-    canvas.width = width; canvas.height = height;
-    const c = canvas.getContext("2d")!, image = c.createImageData(width, height);
-    // Distance from land with diagonals, so the offshore dots follow the coast smoothly.
-    const d = Float32Array.from(this.land, (l) => (l ? 0 : 30));
-    const relax = (i: number, x: number, dx: number, dy: number) => {
-      const j = i + dy * width + dx;
-      if (x + dx >= 0 && x + dx < width && j >= 0 && j < size) d[i] = Math.min(d[i], d[j] + (dx && dy ? 1.41 : 1));
-    };
-    for (let i = 0; i < size; i++) { const x = i % width; relax(i, x, -1, 0); relax(i, x, 0, -1); relax(i, x, -1, -1); relax(i, x, 1, -1); }
-    for (let i = size - 1; i >= 0; i--) { const x = i % width; relax(i, x, 1, 0); relax(i, x, 0, 1); relax(i, x, 1, 1); relax(i, x, -1, 1); }
-    for (let i = 0; i < size; i++) {
-      const x = i % width, y = Math.floor(i / width);
-      const mottle = (noise(x, y, 40, s + 21) - 0.5) * 20 + (noise(x, y, 6, s + 22) - 0.5) * 9 + (hash(x, y, s + 23) - 0.5) * 6;
-      let color: number[], tone = mottle;
-      if (!this.land[i]) {
-        const dotted = d[i] >= 5 && d[i] < 6 && (((x >> 1) + (y >> 1)) & 1) === 0;
-        color = d[i] <= 1.5 ? [58, 56, 45] : dotted ? [142, 150, 128] : d[i] < 3.5 ? [95, 114, 108] : [79, 99, 99];
-        tone = d[i] <= 1.5 ? 0 : mottle * 0.5;
-      } else {
-        const kind = this.biome[i];
-        color = kind === 2 ? [204, 177, 130] : kind === 3 ? [170, 156, 112] : kind === 1 ? [178, 148, 110] : [193, 164, 122];
-        // Hillshade from the north-west: strong in the mountains, a hint elsewhere.
-        const rise = (u: number, v: number) => noise(u, v, 7, s + 24) + noise(u, v, 3, s + 25) * 0.4;
-        tone += (rise(x, y) - rise(x + 2, y + 2)) * (kind === 1 ? 95 : 16);
+    canvas.width = W; canvas.height = H;
+    const c = canvas.getContext("2d")!, image = c.createImageData(W, H);
+    for (let my = 0; my < H; my++) {
+      const py = my / k;
+      for (let mx = 0; mx < W; mx++) {
+        const px = mx / k - height, u = py + px / 2, v = py - px / 2;
+        if (u < 0 || v < 0 || u >= width || v >= height) continue;
+        const land = this.sample(this.land, u - 0.5, v - 0.5);
+        const wob = (noise(u * 6, v * 6, 5, s + 26) - 0.5) * 0.22;
+        const mottle = (noise(u, v, 40, s + 21) - 0.5) * 20 + (noise(u, v, 6, s + 22) - 0.5) * 9 + (hash(mx, my, s + 23) - 0.5) * 5;
+        let color: number[], tone = mottle;
+        if (land + wob <= 0.5) {
+          const d = this.sample(this.depth, u - 0.5, v - 0.5);
+          const dotted = d >= 4.4 && d < 5.6 && ((Math.floor(u * 1.5) + Math.floor(v * 1.5)) & 1) === 0 && hash(mx >> 1, my >> 1, s) > 0.2;
+          color = d < 0.9 ? [92, 112, 106] : dotted ? [142, 150, 128] : d < 3.5 ? [95, 114, 108] : [79, 99, 99];
+          tone = mottle * 0.5;
+        } else {
+          const kind = this.kind(u + (noise(u, v, 9, s + 1) - 0.5) * 2, v + (noise(u, v, 9, s + 1) - 0.5) * 2);
+          color = kind === 2 ? [204, 177, 130] : kind === 1 ? [178, 148, 110] : kind === 3 ? [170, 156, 112] : [193, 164, 122];
+          // Hillshade from the north-west: strong in the mountains, a hint elsewhere.
+          const rise = (a: number, b: number) => noise(a, b, 7, s + 24) + noise(a, b, 3, s + 25) * 0.4;
+          tone += (rise(u, v) - rise(u + 2, v + 2)) * (kind === 1 ? 95 : 16);
+
+          if (land + wob < 0.62) { color = [58, 56, 45]; tone = 0; } // inked shoreline
+        }
+        image.data.set([color[0] + tone, color[1] + tone, color[2] + tone, 255], (my * W + mx) * 4);
       }
-      image.data.set([color[0] + tone, color[1] + tone, color[2] + tone, 255], i * 4);
     }
     c.putImageData(image, 0, 0);
-    c.strokeStyle = "rgba(70,94,96,.7)"; c.lineWidth = 1; c.lineJoin = "round";
+    c.setTransform(k, k / 2, -k, k / 2, height * k, 0);
+    c.strokeStyle = "rgba(70,94,96,.75)"; c.lineWidth = 0.9; c.lineJoin = "round";
     for (const river of this.rivers) { c.beginPath(); for (const point of river) c.lineTo(...point); c.stroke(); }
-    return canvas;
+    return { canvas, k };
   }
+
+  /** Paint the strategic map ahead of time (call once the screen is idle). */
+  warm(): void { this.atlas ??= this.paintAtlas(); }
 
   /** Lay the strategic map over the scenery; alpha follows how far out the camera is. */
   drawAtlas(c: Ctx, camera: View, alpha: number): void {
     if (alpha <= 0) return;
+    const { canvas, k } = (this.atlas ??= this.paintAtlas());
     c.save();
     c.globalAlpha = alpha;
     c.imageSmoothingEnabled = true;
-    // The atlas is a world-space image: lay it on the ground through the shared projection.
-    c.transform(camera.scale, camera.scale / 2, -camera.scale, camera.scale / 2, -camera.x * camera.scale, -camera.y * camera.scale);
-    c.drawImage((this.atlas ??= this.paintAtlas()), 0, 0);
+    c.imageSmoothingQuality = "high";
+    const z = camera.scale / k, h = this.grid.height;
+    c.drawImage(canvas, (-h - camera.x) * camera.scale, -camera.y * camera.scale, canvas.width * z, canvas.height * z);
     c.restore();
   }
 
@@ -374,7 +391,7 @@ export class TerrainArt {
         if (right < 0 || left > viewW || bottom < 0 || top > viewH) continue;
         // Painting a tile is slow: after 5ms a frame, stretch a coarser one until later.
         const key = `${p}:${cx}:${cy}`;
-        let done = this.cache.get(key) ?? (p === 1 ? this.chunk(p, cx, cy) : undefined);
+        let done = this.touch(key) ?? (p === 1 ? this.chunk(p, cx, cy) : undefined);
         if (!done && performance.now() - start < 5) {
           const job = this.pending.get(key) ?? this.paint(p, cx, cy);
           this.pending.set(key, job);
@@ -383,13 +400,38 @@ export class TerrainArt {
         }
         if (done) { c.drawImage(done, left, top, W * s / p, H * s / p); continue; }
         let q = p / 2;
-        while (q > 1 && !this.cache.has(`${q}:${Math.floor((cx * p) / q)}:${Math.floor((cy * p) / q)}`)) q /= 2;
+        while (q > 1 && !this.touch(`${q}:${Math.floor((cx * p) / q)}:${Math.floor((cy * p) / q)}`)) q /= 2;
         const cxc = Math.floor((cx * p) / q), cyc = Math.floor((cy * p) / q);
         const coarse = TerrainArt.extent(q, cxc, cyc);
         c.drawImage(this.chunk(q, cxc, cyc), (coarse.X0 - camera.x) * s, (coarse.Y0 - camera.y) * s, coarse.W * s / q, coarse.H * s / q);
       }
     }
     c.restore();
+    this.prefetch(p, camera, viewW, viewH, start);
+  }
+
+  /** With time to spare in a frame, paint the neighbouring detail levels of what is on screen,
+   *  so zooming in or out finds them ready instead of painting them in front of the player. */
+  private prefetch(p: number, camera: View, viewW: number, viewH: number, start: number): void {
+    const view = visibleWorld(camera, viewW, viewH, this.grid);
+    for (const q of [p * 2, p / 2]) {
+      if (q < 1 || q > 16) continue;
+      const span = CHUNK / q;
+      for (let cy = Math.floor(view.y0 / span); cy * span < view.y1; cy++) {
+        for (let cx = Math.floor(view.x0 / span); cx * span < view.x1; cx++) {
+          if (cx < 0 || cy < 0 || cx * span >= this.grid.width || cy * span >= this.grid.height) continue;
+          const key = `${q}:${cx}:${cy}`;
+          if (this.cache.has(key)) continue;
+          const { X0, Y0, W, H } = TerrainArt.extent(q, cx, cy);
+          const s = camera.scale, left = (X0 - camera.x) * s, top = (Y0 - camera.y) * s;
+          if (left + W * s / q < 0 || left > viewW || top + H * s / q < 0 || top > viewH) continue;
+          const job = this.pending.get(key) ?? this.paint(q, cx, cy);
+          this.pending.set(key, job);
+          while (performance.now() - start < 8) { if (job.next().done) { this.pending.delete(key); break; } }
+          if (performance.now() - start >= 8) return;
+        }
+      }
+    }
   }
 
 

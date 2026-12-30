@@ -331,3 +331,8 @@ Unfinished / limits
 - Forests clump with clearings and thinner edges; ranges rise toward their middle.
 - Menu map preview and starting-site click now use the isometric projection (left half was off-canvas); menu restyled, no rotations.
 - Build passed; 76 of 86 tests pass, same 10 failures as 553e1e8. `test:menu` passed. Awaiting player screenshots.
+
+## Zoom reload and parchment quality (2026-12-30)
+- Chunk cache is now LRU (160) instead of 48 FIFO; adjacent detail levels are prefetched in spare frame time.
+- Parchment atlas is painted once directly in projected space at 2-3 px per tile (was 1 px per tile, stretched), warmed after load.
+- Headless profile: terrain chunk painting (noise/paint) was the main zoom cost; headless frame times only modestly better, so real-browser feel needs the player's check. Same 10 failing tests.
