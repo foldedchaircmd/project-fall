@@ -1,66 +1,45 @@
 /* Small dark panels and one bottom dock: the map is the screen. */
-#hud .dock { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 16px; align-items: center; white-space: nowrap; padding: 8px 12px; z-index: 5; }
+#hud .dock { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 16px; align-items: center; justify-content: center; flex-wrap: wrap; width: max-content; max-width: calc(100% - 20px); white-space: nowrap; padding: 8px 12px; z-index: var(--z-dock); }
 .dock .stat { min-width: 0; font-variant-numeric: tabular-nums; }
 .dock .stat span:last-child { font-size: 15px; }
 .dock .ratio-panel { padding: 0; }
 .dock #ratio-slider { width: 90px; }
-#dock-actions { display: flex; gap: 6px; position: relative; }
-#dock-actions button, #town-card button { font: inherit; font-size: 13px; cursor: pointer; color: #e9dcc0; background: #2d2925; border: 1px solid #5c4f3c; border-radius: 2px; padding: 7px 10px; }
-#dock-actions button.main, #town-card button.main { background: #8c3b27; border-color: #b8953e; }
+#dock-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; position: relative; }
+#dock-actions button { font: inherit; font-size: 13px; cursor: pointer; color: #e9dcc0; background: #2d2925; border: 1px solid #5c4f3c; border-radius: 2px; padding: 7px 10px; }
+#dock-actions button.main { background: #8c3b27; border-color: #b8953e; }
 #dock-actions button[aria-pressed="true"] { border-color: #e3c36a; }
-#town-card button:disabled { opacity: .45; cursor: default; }
 .popover { position: absolute; right: 0; bottom: calc(100% + 12px); display: flex; gap: 4px; padding: 6px; background: #1b1917f2; border: 1px solid #5c4f3c; border-radius: 3px; }
-#town-card { position: fixed; left: 10px; top: 10px; z-index: 6; width: min(350px, calc(100vw - 20px)); max-height: calc(100vh - 110px); overflow: auto; box-sizing: border-box; padding: 10px 12px; background: rgba(27, 25, 23, .96); border: 1px solid #5c4f3c; border-radius: 3px; color: #e9dcc0; font-size: 13px; }
-#town-card[hidden] { display: none; }
-#town-card h3 { margin: 0; font-size: 18px; }
-#town-card p { margin: 6px 0; }
-#town-card .sub { color: #a99c86; }
-#town-card .close { float: right; padding: 0 7px; }
-#town-card .bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: #5c4f3c; }
-#town-card .legend { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 11px; color: #a99c86; }
-#town-card .legend i { display: inline-block; width: 8px; height: 8px; margin-right: 3px; }
-#town-card label, #town-card label input { display: block; width: 100%; margin-top: 6px; }
-#town-card label ~ button { margin-top: 4px; width: 100%; }
 #hud .leaderboard-panel { max-height: 45vh; }
 #hud #game-message { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(420px, calc(100% - 520px)); font-size: 13px; padding: 6px 10px; }
-#notices { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
-#notices div { background: rgba(27, 25, 23, .94); border: 1px solid #b8953e; border-radius: 16px; padding: 4px 14px; color: #ffe7ab; font-size: 13px; white-space: nowrap; }
+#notices { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); z-index: var(--z-notice); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
+#notices div { background: rgba(27, 25, 23, .94); border: 1px solid #b8953e; border-radius: 2px; padding: 4px 12px; color: #ffe7ab; font-size: 13px; white-space: nowrap; }
 @media (max-width: 1000px) {
-  #hud .dock { left: 6px; right: 6px; bottom: 6px; transform: none; flex-wrap: wrap; justify-content: space-between; gap: 6px 10px; white-space: normal; }
+  #hud .dock { left: 6px; right: 6px; bottom: 6px; width: auto; max-width: none; transform: none; flex-wrap: wrap; justify-content: space-between; gap: 6px 10px; white-space: normal; }
   .dock .land { display: none; }
 }
 @media (max-width: 700px) {
   #hud .leaderboard-panel { top: 6px; right: 6px; width: 150px; max-height: 110px; }
   #hud .nation-troops { display: none; }
   #hud #game-message { left: 6px; top: 6px; transform: none; max-width: calc(100% - 180px); box-sizing: border-box; }
-  #notices { top: 130px; }
-  #town-card { left: 6px; right: 6px; top: auto; bottom: 150px; width: auto; max-height: 34vh; }
+  #notices { top: 270px; }
 }
-#army-panel { position: fixed; left: 254px; top: 52px; z-index: 6; width: 280px; max-height: 55vh; overflow: auto; box-sizing: border-box; padding: 8px 10px; background: rgba(27, 25, 23, .96); color: #f3ead2; border: 1px solid #8a7340; border-radius: 3px; font: 13px/1.5 system-ui; }
-#town-card[hidden] ~ #army-panel { left: 10px; }
-@media (max-width: 700px) { #army-panel, #town-card[hidden] ~ #army-panel { left: 6px; right: 6px; top: 124px; width: auto; max-height: 30vh; } }
 
-#town-card h4 { margin: 14px 0 0; padding-bottom: 4px; font-size: 15px; color: #d9b96a; border-bottom: 1px solid #8a7340; }
-#town-card .facts { display: grid; grid-template-columns: repeat(3, 1fr); margin: 8px 0; border-block: 1px solid #5c4f3c; }
-#town-card .facts div { padding: 5px 0; }
-#town-card .facts dt { font-size: 11px; color: #a99c86; }
-#town-card .facts dd { margin: 0; font-size: 17px; font-variant-numeric: tabular-nums; }
-#town-card .build-current { color: #e3c36a; }
-#town-card .build-option { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid #3b352d; }
-#town-card .build-option strong, #town-card .build-option small { display: block; }
-#town-card .build-option small { font-size: 11px; color: #a99c86; }
-#town-card .build-option small.blocked { color: #d58a72; }
-#town-card .build-option button { min-width: 62px; }
 
 /* One stone-and-bronze frame for every panel. */
 body { font-family: "Segoe UI", system-ui, sans-serif; color: #e9dcc0; }
-#hud .panel, #town-card, #army-panel, .popover { background: rgba(27, 25, 23, .96); border: 1px solid #8a7340; border-radius: 3px; box-shadow: inset 0 0 0 3px #100f0e, 0 3px 12px #0008; }
-#town-card h3, #town-card h4, #hud .leaderboard-title, #end-title { font-family: 'Palatino Linotype', 'Book Antiqua', Georgia, serif; }
+#hud .panel, .popover { background: rgba(27, 25, 23, .96); border: 1px solid #8a7340; border-radius: 3px; box-shadow: inset 0 0 0 3px #100f0e; }
 #hud .label, #hud .leaderboard-title { color: #a99c86; text-transform: none; letter-spacing: 0; }
 #hud .leaderboard-title { font-size: 15px; color: #d9b96a; border-bottom: 1px solid #8a7340; padding-bottom: 4px; }
 #hud .nation-row { border-radius: 0; border-bottom: 1px solid #33302a; }
 #hud button, .ui button, #notices button { font: inherit; font-size: 13px; cursor: pointer; color: #e9dcc0; background: #2d2925; border: 1px solid #5c4f3c; border-radius: 2px; padding: 5px 10px; pointer-events: auto; }
 #dock-actions button.main { background: #8c3b27; border-color: #b8953e; }
-#hud button:hover:enabled, #town-card button:hover:enabled { border-color: #e3c36a; }
+#hud button:hover:enabled { border-color: #e3c36a; }
 button:focus-visible { outline: 2px solid #e3c36a; outline-offset: 2px; }
 #ratio-slider { accent-color: #a8492f; }
+
+/* Town page details inside the shared window. */
+#side-window .jobs { display: flex; height: 8px; background: var(--line); }
+#side-window .legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); font-size: 11px; color: var(--muted); }
+#side-window label, #side-window label input { display: block; width: 100%; margin-top: var(--s2); }
+#side-window .build-current { color: var(--highlight); }
+#side-window .row strong { display: block; }

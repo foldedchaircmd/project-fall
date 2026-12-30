@@ -1,7 +1,8 @@
-import { mountDiplomacy } from "./ui/diplomacy";
 /** Entry point: setup -> selected start -> territorial match. */
 
 import "./styles.css";
+import { mountDiplomacy } from "./ui/diplomacy";
+import { SideWindow } from "./ui/window";
 import { createWorld, findReachableTargetTile, playerAttack, tickWorld } from "./sim/world";
 import type { World } from "./sim/world";
 import { crowded } from "./sim/towns";
@@ -20,7 +21,6 @@ import type { StartOptions } from "./ui/start.ts";
 const TICK_MS = 100;
 
 function startMatch(options: StartOptions): void {
-  let updateDiplomacy = () => {};
   let countdown = 3000;
   const banner = document.body.appendChild(document.createElement("div"));
   banner.style.cssText = "position:fixed;inset:0;display:grid;place-items:center;font:bold 96px serif;color:#fff;text-shadow:0 3px 12px #000;pointer-events:none;z-index:50";
@@ -36,8 +36,6 @@ function startMatch(options: StartOptions): void {
     width: options.width,
     height: options.height,
   });
-  updateDiplomacy = mountDiplomacy(world);
-
   const canvas = document.createElement("canvas");
   canvas.id = "game-canvas";
   document.body.appendChild(canvas);
@@ -97,8 +95,10 @@ function startMatch(options: StartOptions): void {
     renderer.hover = (world.admin.map[cell] ?? 0) - 1;
   });
 
-  const panel = new AdminPanel(world);
-  const armies = new ArmyPanel(world);
+  const side = new SideWindow();
+  const panel = new AdminPanel(world, side);
+  const armies = new ArmyPanel(world, side);
+  const diplomacy = mountDiplomacy(world, side);
 
   const controls = setupInput(canvas, camera, world.grid, {
     onTileClick: (_x, _y, ownerId, tileIndex) => {
@@ -108,7 +108,8 @@ function startMatch(options: StartOptions): void {
         hud.setMessage(error ?? `${town.name} founded.`);
         panel.placing = error !== null;
         if (!error) {
-          panel.select(town.id);
+          side.nav.open("town", town.id);
+          side.update();
           const tx = (town.tile % world.grid.width) + 0.5, ty = Math.floor(town.tile / world.grid.width) + 0.5;
           focus = { x: isoX(tx, ty), y: isoY(tx, ty) };
         }
@@ -116,13 +117,13 @@ function startMatch(options: StartOptions): void {
         return;
       }
       // Selecting an army, or ordering the selected one, takes the click first.
-      if (armies.mapClick(tileIndex, camera.scale)) { panel.select(null); return; }
+      if (armies.mapClick(tileIndex, camera.scale)) return;
       // A click on or near one of your towns opens its card.
       const reach = camera.scale > 6 ? 6 : 16 / camera.scale;
       const gap = (t: number) => Math.hypot((t % world.grid.width) - (tileIndex % world.grid.width), Math.floor(t / world.grid.width) - Math.floor(tileIndex / world.grid.width));
       const town = world.admin.settlements.filter((s) => s.country === 0 && gap(s.tile) <= reach).sort((p, q) => gap(p.tile) - gap(q.tile))[0];
-      panel.select(town?.id ?? null);
-      armies.openTown(town?.id ?? null);
+      if (town) side.nav.open("town", town.id); else side.nav.close();
+      side.update();
       if (town) return;
       if (world.grid.terrain.get(tileIndex) === Terrain.Ocean) {
         hud.setMessage("Open water blocks land expansion. Select a land sector.");
@@ -148,7 +149,8 @@ function startMatch(options: StartOptions): void {
   hud.setPlayAgainHandler(() => {
     hud.dispose();
     panel.dispose();
-    armies.dispose();
+    diplomacy.dispose();
+    side.dispose();
     controls.dispose();
     canvas.remove();
     window.removeEventListener("resize", resize);
@@ -175,7 +177,6 @@ function startMatch(options: StartOptions): void {
       banner.textContent = countdown > 0 ? String(Math.ceil(countdown / 1000)) : "";
       if (countdown <= 0) banner.remove();
     }
-    updateDiplomacy();
     while (accumulator >= TICK_MS) {
       tickWorld(world);
       accumulator -= TICK_MS;
@@ -196,7 +197,8 @@ function startMatch(options: StartOptions): void {
     renderer.render(camera);
     hud.update();
     panel.update();
-    armies.update();
+    side.update();
+    diplomacy.update();
 
     if (!endShown && world.phase !== "running") {
       endShown = true;

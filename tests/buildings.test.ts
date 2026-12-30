@@ -75,8 +75,8 @@ test("construction charges resources up front and completes a persistent market"
 
 test("a town below a building's population threshold cannot spend its treasury", () => {
   const { world } = mockTown(1);
-  expect(canStartConstruction(world, 0, "granary")).toContain("Requires 2.5k");
-  expect(startConstruction(world, 0, "granary")).toContain("Requires 2.5k");
+  expect(canStartConstruction(world, 0, "granary")).toContain("Requires 25,000");
+  expect(startConstruction(world, 0, "granary")).toContain("Requires 25,000");
   expect(world.admin.countries[0].treasury).toBe(10000);
 });
 

@@ -1,80 +1,115 @@
-/** War list, pacts and the offer popup. */
-import { allied, answer, breakPact, propose, truced } from "../sim/pacts";
-import { declare, warsOf } from "../sim/war";
+/** Diplomacy list, nation page and the incoming-offer alert. */
+import { allied, answer, breakPact, propose, truced, type Offer } from "../sim/pacts";
+import { declare, warBetween, warsOf } from "../sim/war";
 import type { World } from "../sim/world";
+import { button, link, type Page, type SideWindow } from "./window";
 
-let unmount = () => {};
+const num = (n: number) => Math.round(n).toLocaleString("en-US");
+const offerName = (o: Offer) => (o.kind === "truce" ? "a truce" : "an alliance");
 
-export function mountDiplomacy(world: World): () => void {
-  unmount();
-  const listeners = new AbortController(), made: HTMLElement[] = [];
-  const box = (css: string) => {
-    const el = document.body.appendChild(document.createElement("div"));
-    el.style.cssText = `position:fixed;font:13px/1.5 system-ui;color:#f3ead2;z-index:20;${css}`;
-    made.push(el);
-    return el;
-  };
-  unmount = () => { listeners.abort(); made.forEach((el) => el.remove()); };
-  const card = "max-width:360px;background:#1d1812ee;padding:6px 12px;border-radius:6px";
-  const panel = box(`left:12px;bottom:110px;${card}`), popup = box(`left:50%;top:60px;transform:translateX(-50%);${card}`);
-  const menu = box("width:280px;height:280px;transform:translate(-50%,-50%);pointer-events:none;z-index:30");
-  menu.hidden = true;
-  const name = (i: number) => world.players[i].name; // AI names come from fixed lists
-  const close = () => { menu.hidden = true; };
+export function mountDiplomacy(world: World, side: SideWindow): { update(): void; dispose(): void } {
+  const alert = document.body.appendChild(document.createElement("section"));
+  alert.id = "offer-alert";
+  alert.className = "ui win";
+  alert.hidden = true;
+  side.listen(alert);
 
-  popup.addEventListener("click", (e) => {
-    const { act, id } = (e.target as HTMLElement).dataset;
-    if (act) answer(world, Number(id), act === "yes");
-  });
+  const player = (i: number) => world.players[i]; // AI names come from fixed lists
+  const men = (i: number) => player(i).troops + player(i).committed;
+  const land = (i: number) => `${((player(i).tiles / world.landTiles) * 100).toFixed(1)}%`;
+  const secs = (tick: number) => Math.max(0, Math.ceil((tick - world.tick) / 10));
+  const offerFrom = (i: number) => world.offers.find((o) => o.from === i);
+  const swatch = (i: number) => `<i class="swatch-s" style="background:${player(i).color}"></i>`;
 
-  function open(id: number, x: number, y: number): void {
-    const p = world.players[id];
-    if (id <= 0 || !p?.alive) return close();
-    const foes = warsOf(world, 0).map((w) => (w.by === 0 ? w.on : w.by));
-    const war = foes.includes(id), ally = allied(world, 0, id), truce = truced(world, 0, id);
-    const alliance: [string, () => void] = ["Propose alliance", () => propose(world, id, "alliance")];
-    const options: [string, () => void][] = war ? [["Request truce", () => propose(world, id, "truce")]]
-      : ally ? [["Break alliance", () => breakPact(world, 0, id)]]
-      : truce ? [alliance, ["Break truce", () => breakPact(world, 0, id)]]
-      : [alliance, ["Non-aggression pact", () => propose(world, id, "truce")], ["Declare war", () => { if (declare(world, 0, id, "you declared it")) world.admin.notices.push(`You declare war on ${p.name}`); }]];
-    if (ally && foes.length) options.push(["Call for help", () => {
-      const joined = foes.filter((f) => declare(world, id, f, "an ally asked for help"));
-      world.admin.notices.push(`${p.name} ${joined.length ? "joins your war" : "cannot help right now"}`);
-    }]);
-    const state = war ? "At war" : ally ? "Ally" : truce ? "Truce" : "Neutral";
-    menu.innerHTML = `<div style="position:absolute;inset:25px;border-radius:50%;background:radial-gradient(#1d1812 45%,#1d1812b0 100%);border:2px solid #c9a227"></div>
-      <div style="position:absolute;inset:90px;display:flex;flex-direction:column;justify-content:center;text-align:center"><b style="color:#f2c94c">${p.name}</b><span>${state}</span><span>⚔ ${Math.round(p.troops + p.committed).toLocaleString()}</span><span>${((p.tiles / world.landTiles) * 100).toFixed(1)}% land</span></div>`;
-    options.forEach(([label, run], i) => {
-      const angle = (i / options.length) * 2 * Math.PI - Math.PI / 2, b = menu.appendChild(document.createElement("button"));
-      b.textContent = label;
-      b.style.cssText = `position:absolute;pointer-events:auto;cursor:pointer;width:86px;height:46px;left:${97 + 96 * Math.cos(angle)}px;top:${117 + 96 * Math.sin(angle)}px;border-radius:23px;border:1px solid #c9a227;background:${label === "Declare war" || label.startsWith("Break") ? "#6e241c" : "#3a2f1f"};color:#f3ead2;font:600 12px/1.2 system-ui`;
-      b.onclick = () => { run(); close(); };
-    });
-    const clamp = (v: number, size: number) => Math.max(140, Math.min(size - 140, v));
-    menu.style.left = `${clamp(x, innerWidth)}px`; menu.style.top = `${clamp(y, innerHeight)}px`;
-    menu.hidden = false;
+  function standing(id: number): { label: string; tone: string; order: number } {
+    if (warBetween(world, 0, id)) return { label: "At war", tone: "war", order: 0 };
+    if (allied(world, 0, id)) return { label: "Ally", tone: "ally", order: 2 };
+    if (truced(world, 0, id)) return { label: "Truce", tone: "truce", order: 3 };
+    return { label: "Neutral", tone: "muted", order: 4 };
   }
 
-  const on = { signal: listeners.signal };
-  document.addEventListener("nationmenu", (e) => { const d = (e as CustomEvent).detail; open(d.id, d.x, d.y); }, on);
-  document.addEventListener("pointerdown", (e) => { if (!menu.contains(e.target as Node)) close(); }, { ...on, capture: true });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); }, on);
-  document.addEventListener("wheel", close, on);
-  const button = (act: string, id: number, label: string) => ` <button data-act="${act}" data-id="${id}">${label}</button>`;
-  const show = (el: HTMLElement, html: string) => { el.hidden = !html; if (el.dataset.html !== html) el.innerHTML = el.dataset.html = html; };
+  const fights = (id?: number) => world.attacks
+    .filter((a) => a.targetId >= 0 && (a.attackerId === 0 || a.targetId === 0) && (id === undefined || a.attackerId === id || a.targetId === id))
+    .map((a) => `<div class="row"><span>${a.attackerId === 0 ? "You attack " + player(a.targetId).name : player(a.attackerId).name + " attacks you"}</span><span>${num(a.troops)} troops</span></div>`)
+    .join("");
 
-  return () => {
-    const lines = warsOf(world, 0).map((x) => {
-      const foe = x.by === 0 ? x.on : x.by, wait = Math.ceil((x.from - world.tick) / 10);
-      return (x.by === 0 ? `⚔ You are at war with ${name(foe)}` : `⚔ ${name(foe)} is at war with you: ${x.reason}${wait > 0 ? ` (${wait}s)` : ""}`);
-    });
-    for (const a of world.attacks) if (a.targetId >= 0 && (a.attackerId === 0 || a.targetId === 0)) lines.push(`${a.attackerId === 0 ? "You" : name(a.attackerId)} → ${a.targetId === 0 ? "you" : name(a.targetId)}: ${Math.round(a.troops)}`);
-    for (const p of world.players.slice(1)) {
-      if (!p.alive) continue;
-      if (allied(world, 0, p.id)) lines.push(`<span style="color:#6fd37f">Ally: ${p.name}</span>`);
-      else if (truced(world, 0, p.id)) lines.push(`<span style="color:#f2c94c">Truce: ${p.name}</span>`);
-    }
-    show(panel, lines.join("<br>"));
-    show(popup, world.offers.map((o) => `<b>${name(o.from)}</b> offers ${o.kind === "truce" ? "a truce" : "an alliance"}: ${o.reason}${button("yes", o.from, "Accept")}${button("no", o.from, "Refuse")}`).join("<br>"));
+  const buttonsFor = (o: Offer) => `${button("refuse", o.from, "Refuse")}${button("accept", o.from, "Accept", `class="main"`)}`;
+
+  side.provide("diplomacy", (): Page => {
+    const rank = (id: number) => (offerFrom(id) ? 1 : standing(id).order);
+    const nations = world.players.slice(1).filter((p) => p.alive)
+      .sort((a, b) => Math.min(rank(a.id), standing(a.id).order) - Math.min(rank(b.id), standing(b.id).order) || a.id - b.id);
+    const rows = nations.map((p) => {
+      const s = standing(p.id);
+      return link("nation", p.id, `<span>${swatch(p.id)}${p.name}${offerFrom(p.id) ? "<small>Offer waiting</small>" : ""}</span><span class="${s.tone}">${s.label}</span><span>⚔ ${num(men(p.id))}</span>`, `class="row"`);
+    }).join("");
+    const active = fights();
+    return {
+      title: "Diplomacy",
+      body: `<div style="--cols:minmax(0,1fr) 62px 76px"><div class="row head"><span>Nation</span><span>Standing</span><span>Strength</span></div>${rows}</div>${active ? `<h4>Fighting now</h4>${active}` : ""}`,
+    };
+  });
+
+  side.provide("nation", (id): Page | null => {
+    const p = player(id);
+    if (id <= 0 || !p?.alive) return null;
+    const s = standing(id), war = warBetween(world, 0, id), o = offerFrom(id);
+    let note = "";
+    if (war) note = war.by === 0 ? "You declared this war." : `They declared war: ${war.reason}.${war.from > world.tick ? ` Their attack can start in ${secs(war.from)}s.` : ""}`;
+    else if (s.label === "Truce") note = `The truce holds for ${secs(world.truces.get(`${Math.min(0, id)}-${Math.max(0, id)}`)!)}s.`;
+    const foes = warsOf(world, 0).some((w) => (w.by === 0 ? w.on : w.by) !== id);
+    // Do not ask for what they are already offering.
+    const peaceful = o?.kind === "alliance" ? "" : button("propose", id, "Propose alliance", `class="main"`);
+    const actions = war ? (o?.kind === "truce" ? "" : button("propose", id, "Request truce", `data-kind="truce" class="main"`))
+      : s.label === "Ally" ? button("break", id, "Break alliance") + (foes ? button("help", id, "Call for help", `class="main"`) : "")
+      : s.label === "Truce" ? button("break", id, "Break truce") + peaceful
+      : button("war", id, "Declare war") + button("propose", id, "Non-aggression pact", `data-kind="truce"`) + peaceful;
+    const active = fights(id);
+    return {
+      title: `${swatch(id)}${p.name}`,
+      body: `<p class="${s.tone}"><strong>${s.label}</strong></p>${note ? `<p>${note}</p>` : ""}
+        <dl class="facts"><div><dt>Their troops</dt><dd>${num(men(id))}</dd></div><div><dt>Your troops</dt><dd>${num(men(0))}</dd></div><div><dt>Their land</dt><dd>${land(id)}</dd></div></dl>
+        ${o ? `<h4>They offer ${offerName(o)}</h4><p>${o.reason}. <span class="muted">${secs(o.until)}s left</span></p><div class="choices">${buttonsFor(o)}</div>` : ""}
+        ${active ? `<h4>Fighting now</h4>${active}` : ""}`,
+      actions,
+    };
+  });
+
+  side.on("accept", (id) => answer(world, Number(id), true));
+  side.on("refuse", (id) => answer(world, Number(id), false));
+  side.on("propose", (id, el) => propose(world, Number(id), el.dataset.kind === "truce" ? "truce" : "alliance"));
+  side.on("break", (id) => breakPact(world, 0, Number(id)));
+  side.on("war", (id) => { if (declare(world, 0, Number(id), "you declared it")) world.admin.notices.push(`You declare war on ${player(Number(id)).name}`); });
+  side.on("help", (id) => {
+    const ally = Number(id);
+    const joined = warsOf(world, 0).map((w) => (w.by === 0 ? w.on : w.by)).filter((f) => f !== ally && declare(world, ally, f, "an ally asked for help"));
+    world.admin.notices.push(`${player(ally).name} ${joined.length ? "joins your war" : "cannot help right now"}`);
+  });
+
+  const listeners = new AbortController();
+  // Right-click on a nation on the map opens its page; Back returns to whatever was open.
+  document.addEventListener("nationmenu", (e) => {
+    const { id } = (e as CustomEvent).detail;
+    if (id > 0 && player(id)?.alive) { side.nav.push("nation", id); side.update(); }
+  }, { signal: listeners.signal });
+
+  let drawn = "";
+  return {
+    update(): void {
+      const o = world.offers[0];
+      alert.hidden = !o;
+      if (!o || side.busy) return;
+      const waiting = world.offers.length - 1;
+      const html = `<header><h3>${player(o.from).name} offers ${offerName(o)}</h3></header>
+        <div class="body"><p>${o.reason}.</p><p class="muted"></p></div>
+        <footer>${link("nation", o.from, "View nation")}<span class="choices" style="margin-left:auto">${buttonsFor(o)}</span></footer>`;
+      if (html !== drawn) alert.innerHTML = drawn = html;
+      const time = `${secs(o.until)}s left${waiting ? `, ${waiting} more waiting` : ""}`, el = alert.querySelector(".muted")!;
+      if (el.textContent !== time) el.textContent = time;
+    },
+    dispose(): void {
+      listeners.abort();
+      alert.remove();
+    },
   };
 }

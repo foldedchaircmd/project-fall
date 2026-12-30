@@ -352,3 +352,10 @@ Unfinished / limits
 - `src/ui/start.ts` + `menu.css`: home (Singleplayer, Multiplayer, Annals) and campaign setup on one war table. `?e2e` opens setup directly.
 - Multiplayer is a notice only. Patch notes live in `ANNALS` in `start.ts`.
 - Typecheck and build pass; 89/92 tests (same three older failures). Menu not yet seen in a browser by the player.
+
+## Unified in-game panels (2026-12-30)
+- One side window (`src/ui/window.ts`, stack in `nav.ts`, values in `tokens.css`) holds Town/Recruit tabs, army, army list, diplomacy list and nation pages. Back and Escape step one level.
+- Right-click opens a nation page (replaces the circular menu). Dock has Diplomacy and Armies buttons. Only the offer on screen counts down; queued ones wait.
+- Fixed population text that was 10x low (province civilians, building requirements).
+- Automated: typecheck and build pass; 92/95 tests (same three older failures; full run needs `--testTimeout=60000` on a slow machine). `scripts/admin-test.mjs` was already failing before this change: it expects free capitals and timed growth.
+- Checked in headless Chromium at 1280x720 and 390x800. Not yet verified by the player.

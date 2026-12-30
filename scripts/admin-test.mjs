@@ -28,7 +28,7 @@ try {
   await page.click("#btn-confirm");
   await page.waitForFunction(() => window.__frontline?.world?.tick > 10);
   const dock = page.locator("#hud .dock");
-  const card = page.locator("#town-card");
+  const card = page.locator("#side-window");
   const admin = () => page.evaluate(() => {
     const { admin, players } = window.__frontline.world;
     return { ...admin.countries[0], rivals: admin.countries.slice(1).filter((c) => c.capital !== null).length,

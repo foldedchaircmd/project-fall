@@ -20,6 +20,7 @@ export class SideWindow {
   private readonly listeners = new AbortController();
   private readonly drawn = new Map<Element, string>();
   private shown = "";
+  private drawnAt = 0;
   private held = false;
 
   constructor() {
@@ -35,7 +36,7 @@ export class SideWindow {
     window.addEventListener("keydown", (e) => {
       if (e.key !== "Escape" || this.onEscape()) return;
       this.nav.back();
-      this.update();
+      this.update(true);
     }, on);
     this.on("back", () => this.nav.back());
     this.on("close", () => this.nav.close());
@@ -58,7 +59,7 @@ export class SideWindow {
       if (!b) return;
       this.held = false;
       this.acts.get(b.dataset.act!)?.(b.dataset.id ?? "", b);
-      this.update();
+      this.update(true);
     }, { signal });
   }
 
@@ -72,8 +73,15 @@ export class SideWindow {
     if (key) el.querySelector<HTMLElement>(key)?.focus();
   }
 
-  update(): void {
+  /** Called every frame; live figures redraw twice a second so rows stay put under the pointer. */
+  update(now = false): void {
     if (this.held) return;
+    const top = this.nav.top;
+    if (!now && top && `${top.kind}:${top.id}` === this.shown && performance.now() - this.drawnAt < 500) {
+      top.scroll = this.el.children[2].scrollTop;
+      return;
+    }
+    this.drawnAt = performance.now();
     let page: Page | null = null;
     // Drop pages whose town, army or nation is gone.
     while (this.nav.top && !(page = this.pages.get(this.nav.top.kind)?.(this.nav.top.id) ?? null)) this.nav.back();

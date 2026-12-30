@@ -2,8 +2,10 @@ import { populationLabel } from "../sim/admin";
 import { fieldedMen, menOf } from "../sim/military";
 import { MILITARY } from "../sim/units";
 import { hireMercenaries, MERC_PRICE, MERC_TROOPS } from "../sim/gold";
-/** Dock buttons, town card, national priority and short notices for the human player. */
+/** Dock buttons, town page, national priority and short notices for the human player. */
 import "./admin.css";
+import { button, type Page, type SideWindow } from "./window";
+import { warsOf } from "../sim/war";
 import { canSplit, cityCost, invest, mergeProvince, mergeTarget, splitProvince } from "../sim/admin";
 import type { Focus } from "../sim/economy";
 import { SCAFFOLD, TIERS } from "../sim/towns";
@@ -16,58 +18,50 @@ const PRIORITY: [Focus, string][] = [["balanced", "Balanced"], ["farms", "Food"]
 
 export class AdminPanel {
   placing = false;
-  private readonly card = document.createElement("section");
   private readonly notices = document.createElement("div");
-  private selected: number | null = null;
-  private more = false;
+  private more: number | null = null;
   private priority = false;
-  private held = false;
   private readonly drawn = new Map<Element, string>();
   private readonly world: World;
+  private readonly side: SideWindow;
 
-  constructor(world: World) {
+  constructor(world: World, side: SideWindow) {
     this.world = world;
-    this.card.id = "town-card";
-    this.card.className = "ui";
+    this.side = side;
     this.notices.id = "notices";
-    document.body.append(this.card, this.notices);
-    for (const root of [this.card, this.actions()]) {
-      root.addEventListener("pointerdown", () => { this.held = true; });
-      root.addEventListener("click", this.click);
-    }
-    this.card.addEventListener("input", (e) => {
+    document.body.append(this.notices);
+    side.listen(this.actions());
+    side.provide("town", (id) => this.townPage(id));
+    side.onEscape = () => {
+      if (!this.priority) return false;
+      this.priority = false;
+      this.update();
+      return true;
+    };
+    document.getElementById("side-window")!.addEventListener("input", (e) => {
       const p = this.world.admin.provinces[this.selectedProvince()];
       if (p) p.autonomy = Number((e.target as HTMLInputElement).value) / 100;
     });
-    window.addEventListener("pointerup", this.release);
-    window.addEventListener("pointercancel", this.release);
+    const town = () => side.nav.has("town", "recruit")?.id;
+    side.on("found", () => { this.placing = !this.placing; side.nav.close(); });
+    side.on("priority", () => { this.priority = !this.priority; });
+    side.on("focus", (id) => { world.admin.countries[0].eco.focus = id as Focus; this.priority = false; });
+    side.on("merc", () => hireMercenaries(world, 0));
+    side.on("build", (id) => {
+      const t = town(), error = t === undefined ? null : startConstruction(world, t, id as BuildingId);
+      if (error) this.notice(error);
+    });
+    side.on("more", (id) => { this.more = this.more === Number(id) ? null : Number(id); });
+    side.on("invest", (id) => invest(world, 0, [Number(id)], 25));
+    side.on("split", (id) => splitProvince(world, 0, Number(id)));
+    side.on("merge", (id) => mergeProvince(world, 0, Number(id)));
     this.update();
   }
   private actions = () => document.getElementById("dock-actions")!;
-  private release = () => { this.held = false; };
-  select(town: number | null): void { this.selected = town; this.more = false; this.update(); }
-  selectedProvince(): number { return this.selected === null ? -1 : this.world.admin.settlements[this.selected].province; }
-
-  private click = (e: Event): void => {
-    const b = (e.target as HTMLElement).closest("button");
-    if (!b) return;
-    this.held = false;
-    const { act, id } = b.dataset;
-    if (act === "found") { this.placing = !this.placing; this.selected = null; }
-    if (act === "priority") this.priority = !this.priority;
-    if (act === "focus") { this.world.admin.countries[0].eco.focus = id as Focus; this.priority = false; }
-    if (act === "merc") hireMercenaries(this.world, 0);
-    if (act === "close") this.selected = null;
-    if (act === "build" && this.selected !== null) {
-      const error = startConstruction(this.world, this.selected, id as BuildingId);
-      if (error) this.notice(error);
-    }
-    if (act === "more") this.more = !this.more;
-    if (act === "invest") invest(this.world, 0, [Number(id)], 25);
-    if (act === "split") splitProvince(this.world, 0, Number(id));
-    if (act === "merge") mergeProvince(this.world, 0, Number(id));
-    this.update();
-  };
+  selectedProvince(): number {
+    const view = this.side.nav.has("town", "recruit");
+    return view ? this.world.admin.settlements[view.id]?.province ?? -1 : -1;
+  }
 
   private paint(el: Element, html: string): void {
     if (this.drawn.get(el) !== html) { this.drawn.set(el, html); el.innerHTML = html; }
@@ -97,17 +91,24 @@ export class AdminPanel {
     tip("stat-people", `Civilians: ${civilians.toLocaleString("en-US")}\nSoldiers: ${soldiers.toLocaleString("en-US")}\nUp to ${MILITARY.serveShare * 100}% can be under arms`);
     tip("stat-troops", `Ready: ${Math.floor(you.troops)}\nAttacking: ${Math.floor(you.committed)}\nIn regiments and training: ${fielded}\nNew troops are drawn from civilians`);
     set("stat-food", eco.stock.food <= 0 ? "None left!" : eco.flow.food < 0 ? (eco.stock.food < 20 ? "Running low" : "Dropping") : "Plenty");
-    if (this.held) return; // do not replace controls mid-click or mid-drag
+    if (this.side.busy) return; // do not replace controls mid-click or mid-drag
 
     const founded = state.capital !== null;
+    const wars = warsOf(w, 0).length, offers = w.offers.length;
+    const armies = w.military.armies.filter((x) => x.country === 0).length;
     this.paint(this.actions(), `<button data-act="merc" ${this.world.admin.countries[0].treasury < MERC_PRICE ? "disabled" : ""}>Mercenaries: ${MERC_TROOPS} troops (${MERC_PRICE} gold)</button><button data-act="found" class="main">${this.placing ? "Cancel" : founded ? `Found town (${cityCost(w, 0)} gold)` : `Found capital (${Math.floor(this.world.admin.countries[0].treasury)}/${cityCost(this.world, 0)} gold)`}</button>`
       + `<button data-act="priority" aria-expanded="${this.priority}">Priority</button>`
+      + button("root", 0, `Diplomacy${wars ? ` ⚔${wars}` : ""}${offers ? ` (${offers} ${offers === 1 ? "offer" : "offers"})` : ""}`, `data-view="diplomacy"`)
+      + (armies ? button("root", 0, `⚑ Armies (${armies})`, `data-view="armies"`) : "")
       + (this.priority ? `<div class="popover">${PRIORITY.map(([id, label]) => `<button data-act="focus" data-id="${id}" aria-pressed="${eco.focus === id}">${label}</button>`).join("")}</div>` : ""));
 
-    const s = this.selected === null ? undefined : a.settlements[this.selected];
+  }
+
+  private townPage(id: number): Page | null {
+    const w = this.world, a = w.admin, state = a.countries[0];
+    const s = a.settlements[id];
     const p = s && s.country === 0 ? a.provinces[s.province] : undefined;
-    this.card.hidden = !p;
-    if (!s || !p) return;
+    if (!s || !p) return null;
     const town = a.towns[s.id];
     const share = a.settlements.filter((o) => o.province === p.id && o.country === 0).length || 1;
     const last = town?.buildings[town.buildings.length - 1];
@@ -127,27 +128,25 @@ export class AdminPanel {
       const count = buildingCount(w, s.id, def.id), blocked = canStartConstruction(w, s.id, def.id);
       const materials = `${def.cost.timber} timber, ${def.cost.iron} iron, ${def.cost.goods} goods`;
       const built = def.id === "walls" ? (town.walled ? "Built" : "") : count ? `Built: ${count}` : "";
-      return `<article class="build-option" title="${def.effect} Needs ${Math.round(def.minPopulation * MILITARY.peoplePerPop).toLocaleString("en-US")} inhabitants, ${TIERS[def.minTier]}. Also costs ${materials}."><div><strong>${def.name}</strong><small${blocked ? ` class="blocked"` : ""}>${blocked ?? materials}${built ? ` (${built.toLowerCase()})` : ""}</small></div><button data-act="build" data-id="${def.id}" ${blocked ? "disabled" : ""} aria-label="Build ${def.name}">${def.cost.gold.toLocaleString()}g</button></article>`;
+      return `<div class="row" title="${def.effect} Needs ${Math.round(def.minPopulation * MILITARY.peoplePerPop).toLocaleString("en-US")} inhabitants, ${TIERS[def.minTier]}. Also costs ${materials}."><span><strong>${def.name}</strong><small${blocked ? ` class="blocked"` : ""}>${blocked ?? materials}${built ? ` (${built.toLowerCase()})` : ""}</small></span><button data-act="build" data-id="${def.id}" ${blocked ? "disabled" : ""} aria-label="Build ${def.name}">${def.cost.gold.toLocaleString()}g</button></div>`;
     }).join("") : "";
-    this.paint(this.card, `<button data-act="close" class="close" aria-label="Close">×</button>
-      <h3>${state.capital === s.id ? "★ " : ""}${s.name}</h3>
-      <p class="sub">${state.capital === s.id ? "Capital " : ""}${TIERS[town?.tier ?? 0]}</p>
+    const open = this.more === s.id;
+    return {
+      title: `${state.capital === s.id ? "★ " : ""}${s.name}`,
+      body: `<p class="muted">${state.capital === s.id ? "Capital " : ""}${TIERS[town?.tier ?? 0]}</p>
       <dl class="facts"><div><dt>Civilians</dt><dd>${populationLabel(s)}</dd></div><div><dt>Prosperity</dt><dd>${Math.round(s.prosperity ?? 0)}%</dd></div><div><dt>Gold / s</dt><dd>${((p.income * (1 - p.autonomy)) / share).toFixed(1)}</dd></div></dl>
-      <div class="bar">${work.map(([k, , color]) => `<i style="background:${color};width:${(jobs![k] / total) * 100}%"></i>`).join("")}</div>
-      <p class="legend">${work.map(([, label, color]) => `<span><i style="background:${color}"></i>${label}</span>`).join("")}</p>
+      <div class="jobs">${work.map(([k, , color]) => `<i style="background:${color};width:${(jobs![k] / total) * 100}%"></i>`).join("")}</div>
+      <p class="legend">${work.map(([, label, color]) => `<span><i class="swatch-s" style="background:${color}"></i>${label}</span>`).join("")}</p>
       <p>${building}<br>${road}</p>
-      <button data-act="invest" data-id="${p.id}" class="main" ${state.treasury < 25 ? "disabled" : ""}>Invest 25 gold</button>
-      <button data-act="more" aria-expanded="${this.more}">More</button>
-      ${this.more ? `<label>Province keeps ${Math.round(p.autonomy * 100)}%<input type="range" min="0" max="80" step="10" value="${Math.round(p.autonomy * 100)}"></label>
-        ${splits.map((o) => `<button data-act="split" data-id="${o.id}" ${state.treasury < 40 ? "disabled" : ""}>Give ${o.name} its own province (40 gold)</button>`).join("")}
-        ${into ? `<button data-act="merge" data-id="${p.id}">Join ${into.name}</button>` : ""}` : ""}
-      <p class="build-current">${currentBuild}</p><h4>Construct buildings</h4><div class="build-catalogue">${buildings}</div>`);
+      ${open ? `<label>Province keeps ${Math.round(p.autonomy * 100)}%<input type="range" min="0" max="80" step="10" value="${Math.round(p.autonomy * 100)}"></label>
+        <div class="choices">${splits.map((o) => button("split", o.id, `Give ${o.name} its own province (40 gold)`, state.treasury < 40 ? "disabled" : "")).join("")}
+        ${into ? button("merge", p.id, `Join ${into.name}`) : ""}</div>` : ""}
+      <p class="build-current">${currentBuild}</p><h4>Construct buildings</h4><div>${buildings}</div>`,
+      actions: button("more", s.id, "More", `aria-expanded="${open}"`) + button("invest", p.id, "Invest 25 gold", `class="main" ${state.treasury < 25 ? "disabled" : ""}`),
+    };
   }
 
   dispose(): void {
-    window.removeEventListener("pointerup", this.release);
-    window.removeEventListener("pointercancel", this.release);
-    this.card.remove();
     this.notices.remove();
   }
 }
