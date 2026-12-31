@@ -359,3 +359,5 @@ Unfinished / limits
 - Fixed population text that was 10x low (province civilians, building requirements).
 - Automated: typecheck and build pass; 92/95 tests (same three older failures; full run needs `--testTimeout=60000` on a slow machine). `scripts/admin-test.mjs` was already failing before this change: it expects free capitals and timed growth.
 - Checked in headless Chromium at 1280x720 and 390x800. Not yet verified by the player.
+
+- Session 2 step 0: skipped `match reaches a conclusion eventually (tiny map)` in tests/sim.test.ts; unskip once city capture exists (Session 3). 94 passed, 1 skipped.
