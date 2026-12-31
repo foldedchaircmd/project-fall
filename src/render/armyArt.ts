@@ -27,8 +27,12 @@ function soldier(r: Px, x: number, y: number, type: UnitType, color: string): vo
   if (type === "levy") r(x + 4, y + 1, 1, 4, WOOD);
 }
 
+/** Pixel size of one sprite unit: 2 at camera scale 10, proportional to zoom, capped at 2.5x. */
+export const spriteUnit = (scale: number) => 2 * Math.min(2.5, scale / 10);
+/** Below the first, armies are not drawn; below the second, only a pennant. */
+export const ARMY_HIDDEN_SCALE = 0.6, ARMY_PENNANT_SCALE = 1.5;
+
 function camp(r: Px, color: string, built: number): void {
-  r(-22, -16, 44, 32, "rgba(60,45,25,0.45)");
   const posts = Math.floor(built * 40);
   for (let i = 0; i < posts; i++) {
     const side = i % 4, k = Math.floor(i / 4);
@@ -43,8 +47,9 @@ function camp(r: Px, color: string, built: number): void {
 }
 
 export function drawArmies(ctx: CanvasRenderingContext2D, w: World, cam: Camera, width: number, height: number, selected: number | null): void {
-  const s = cam.scale, u = Math.max(2, Math.min(3.5, s / 5));
+  const s = cam.scale, u = spriteUnit(s);
   const X = (x: number, y: number) => (isoX(x, y) - cam.x) * s, Y = (x: number, y: number) => (isoY(x, y) - cam.y) * s;
+  if (s < ARMY_HIDDEN_SCALE) return;
   ctx.save();
   for (const army of w.military.armies as Army[]) {
     const x = X(army.x, army.y), y = Y(army.x, army.y);
@@ -58,10 +63,20 @@ export function drawArmies(ctx: CanvasRenderingContext2D, w: World, cam: Camera,
         for (const t of army.path) ctx.lineTo(X((t % w.grid.width) + 0.5, Math.floor(t / w.grid.width) + 0.5), Y((t % w.grid.width) + 0.5, Math.floor(t / w.grid.width) + 0.5));
         ctx.stroke(); ctx.setLineDash([]);
       }
-      ctx.beginPath(); ctx.ellipse(x, y + 5 * u, 20 * u, 9 * u, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(x, y + 5 * u, Math.max(7, 20 * u), Math.max(4, 9 * u), 0, 0, Math.PI * 2); ctx.stroke();
     }
     ctx.globalAlpha = army.stance === "ambush" ? 0.55 : 1;
-    if (army.stance === "camp") camp(r, color, army.setup);
+    if (s < ARMY_PENNANT_SCALE) {
+      ctx.fillStyle = DARK; ctx.fillRect(x - 1, y - 10, 2, 10);
+      ctx.fillStyle = color; ctx.fillRect(x + 1, y - 10, 7, 5);
+      ctx.globalAlpha = 1;
+      continue;
+    }
+    if (army.stance === "camp") {
+      // Trampled earth, round so it sits on the map instead of reading as a UI box.
+      ctx.fillStyle = "rgba(150,120,70,0.3)"; ctx.beginPath(); ctx.ellipse(x, y, 22 * u, 13 * u, 0, 0, Math.PI * 2); ctx.fill();
+      camp(r, color, army.setup);
+    }
     // Regiment representatives (up to six), then the general in front with the banner.
     const types = [...new Set(army.regiments.map((g) => g.type))].slice(0, 6);
     types.forEach((type, i) => soldier(r, -14 + (i % 3) * 10 - (i > 2 ? 4 : 0), i > 2 ? 4 : -4, type, color));

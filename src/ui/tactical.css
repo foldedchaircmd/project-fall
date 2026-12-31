@@ -10,7 +10,7 @@
 .tactical-hud {
   position: fixed;
   top: 76px;
-  left: 18px;
+  left: 372px; /* clear of the 350px side window */
   z-index: 55;
   display: grid;
   gap: 8px;
@@ -130,4 +130,39 @@
     right: 10px;
     max-width: none;
   }
+}
+
+.tactical-hud[hidden], .tactical-pill[hidden] { display: none; }
+
+.tactical-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+  color: #c9a55c;
+}
+
+.tactical-close {
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tactical-pill {
+  position: fixed;
+  top: 76px;
+  right: 10px;
+  z-index: 55;
+  padding: 5px 12px;
+  border: 1px solid rgba(201, 165, 92, 0.45);
+  border-radius: 999px;
+  background: rgba(16, 22, 28, 0.95);
+  color: #efe6cf;
+  font: 600 12px "Barlow Condensed", "Segoe UI", system-ui, sans-serif;
+  cursor: pointer;
 }

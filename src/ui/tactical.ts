@@ -1,6 +1,8 @@
 import "./tactical.css";
 import type { World } from "../sim/world";
 import type { Camera } from "../render/renderer";
+import { spriteUnit, ARMY_HIDDEN_SCALE, ARMY_PENNANT_SCALE } from "../render/armyArt";
+import { TacticalHud } from "./tacticalHud";
 import { armiesOf, ownEngaged, type ArmyView } from "./armyAdapter";
 
 type FormationKind = "line" | "wedge" | "column" | "square";
@@ -42,7 +44,7 @@ export class TacticalOverlay {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly options: TacticalOptions;
 
-  private readonly hud: HTMLDivElement;
+  private readonly hud = new TacticalHud();
   private readonly statusEl: HTMLSpanElement;
   private readonly toggleBtn: HTMLButtonElement;
   private readonly focusBtn: HTMLButtonElement;
@@ -73,24 +75,10 @@ export class TacticalOverlay {
     this.ctx = ctx;
     document.body.appendChild(this.canvas);
 
-    this.hud = document.createElement("div");
-    this.hud.className = "tactical-hud";
-    this.hud.innerHTML = `
-      <div class="tactical-row">
-        <span class="tactical-status">No engagement in progress</span>
-        <div class="tactical-toggles">
-          <button type="button" class="tactical-toggle" data-kind="tactical"></button>
-          <button type="button" class="tactical-toggle" data-kind="focus"></button>
-        </div>
-      </div>
-      <div class="tactical-groups"></div>
-    `;
-    document.body.appendChild(this.hud);
-
-    const statusEl = this.hud.querySelector<HTMLSpanElement>(".tactical-status");
-    const toggleBtn = this.hud.querySelector<HTMLButtonElement>('[data-kind="tactical"]');
-    const focusBtn = this.hud.querySelector<HTMLButtonElement>('[data-kind="focus"]');
-    const groupHud = this.hud.querySelector<HTMLDivElement>(".tactical-groups");
+    const statusEl = this.hud.root.querySelector<HTMLSpanElement>(".tactical-status");
+    const toggleBtn = this.hud.root.querySelector<HTMLButtonElement>('[data-kind="tactical"]');
+    const focusBtn = this.hud.root.querySelector<HTMLButtonElement>('[data-kind="focus"]');
+    const groupHud = this.hud.root.querySelector<HTMLDivElement>(".tactical-groups");
     if (!statusEl || !toggleBtn || !focusBtn || !groupHud) {
       throw new Error("Tactical HUD markup incomplete.");
     }
@@ -132,7 +120,7 @@ export class TacticalOverlay {
     this.focusBtn.removeEventListener("click", this.onToggleFocus);
     this.groupHud.removeEventListener("click", this.onGroupClick);
     this.canvas.remove();
-    this.hud.remove();
+    this.hud.dispose();
   }
 
   private pruneStateFrom(armies: ArmyView[]): void {
@@ -202,7 +190,8 @@ export class TacticalOverlay {
   private draw(mine: ArmyView[], rivals: ArmyView[]): void {
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    if (!this.tacticalEnabled) return;
+    const scale = this.camera.scale;
+    if (!this.tacticalEnabled || scale < ARMY_HIDDEN_SCALE) return;
 
     const k = Math.max(0.8, Math.min(1.6, this.camera.scale / 8));
     const selectedId = this.safeSelectedId();
@@ -217,7 +206,9 @@ export class TacticalOverlay {
       if (!pos) continue;
       const formation = this.initFormation(a.id);
       const selected = a.id === selectedId;
-      this.drawFormation(ctx, pos.x, pos.y + 13 * k, formation, selected, k);
+      // Under the sprite and its head count; just under the anchor when only a pennant shows.
+      const below = scale < ARMY_PENNANT_SCALE ? 8 * k : 16 * spriteUnit(scale) + 8 + 7 * k;
+      this.drawFormation(ctx, pos.x, pos.y + below, formation, selected, k);
       const g = this.groupOf(a.id);
       if (g !== null) this.drawBadge(ctx, pos.x + 15 * k, pos.y - 4 * k, g, selected, k);
     }
