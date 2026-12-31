@@ -41,10 +41,10 @@ export function tickWars(w: World): void {
     const by = w.players[x.by], on = w.players[x.on], age = w.tick - x.since;
     if (!by.alive || !on.alive) return false;
     // Losing or worn out after about 90 seconds, or three minutes at most: a truce.
-    const tired = x.by !== 0 && (age > 900);
+    const tired = x.by !== 0 && (age > 3000);
     // The player gets a truce offer first; unanswered, the attacker withdraws 30s later.
-    if (x.on === 0 && x.by !== 0 && age > 900 && age <= 910) offer(w, x.by, "truce", "they are worn out");
-    if (!tired || (x.on === 0 && age <= 1200)) return true;
+    if (x.on === 0 && x.by !== 0 && age > 3000 && age <= 3010) offer(w, x.by, "truce", "they are worn out");
+    if (!tired || (x.on === 0 && age <= 3300)) return true;
     w.truces.set(pair(x.by, x.on), w.tick + 1500);
     return false;
   });

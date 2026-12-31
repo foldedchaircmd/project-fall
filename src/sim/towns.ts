@@ -231,7 +231,7 @@ function trade(w: World, s: Settlement): Kind {
 }
 
 /** True if a new town here would sit on top of another. */
-export const crowded = (w: World, tile: number) => w.admin.settlements.some((s) => Math.hypot(xy(w, s.tile).x - xy(w, tile).x, xy(w, s.tile).y - xy(w, tile).y) < 16);
+export const crowded = (w: World, tile: number) => w.admin.settlements.some((s) => !s.razed && Math.hypot(xy(w, s.tile).x - xy(w, tile).x, xy(w, s.tile).y - xy(w, tile).y) < 16);
 
 const note = (w: World, country: number, text: string) => { if (country === 0) w.admin.notices.push(text); };
 

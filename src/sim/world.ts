@@ -324,7 +324,7 @@ export function tickWorld(world: World): void {
   const { grid, players, config } = world;
 
   // No war, no fighting: a truce sends attackers home.
-  for (const a of world.attacks) if (a.targetId >= 0 && !a.finished && !warBetween(world, a.attackerId, a.targetId)) {
+  for (const a of world.attacks) if (a.targetId >= 0 && !a.finished && (!warBetween(world, a.attackerId, a.targetId) || hasTowns(world, a.targetId))) {
     players[a.attackerId].troops += a.troops; a.troops = 0; a.finished = true;
   }
 
@@ -411,13 +411,16 @@ function checkVictory(world: World): void {
   }
 }
 
+/** A nation with towns is conquered by armies; settlers only overrun those without. */
+export const hasTowns = (world: World, id: number) => world.admin.settlements.some((s) => s.country === id && !s.razed);
+
 /** Human API: launch an attack into neutral land (-1) or a player id. */
 export function playerAttack(world: World, ratio: number, targetId: number, targetTile: number): boolean {
   if (world.phase !== "running") return false;
   const human = world.players[0];
   if (!human.alive || !canSelectAttackTarget(world, targetTile)) return false;
   if (world.grid.owner.get(targetTile) !== targetId) return false;
-  if (targetId >= 0 && !warBetween(world, 0, targetId)) return false; // war first
+  if (targetId >= 0 && (!warBetween(world, 0, targetId) || hasTowns(world, targetId))) return false; // war first; towns fall only to armies
 
   // Keep one human neutral expansion order active. A new click redirects the
   // broad front instead of stacking several independent attacks into tendrils.

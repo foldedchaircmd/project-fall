@@ -1,8 +1,8 @@
 import { populationLabel } from "../sim/admin";
 /** Recruitment and army panel for the human player. */
 import * as mil from "../sim/military";
-import { MILITARY, UNITS } from "../sim/units";
-import type { UnitType } from "../sim/units";
+import { CLASSES, UNITS } from "../sim/units";
+import type { PopClass, UnitType } from "../sim/units";
 import { allied } from "../sim/pacts";
 import { armyMarks } from "../render/armyArt";
 import type { Camera } from "../render/renderer";
@@ -87,7 +87,10 @@ export class ArmyPanel {
     if (!army) return false;
     // A click on the selected army itself reaches the town beneath it, if any.
     if (hits.includes(army) && !others.length) return !mil.townAt(w, army);
-    if (!mil.orderMove(w, army, tile)) w.admin.notices.push("No lawful land route there (mountains, unbridged rivers or a closed border)");
+    // The town's mark is a bigger target than the two cells an army must reach.
+    const W = w.grid.width, gap = (t: number) => Math.hypot((t % W) - (tile % W), Math.floor(t / W) - Math.floor(tile / W));
+    const town = w.admin.settlements.find((s) => !s.razed && s.country >= 0 && gap(s.tile) <= Math.max(3 * w.admin.cell, 16 / cam.scale));
+    if (!mil.orderMove(w, army, town?.tile ?? tile)) w.admin.notices.push("No lawful land route there (mountains, unbridged rivers or a closed border)");
     return true;
   }
 
@@ -120,7 +123,8 @@ export class ArmyPanel {
     const w = this.world, m = w.military, town = w.admin.settlements[id];
     if (!town || town.country !== 0) return null;
     const queue = m.queue.filter((q) => q.town === town.id), garrison = m.garrisons[town.id] ?? [];
-    const civilians = Math.round((w.admin.provinces[town.province]?.population ?? 0) * MILITARY.peoplePerPop);
+    const pool = mil.classPool(w, town.id);
+    const classes = (Object.keys(CLASSES) as PopClass[]).map((c) => `<div><dt>${CLASSES[c].name}</dt><dd>${Math.floor(pool[c]).toLocaleString("en-US")}</dd></div>`).join("");
     const names = (ids: number[]) => ids.map((i) => link("nation", i, w.players[i].name, `class="text"`)).join(", ");
     const foes = warsOf(w, 0).map((x) => (x.by === 0 ? x.on : x.by));
     const allies = w.players.filter((p) => p.id && p.alive && allied(w, 0, p.id)).map((p) => p.id);
@@ -128,14 +132,15 @@ export class ArmyPanel {
     const units = mil.roster(w, 0).map((t) => {
       const u = UNITS[t], why = mil.recruitBlock(w, town.id, t), name = mil.unitName(w, 0, t);
       const extra = [u.timber ? `${u.timber} timber` : "", u.iron ? `${u.iron} iron` : ""].filter(Boolean).join(", ");
-      return `<div class="row"><span>${name}</span><span>${u.men}</span><span>${u.gold} gold, ${u.seconds}s${extra ? `<small>${extra}</small>` : ""}</span>${button("train", t, "Recruit", `aria-label="Recruit ${name}" ${why ? "disabled" : ""}`)}${why ? `<small class="blocked wide">${why}</small>` : ""}</div>`;
+      return `<div class="row"><span>${name}<small>${CLASSES[u.cls].name}</small></span><span>${u.men}</span><span>${u.gold} gold, ${u.seconds}s${extra ? `<small>${extra}</small>` : ""}</span>${button("train", t, "Recruit", `aria-label="Recruit ${name}" ${why ? "disabled" : ""}`)}${why ? `<small class="blocked wide">${why}</small>` : ""}</div>`;
     }).join("");
     const training = queue.map((q, i) => `<div class="row"><span>${mil.unitName(w, 0, q.type)}</span><span>${i ? "Waiting" : `${Math.round((q.done / q.need) * 100)}%`}</span>${button("cancel", q.id, "Cancel")}</div>`).join("");
     const held = garrison.map((r) => `<div class="row">${this.regiment(r)}${button("disband", r.id, "Disband")}</div>`).join("");
     return {
       title: `${w.admin.countries[0].capital === town.id ? "★ " : ""}${town.name}`,
       body: `<p>${standing} ${link("diplomacy", 0, "Diplomacy", `class="text"`)}</p>
-        <dl class="facts"><div><dt>Town civilians</dt><dd>${populationLabel(town)}</dd></div><div><dt>Province</dt><dd>${civilians.toLocaleString("en-US")}</dd></div><div><dt>Under arms</dt><dd>${mil.serving(w, town.province).toLocaleString("en-US")}</dd></div><div><dt>Garrison</dt><dd>${mil.menOf(garrison).toLocaleString("en-US")}</dd></div></dl>
+        <dl class="facts"><div><dt>Town civilians</dt><dd>${populationLabel(town)}</dd></div><div><dt>Under arms</dt><dd>${mil.serving(w, town.province).toLocaleString("en-US")}</dd></div><div><dt>Garrison</dt><dd>${mil.menOf(garrison).toLocaleString("en-US")}</dd></div></dl>
+        <h4>Available to serve</h4><dl class="facts">${classes}</dl>
         <div style="--cols:minmax(0,1fr) 34px 82px 66px"><div class="row head"><span>Unit</span><span>Men</span><span>Cost</span><span></span></div>${units}</div>
         ${training ? `<h4>In training</h4><div style="--cols:minmax(0,1fr) 60px 66px">${training}</div>` : ""}
         ${held ? `<h4>Garrison</h4><div style="--cols:minmax(0,1fr) 60px 66px">${held}</div>` : ""}`,
@@ -149,7 +154,7 @@ export class ArmyPanel {
     if (army.country !== 0) return this.foreignPage(army);
     const at = mil.townAt(w, army), near = mil.neighbourArmies(w, army), foe = m.armies.find((a) => a.id === army.engaged);
     const state = foe ? `${army.ambushed ? "Ambushed by" : "Facing"} ${w.players[foe.country].name} (${mil.menOf(foe.regiments)} men). Click the map to retreat.`
-      : army.path.length ? "Marching" : army.stance === "camp" ? (army.setup < 1 ? `Building camp ${Math.round(army.setup * 100)}%` : "Fortified")
+      : army.siege ? `Assaulting ${w.admin.settlements[army.siege.town].name}` : army.path.length ? "Marching" : army.stance === "camp" ? (army.setup < 1 ? `Building camp ${Math.round(army.setup * 100)}%` : "Fortified")
       : army.stance === "ambush" ? (!mil.coverAt(w, army) ? "No cover here: enemies can see you" : army.setup < 1 ? "Hiding…" : "Hidden") : "Click the map to march";
     const garrison = at ? m.garrisons[at.id]?.length ?? 0 : 0;
     const rows = army.regiments.map((r) => `<div class="row">${this.regiment(r)}<span class="choices">${at ? button("detach", r.id, "Leave here", foe ? "disabled" : "") : ""}${near.map((o) => button("transfer", r.id, `To ${o.general.name}`, `data-to="${o.id}"`)).join("")}</span></div>`).join("");

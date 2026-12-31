@@ -225,6 +225,12 @@ export class Renderer {
       ctx.strokeStyle = "rgb(43,36,29)";
       ctx.lineWidth = 0.9 / s;
       ctx.stroke(this.districts.lines(this.world));
+      ctx.globalAlpha = 0.8 * far;
+      ctx.strokeStyle = "rgb(150,40,30)";
+      ctx.lineWidth = 1.8 / s;
+      ctx.setLineDash([5 / s, 4 / s]);
+      ctx.stroke(this.districts.contested);
+      ctx.setLineDash([]);
     }
     for (const { key, path } of this.provinceLines) {
       const country = own[key - 1]?.country;

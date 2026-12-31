@@ -37,11 +37,16 @@ export function drawSettlementMarks(ctx: CanvasRenderingContext2D, w: World, cam
   ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
   // Your own towns, then capitals, claim label space first.
   for (const town of [...settlements].sort((p, q) => Number(q.country === 0) - Number(p.country === 0) || Number(capital(q)) - Number(capital(p)))) {
-    if (town.country < 0) continue;
+    if (town.country < 0 && !town.razed) continue;
     const u = (town.tile % w.grid.width) + 0.5, v = Math.floor(town.tile / w.grid.width) + 0.5;
     const x = (isoX(u, v) - cam.x) * s, y = (isoY(u, v) - cam.y) * s;
     if (x < -100 || y < -100 || x > width + 100 || y > height + 200) continue;
     const seat = capital(town), k = zoom.size;
+    if (town.razed) { // ruins: a plain cross
+      ctx.globalAlpha = zoom.symbol; ctx.strokeStyle = "#4a3b2a"; ctx.lineWidth = 2.5 * k;
+      ctx.beginPath(); ctx.moveTo(x - 4 * k, y - 4 * k); ctx.lineTo(x + 4 * k, y + 4 * k); ctx.moveTo(x + 4 * k, y - 4 * k); ctx.lineTo(x - 4 * k, y + 4 * k); ctx.stroke();
+      continue;
+    }
     // Up close the buildings are the picture, so the mark rises above them.
     const at = s >= 5 ? y - 5.8 * s - 14 : y;
     ctx.globalAlpha = zoom.symbol;

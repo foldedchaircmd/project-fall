@@ -2,6 +2,7 @@ import { farmUnits, ensureRivers } from "./towns";
 import { gold } from "./ledger";
 import { TUNING } from "./tuning";
 /** Administrative layer: settlements, provinces, regions. Reads ownership, never writes it. */
+import { claimLand, regionOfTile, townsIn, updateRegions } from "./regions";
 import { tickAdminAI } from "./aiAdmin";
 import { serving } from "./military";
 import { MILITARY } from "./units";
@@ -11,7 +12,7 @@ import { Terrain } from "./grid";
 import type { Road, Town } from "./towns";
 import type { World } from "./world";
 
-export interface Settlement { id: number; name: string; tile: number; country: number; province: number; /** Thousands. Authoritative per settlement. */ population: number; prosperity?: number }
+export interface Settlement { /** Destroyed for good: no owner, no activity. */ razed?: boolean; unrestUntil?: number; sackedUntil?: number; classes?: Record<import("./units").PopClass, number>; id: number; name: string; tile: number; country: number; province: number; /** Thousands. Authoritative per settlement. */ population: number; prosperity?: number }
 export interface Province {
   id: number; name: string; country: number; region: number; seat: number;
   cells: number; lowland: number; forest: number; mountain: number; coast: number;
@@ -23,7 +24,7 @@ export interface Province {
 export interface Country { /** Homeland whose building style this country uses. */ culture?: string; ledger?: Record<string, number>; /** Towns ever bought (not the capital, villages or captures); sets the next price. */ paidTownFoundingCount?: number; capital: number | null; treasury: number; income: number; upkeep: number; unorganised: number; eco: National }
 export interface Admin {
   sites?: import("./sites").Site[]; capitalPrice?: number; peak?: number[]; held?: number[];
-  rivers?: number[][]; wet?: Set<number>;
+  rivers?: number[][]; wet?: Set<number>; regionCells?: Int32Array; regionOwner?: Record<number, number>;
   /** Side of one administrative cell in tiles, and cell columns. */
   cell: number; cols: number;
   /** Province id + 1 per cell, 0 = unorganised. */
@@ -81,7 +82,7 @@ export function siteError(w: World, country: number, tile: number): string | nul
   if (g.terrain.get(tile) === Terrain.Ocean || g.owner.get(tile) !== country) return "Found settlements on your own land.";
   if (g.terrain.get(tile) === Terrain.Mountain) return "Mountains are too steep to settle.";
   const width = g.width, near = (t: number) => Math.hypot((t % width) - (tile % width), Math.floor(t / width) - Math.floor(tile / width)) / a.cell;
-  if (a.settlements.some((s) => near(s.tile) < 7)) return "Too close to another settlement.";
+  if (a.settlements.some((s) => !s.razed && near(s.tile) < 7)) return "Too close to another settlement.";
   for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) if (g.terrain.get(tile + y * width + x) === Terrain.Mountain) return "Too close to the mountains to build a town.";
   ensureRivers(w);
   for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
@@ -112,6 +113,9 @@ export function foundSettlement(w: World, country: number, tile: number, free = 
   const settlement = { id, name, tile, country, province: joins ? host.id : a.provinces.length,
     population: 0.5 + ((id * 37) % 150) / 1000 };
   reconcile(a);
+  // Settling claims the region's unclaimed land; beside a foreign town, only the near fields.
+  const region = regionOfTile(w, tile), foreign = townsIn(w, region).some((o) => o.country !== country);
+  claimLand(w, tile, country, region, (o) => o < 0, 6 * a.cell, foreign ? 8 * a.cell : Infinity);
   a.settlements.push(settlement);
   if (!joins) {
     addProvince(a, settlement, settlement.population);
@@ -177,7 +181,7 @@ export function organise(w: World): void {
     + Math.min(g.width - 1, (c % a.cols) * a.cell + (a.cell >> 1));
   a.map.fill(0);
   let queue: number[] = [];
-  for (const s of a.settlements) s.country = g.owner.get(s.tile);
+  for (const s of a.settlements) s.country = s.razed ? -1 : g.owner.get(s.tile);
   for (const p of a.provinces) {
     if (p.merged) continue;
     // A lost seat moves to another town the country still holds; otherwise the province changes hands.
@@ -212,6 +216,7 @@ export function organise(w: World): void {
     queue = next;
   }
   for (const s of a.settlements) {
+    if (s.razed) { s.province = -1; continue; }
     const reached = a.map[cellOf(w, s.tile)] - 1;
     // A cut-off town stays on its old province's books while the same country holds both.
     if (reached >= 0) s.province = reached;
@@ -323,6 +328,7 @@ export function invest(w: World, country: number, provinceIds: number[], amount:
 /** Once per second: people grow, provinces produce, the nation pays for what it holds. */
 export function tickAdmin(w: World): void {
   organise(w);
+  updateRegions(w);
   reconcile(w.admin);
   const a = w.admin, unit = w.grid.unit;
   const organised = a.countries.map(() => 0);
@@ -374,15 +380,19 @@ export function tickAdmin(w: World): void {
         const shortage = 1 - fed;
         rate = Math.max(-1, rate >= 0 ? rate * fed - shortage * 0.1 : rate - shortage * 0.1);
       } else if (road && rate > 0) rate *= 1.25;
-      const prosperityChange = (fed < 0.98 ? -(1 - fed) : rate > 0 ? (road ? 0.3 : 0.2) : 0)
+      const unsettled = (s.unrestUntil ?? 0) > w.tick;
+      if (unsettled && rate > 0) rate *= 0.3;
+      const prosperityChange = (fed < 0.98 ? -(1 - fed) : rate > -0.05 && !unsettled ? (road ? 0.3 : 0.2) : 0)
         + (fed >= 0.98 ? Math.min(0.12, academyCount * 0.04) : 0);
-      s.population = Math.max(0.5, s.population + TUNING.populationGrowthPerSecond * (0.5 + p.autonomy) * s.population * rate);
+      // A floor on the growth base: small, isolated towns still draw people from the countryside.
+      const base = rate > 0 ? Math.max(s.population, TUNING.growthFloor) : s.population;
+      s.population = Math.max(0.5, s.population + TUNING.populationGrowthPerSecond * (0.5 + p.autonomy) * base * rate);
       s.prosperity = Math.max(0, Math.min(100, (s.prosperity ?? 0) + prosperityChange));
       p.capacity += cap;
     });
     if (members.length) p.population = p.counted = members.reduce((sum, s) => sum + s.population, 0);
 
-    p.income = p.population * 0.08 * quality * (1 + p.development * 0.08);
+    p.income = p.population * TUNING.incomePerPop * quality * (1 + p.development * 0.08);
     const distance = state.capital === null ? 0 : cellsApart(w, a.settlements[state.capital].tile, a.settlements[p.seat].tile) / (REACH * 4);
     const linked = a.roads.some((r) => r?.finished && r.open && (a.settlements[r.from].province === p.id || a.settlements[r.to].province === p.id));
     // A finished road halves transport losses.
@@ -410,6 +420,9 @@ export function tickAdmin(w: World): void {
     for (const item of work) {
       const { p, land, distance, facilityUpkeep } = item;
       p.income = p.income * 0.75 + (p.eco?.value ?? 0) * 0.5;
+      // Unrest in an occupied town halves what it pays.
+      const towns = a.settlements.filter((s) => s.province === p.id && s.country === country);
+      p.income *= 1 - 0.5 * towns.filter((s) => (s.unrestUntil ?? 0) > w.tick).length / Math.max(1, towns.length);
       const tax = p.income * (1 - p.autonomy);
       const works = p.development * 0.4;
       p.upkeep = land * 0.0002 * (1 + distance) + works + facilityUpkeep;
@@ -448,7 +461,7 @@ export function tickAdmin(w: World): void {
     const land = state.upkeep - development[country] + state.unorganised * 0.0001;
     // Running costs, works included, never exceed 80% of tax, so a town always saves something.
     state.upkeep = Math.min(land + development[country], state.income * 0.8);
-    if (state.capital !== null) gold(state, "crown rents", 0.5);
+    if (state.capital !== null) gold(state, "crown rents", TUNING.crownRents);
     gold(state, "tax", state.income);
     gold(state, "upkeep", -state.upkeep);
     if (state.treasury >= 0) return;

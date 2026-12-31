@@ -86,6 +86,7 @@ export class BattlePanel {
     this.autoInput = auto;
     this.resumeButton = resume;
     this.reinforceButton = reinforce;
+    reinforce.hidden = !options.reinforce; // replacements only happen at a friendly town
     this.reinforceLabel = reinforceLabel;
     this.autoInput.checked = this.autoPause;
     this.autoInput.addEventListener("change", this.onAutoChange);

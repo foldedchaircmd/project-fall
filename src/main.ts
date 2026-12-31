@@ -6,11 +6,12 @@ import { SideWindow } from "./ui/window";
 import { BattlePanel } from "./ui/battlePanel";
 import { TacticalOverlay } from "./ui/tactical";
 import { KeybindHelp } from "./ui/keybindHelp";
-import { createWorld, findReachableTargetTile, playerAttack, tickWorld } from "./sim/world";
+import { createWorld, findReachableTargetTile, hasTowns, playerAttack, tickWorld } from "./sim/world";
 import type { World } from "./sim/world";
 import { crowded } from "./sim/towns";
 import { foundSettlement } from "./sim/admin";
-import { orderMove, musterToArmy } from "./sim/military";
+import { orderMove } from "./sim/military";
+import { Occupation } from "./ui/occupation";
 import { AdminPanel } from "./ui/admin.ts";
 import { ArmyPanel } from "./ui/army.ts";
 import { Terrain } from "./sim/grid";
@@ -76,7 +77,7 @@ function startMatch(options: StartOptions): void {
       if (playerAttack(world, attackRatio, targetId, tile)) {
         hud.setMessage(`Offensive launched toward ${world.players[targetId]?.name ?? "neutral land"}.`);
       } else {
-        hud.setMessage("Not enough available troops to launch this offensive.");
+        hud.setMessage(targetId >= 0 && hasTowns(world, targetId) ? "Their towns can only be taken by an army." : "Not enough settlers for this push.");
       }
     },
   });
@@ -115,12 +116,6 @@ function startMatch(options: StartOptions): void {
       // Nearest town that can actually be reached over land.
       towns.some((t) => orderMove(world, army, t.tile));
     },
-    reinforce: (armyId) => {
-      const army = world.military.armies.find((a) => a.id === armyId);
-      const pool = world.players[0].troops;
-      if (!army || pool < 10) return false;
-      return musterToArmy(world, army, Math.floor(pool * 0.5));
-    },
     roundLog: (armyId) => world.military.armies.find((a) => a.id === armyId)?.recentRounds?.slice(-10).map((r) => {
       const tag = r.result === "victory" ? "[VICTORY] " : r.result === "defeat" ? "[DEFEAT] " : "";
       return `${tag}−${Math.round(r.lossesSelf)} you · −${Math.round(r.lossesEnemy)} enemy · ${Math.round(r.menSelf)} remain`;
@@ -136,6 +131,7 @@ function startMatch(options: StartOptions): void {
     },
   });
   const keybindHelp = new KeybindHelp();
+  const occupation = new Occupation(world);
 
   const pauseBadge = document.createElement("div");
   pauseBadge.className = "pause-badge";
@@ -179,7 +175,7 @@ function startMatch(options: StartOptions): void {
       if (armies.mapClick(tileIndex, sx, sy, camera, canvas.width, canvas.height)) return;
       const reach = camera.scale > 6 ? 6 : 16 / camera.scale;
       const gap = (t: number) => Math.hypot((t % world.grid.width) - (tileIndex % world.grid.width), Math.floor(t / world.grid.width) - Math.floor(tileIndex / world.grid.width));
-      const town = world.admin.settlements.filter((s) => s.country === 0 && gap(s.tile) <= reach).sort((p, q) => gap(p.tile) - gap(q.tile))[0];
+      const town = world.admin.settlements.filter((s) => !s.razed && s.country >= 0 && gap(s.tile) <= reach).sort((p, q) => gap(p.tile) - gap(q.tile))[0];
       if (town) side.nav.open("town", town.id); else side.nav.close();
       side.update();
       if (town) return;
@@ -199,7 +195,7 @@ function startMatch(options: StartOptions): void {
       } else {
         hud.setMessage(ownerId < 0
           ? "Not enough available troops to launch a frontier push."
-          : "Right-click a nation to declare war first. You also need a shared border.");
+          : (hasTowns(world, ownerId) ? "Their towns can only be taken by an army. Recruit one and march on them." : "Right-click a nation to declare war first. You also need a shared border."));
       }
     },
   });
@@ -211,6 +207,7 @@ function startMatch(options: StartOptions): void {
     battle.dispose();
     tactical.dispose();
     keybindHelp.dispose();
+    occupation.dispose();
     pauseBadge.remove();
     window.removeEventListener("keydown", onPauseKey);
     side.dispose();
@@ -240,7 +237,8 @@ function startMatch(options: StartOptions): void {
       banner.textContent = countdown > 0 ? String(Math.ceil(countdown / 1000)) : "";
       if (countdown <= 0) banner.remove();
     }
-    if (paused) {
+    const deciding = occupation.update();
+    if (paused || deciding) {
       accumulator = 0;
     } else {
       while (accumulator >= TICK_MS) {
