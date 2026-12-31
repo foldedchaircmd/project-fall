@@ -359,3 +359,13 @@ Unfinished / limits
 - Fixed population text that was 10x low (province civilians, building requirements).
 - Automated: typecheck and build pass; 92/95 tests (same three older failures; full run needs `--testTimeout=60000` on a slow machine). `scripts/admin-test.mjs` was already failing before this change: it expects free capitals and timed growth.
 - Checked in headless Chromium at 1280x720 and 390x800. Not yet verified by the player.
+
+## Population classes, regions, conquest, economy (2026-12-31)
+- Stalled towns: growth was purely proportional to a population of ~0.5. Now `TUNING.growthFloor`, faster growth, prosperity rises when stable, `incomePerPop` 0.3, `crownRents` 1.5, barracks 900 gold with no iron.
+- `troops` is now the settler pool (UI: Settlers). It cannot take land from nations that have towns.
+- Recruits come from per-town noble/citizen/commoner pools (`classPool`); casualties refill only at friendly towns for gold.
+- `src/sim/regions.ts`: fixed regions; founding claims unclaimed region land; a region transfers when one nation holds all its towns.
+- `src/sim/conquest.ts`: garrison battle, short siege, loot / sack / occupy / raze. `src/ui/occupation.ts`: the choice (pauses the match).
+- AI marches on towns; no AI war declarations for the first 8 minutes (pact betrayals can still happen).
+- Not done: naval transport, town art for ruins beyond a map cross, separate unrest/revolt system. Not browser-verified (player's job). The tiny-map conclusion test failed before this work too.
+- Next: player's browser feedback on sieges, pacing and balance.

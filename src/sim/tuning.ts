@@ -7,7 +7,8 @@ export const TUNING = {
   populationGrowthPerSecond: 0.003,
   growthFloor: 4, // units of 10,000: the least population base a growing town counts as
   incomePerPop: 0.3,
-  crownRents: 1.5, // logistic annualised-style growth coefficient applied once per simulation second
+  crownRents: 1.5,
+  openingPeaceTicks: 4800, // AI declares no wars in the first eight minutes // logistic annualised-style growth coefficient applied once per simulation second
   rally: 0.3, // extra refill per attacker
   enemyCost: 2.4,
   minorCost: 0.8,

@@ -94,6 +94,8 @@ export function tickAI(
   if (foe && !settled(foe.id)) return null;
 
   // A new war needs a reason.
+  // Opening peace: towns need time to stand up and raise a garrison.
+  if (w.tick < TUNING.openingPeaceTicks) return null;
   if (warsOf(w, ai.id).length || full < 0.5 || rng() > DIFFICULTY[w.difficulty].eager) return null;
   const leader = players.reduce((m, p) => (p.tiles > m.tiles ? p : m));
   for (const p of near) {
