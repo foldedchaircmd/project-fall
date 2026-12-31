@@ -60,5 +60,10 @@ export const MILITARY = {
   retreatTicks: 100,
   aiPeaceSize: 3,
   aiWarSize: 7,
-  generals: ["Aulus", "Bardiya", "Cassander", "Dion", "Eumenes", "Gannicus", "Hanno", "Kleitos", "Lucan", "Mithran", "Nasir", "Orontes", "Segimer", "Tarkas", "Vercassus", "Xerxis"],
+  generals: ["Aulus", "Bardiya", "Cassander", "Dion", "Eumenes", "Gannicus", "Hanno", "Kleitos", "Lucan", "Mithran", "Nasir", "Orontes", "Segimer", "Tarkas", "Vercassus", "Xerxis",
+    "Aemilius", "Artaxias", "Brennus", "Crixus", "Deiotarus", "Epiphanes", "Fritigern",
+    "Gaius", "Hasdrubal", "Indutiomarus", "Juba", "Kanishka", "Lysimachus", "Mardonius",
+    "Nicomedes", "Orodes", "Ptolemy", "Quintus", "Radamistus", "Seleucus", "Tigranes",
+    "Ulfilas", "Viriathus", "Xerxes", "Zenobia", "Ariobarzanes", "Bahram", "Chosroes",
+    "Darius", "Eucratides", "Pharnaces", "Sapor", "Tiridates"],
 };

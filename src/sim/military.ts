@@ -2,7 +2,7 @@ import { ensureRivers } from "./towns";
 import { gold } from "./ledger";
 import { moveCivilians } from "./admin";
 import { battleRound, pursue } from "./battle";
-import type { Side } from "./battle";
+import type { Side, RoundEvent } from "./battle";
 import { buildingCount, recruitmentSlots, recruitmentSpeed } from "./settlementBuildings";
 /**
  * Campaign armies. Renderer-free.
@@ -20,6 +20,16 @@ import type { World } from "./world";
 export type Stance = "march" | "forced" | "camp" | "ambush";
 export interface Regiment { id: number; type: UnitType; name: string; men: number; maxMen: number; experience: number; equipment: number; morale: number; home: number; country: number }
 export interface Recruit { id: number; type: UnitType; town: number; country: number; done: number; need: number }
+export type Formation = "line" | "wedge" | "column" | "square";
+/** One battle round, from a single army's point of view (for the panel log). */
+export interface ArmyRound {
+  lossesSelf: number;
+  lossesEnemy: number;
+  flank: number;
+  menSelf: number;
+  menEnemy: number;
+  result: "continue" | "victory" | "defeat";
+}
 export interface Army {
   id: number; country: number; general: { name: string; skill: number }; regiments: Regiment[];
   /** Position in tiles. */
@@ -34,6 +44,10 @@ export interface Army {
   safeUntil: number;
   /** Men present when the current battle began. */
   entered?: number;
+  /** Formation chosen by the player; read by future formation math. */
+  formation?: Formation;
+  /** Recent battle rounds from this army's perspective (last 30). */
+  recentRounds?: ArmyRound[];
 }
 export interface Military { armies: Army[]; garrisons: Record<number, Regiment[]>; queue: Recruit[]; next: number }
 
@@ -141,7 +155,7 @@ export function raiseArmy(w: World, town: number): Army | null {
   const s = w.admin.settlements[town], list = w.military.garrisons[town];
   if (!s || !list?.length || w.military.armies.filter((a) => a.country === s.country).length >= M.armyLimit) return null;
   const id = w.military.next++;
-  const army: Army = { id, country: s.country, general: { name: M.generals[id % M.generals.length], skill: 1 + (id % 3) }, regiments: list, ...townPoint(w, town), path: [], goal: null, stance: "march", fatigue: 0, supplies: 100, setup: 0, engaged: null, ambushed: false, safeUntil: 0 };
+  const army: Army = { id, country: s.country, general: { name: M.generals[id % M.generals.length], skill: 1 + (id % 3) }, regiments: list, ...townPoint(w, town), path: [], goal: null, stance: "march", fatigue: 0, supplies: 100, setup: 0, engaged: null, ambushed: false, safeUntil: 0, formation: "line", recentRounds: [] };
   w.military.garrisons[town] = [];
   w.military.armies.push(army);
   return army;
@@ -308,6 +322,22 @@ export function findPath(w: World, country: number, from: number, to: number): n
 const side = (x: Army): Side => ({ regiments: x.regiments, skill: x.general.skill, readiness: readiness(x), defence: fortified(x) ? M.campDefence : 1 });
 
 /** Order a march. An engaged army that moves is retreating, and is cut at as it goes. */
+/** Draft men from the ready pool into an army's depleted regiments. Returns the men drafted. */
+export function musterToArmy(w: World, army: Army, men: number): number {
+  const slack = army.regiments.map((r) => Math.max(0, r.maxMen - r.men));
+  const totalSlack = slack.reduce((a, b) => a + b, 0);
+  const take = Math.min(Math.floor(men), Math.floor(w.players[army.country].troops), totalSlack);
+  if (take <= 0) return 0;
+  let given = 0;
+  army.regiments.forEach((r, i) => {
+    const share = Math.floor((take * slack[i]) / totalSlack);
+    r.men += share; given += share;
+  });
+  for (const r of army.regiments) if (given < take && r.men < r.maxMen) { r.men++; given++; }
+  w.players[army.country].troops -= given;
+  return given;
+}
+
 export function orderMove(w: World, army: Army, tile: number): boolean {
   const path = findPath(w, army.country, tileOf(w, army), tile);
   if (!path) return false;
@@ -378,7 +408,7 @@ function encounters(w: World): void {
     const attacks = gap <= M.contactReach && !lurker && (a.stance === "march" || b.stance === "march");
     if (!sprung && !attacks) continue;
     a.engaged = b.id; b.engaged = a.id;
-    for (const x of [a, b]) { x.path = []; x.goal = null; x.entered = menOf(x.regiments); }
+    for (const x of [a, b]) { x.path = []; x.goal = null; x.entered = menOf(x.regiments); x.recentRounds = []; }
     if (sprung) {
       prey.ambushed = true;
       for (const r of prey.regiments) r.morale = Math.max(10, r.morale - (prey.stance === "forced" ? 35 : 20));
@@ -453,12 +483,29 @@ function upkeep(w: World): void {
 }
 
 /** One round per second for every locked pair; the loser is pursued and falls back. */
+/** Store a round in one army's own point of view for the panel log. */
+function record(army: Army, e: RoundEvent, isA: boolean): void {
+  const rounds = (army.recentRounds ??= []);
+  rounds.push({
+    lossesSelf: isA ? e.casualtiesA : e.casualtiesB,
+    lossesEnemy: isA ? e.casualtiesB : e.casualtiesA,
+    flank: e.flank,
+    menSelf: isA ? e.menA : e.menB,
+    menEnemy: isA ? e.menB : e.menA,
+    result: e.broken === null ? "continue" : e.broken === (isA ? "a" : "b") ? "victory" : "defeat",
+  });
+  if (rounds.length > 30) rounds.splice(0, rounds.length - 30);
+}
+
 function battles(w: World): void {
   const list = w.military.armies;
   for (const a of list) {
     const b = a.engaged !== null && a.id < a.engaged ? list.find((o) => o.id === a.engaged) : undefined;
     if (!b || b.engaged !== a.id) continue;
-    const terrain = ground(w, tileOf(w, b)) as Terrain, won = battleRound(side(a), side(b), terrain);
+    const terrain = ground(w, tileOf(w, b)) as Terrain, won = battleRound(side(a), side(b), terrain, (e) => {
+      record(a, e, true);
+      record(b, e, false);
+    });
     if (!won) continue;
     const [winner, loser] = won === "a" ? [a, b] : [b, a];
     pursue(side(winner), side(loser), terrain);

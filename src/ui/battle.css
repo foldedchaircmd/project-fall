@@ -1,0 +1,302 @@
+.battle-panel {
+  position: fixed;
+  top: 76px;
+  right: 18px;
+  width: min(340px, calc(100vw - 36px));
+  z-index: 60;
+  display: none;
+  padding: 14px 16px 12px;
+  background: linear-gradient(180deg, rgba(24, 31, 38, 0.97), rgba(16, 22, 28, 0.97));
+  border: 1px solid rgba(201, 165, 92, 0.55);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  color: #efe6cf;
+  font-family: "Barlow Condensed", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.02em;
+}
+
+.battle-panel.open {
+  display: block;
+}
+
+.battle-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(201, 165, 92, 0.28);
+}
+
+.battle-kicker {
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #c9a55c;
+}
+
+.battle-title {
+  margin-top: 2px;
+  font-family: "Libre Caslon Text", Georgia, serif;
+  font-size: 20px;
+  line-height: 1.1;
+  color: #f4ecd8;
+}
+
+.battle-auto {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #bdb49a;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.battle-auto input {
+  accent-color: #c9a55c;
+}
+
+.battle-list {
+  margin-top: 10px;
+  display: grid;
+  gap: 7px;
+  max-height: 46vh;
+  overflow: auto;
+}
+
+.battle-group-title {
+  margin-top: 4px;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #c9a55c;
+}
+
+.battle-entry {
+  display: grid;
+  gap: 6px;
+}
+
+.battle-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  background: rgba(255, 255, 255, 0.045);
+  border-left: 2px solid #8e6f3a;
+  cursor: pointer;
+}
+
+.battle-row.rival {
+  border-left-color: #b64b3c;
+}
+
+.battle-row.selected {
+  background: rgba(201, 165, 92, 0.14);
+  border-left-color: #ddba70;
+}
+
+.battle-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.battle-general {
+  color: #c9a55c;
+  font-weight: 500;
+}
+
+.battle-meta {
+  margin-top: 1px;
+  font-size: 12px;
+  color: #c8c0a8;
+}
+
+.battle-tag {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #e07962;
+}
+
+.battle-more {
+  font-size: 11px;
+  color: #9c9584;
+}
+
+.battle-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.battle-action {
+  padding: 4px 9px;
+  border: 1px solid rgba(201, 165, 92, 0.4);
+  background: transparent;
+  color: #e7dfc7;
+  font: 600 11px/1 "Barlow Condensed", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.battle-action:hover:not(:disabled) {
+  background: rgba(201, 165, 92, 0.2);
+  border-color: #c9a55c;
+}
+
+.battle-action:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.battle-action:focus-visible {
+  outline: 2px solid #efe6cf;
+  outline-offset: 1px;
+}
+
+.battle-log {
+  padding: 6px 10px;
+  background: rgba(0, 0, 0, 0.3);
+  border-left: 2px solid rgba(201, 165, 92, 0.5);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #c8c0a8;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.battle-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(201, 165, 92, 0.22);
+}
+
+.battle-resume {
+  padding: 7px 16px;
+  border: 0;
+  background: #c9a55c;
+  color: #1a1d16;
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.battle-resume:hover {
+  background: #ddba70;
+}
+
+.battle-resume:focus-visible {
+  outline: 2px solid #efe6cf;
+  outline-offset: 2px;
+}
+
+.battle-reinforce {
+  padding: 7px 14px;
+  border: 1px solid rgba(201, 165, 92, 0.5);
+  background: transparent;
+  color: #e7dfc7;
+  font: inherit;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.battle-reinforce:hover:not(:disabled) {
+  background: rgba(201, 165, 92, 0.18);
+}
+
+.battle-reinforce:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.battle-reinforce:focus-visible {
+  outline: 2px solid #efe6cf;
+  outline-offset: 2px;
+}
+
+.battle-hint {
+  font-size: 11px;
+  color: #9c9584;
+}
+
+.battle-reopen-pill {
+  position: fixed;
+  top: 76px;
+  right: 18px;
+  z-index: 59;
+  padding: 6px 14px;
+  border: 1px solid rgba(201, 165, 92, 0.6);
+  background: rgba(24, 31, 38, 0.95);
+  color: #f4ecd8;
+  font: 600 12px/1 "Barlow Condensed", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+}
+
+.battle-reopen-pill:hover {
+  background: rgba(201, 165, 92, 0.2);
+  border-color: #ddba70;
+}
+
+.battle-reopen-pill:focus-visible {
+  outline: 2px solid #efe6cf;
+  outline-offset: 2px;
+}
+
+.battle-reopen-pill[hidden] {
+  display: none;
+}
+
+.pause-badge {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 55;
+  padding: 6px 14px;
+  background: rgba(15, 20, 26, 0.9);
+  border: 1px solid rgba(201, 165, 92, 0.6);
+  color: #efe6cf;
+  font: 600 13px/1 "Barlow Condensed", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.pause-badge[hidden] {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .battle-panel {
+    top: 64px;
+    right: 10px;
+    width: calc(100vw - 20px);
+  }
+  .battle-reopen-pill {
+    top: auto;
+    bottom: 16px;
+    right: 10px;
+  }
+  body.battle-open .tactical-hud {
+    display: none;
+  }
+}
