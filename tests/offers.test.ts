@@ -17,3 +17,4 @@ describe("queued offers", () => {
     step(1);
     expect(w.offers).toEqual([]);
   });
+});

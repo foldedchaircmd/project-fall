@@ -45,7 +45,8 @@ describe("administration", () => {
     const { world, at, a } = setup();
     foundSettlement(world, 0, at(60, 100));
     const p = a.provinces.find((x) => x.country === 0)!;
-    expect(invest(world, 0, [p.id], 50)).toBe(true);
+    a.countries[0].treasury = 500;
+    expect(invest(world, 0, [p.id], 100)).toBe(true); // level 1 costs 60
     expect(invest(world, 0, [p.id], 1000)).toBe(false);
     tickAdmin(world);
     expect(p.development).toBe(0);

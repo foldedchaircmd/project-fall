@@ -27,3 +27,4 @@ describe("side window navigation", () => {
     expect(nav.depth).toBe(1);
   });
 }
+);
