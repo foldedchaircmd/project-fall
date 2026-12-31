@@ -251,32 +251,22 @@ export class Renderer {
     const isSeat = (t: { id: number; country: number }) => admin.countries[t.country]?.capital === t.id;
     for (const town of [...admin.settlements].sort((p, q) => Number(q.country === 0) - Number(p.country === 0) || Number(isSeat(q)) - Number(isSeat(p)))) {
       if (town.country < 0) continue;
+      const isCapital = admin.countries[town.country].capital === town.id;
+      if (isCapital) continue; // handled by capitalLabels.ts
       const tx = (town.tile % grid.width) + 0.5, ty = Math.floor(town.tile / grid.width) + 0.5;
       const [x, yRaw] = toScreen(camera, tx, ty);
       const y = yRaw;
       if (x < -100 || y < -100 || x > this.canvas.width + 100 || y > this.canvas.height + 200) continue;
-      const isCapital = admin.countries[town.country].capital === town.id;
       if (!near) {
         ctx.fillStyle = "#fff4d6"; ctx.strokeStyle = "#20170c"; ctx.lineWidth = 2;
-        ctx.font = "16px sans-serif";
-        if (isCapital) { ctx.strokeText("★", x, y + 6); ctx.fillText("★", x, y + 6); }
-        else { ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+        ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
       const top = near ? y - 5.8 * s : y - 20;
       if (taken.some(([tx, ty]) => Math.abs(tx - x) < 80 && Math.abs(ty - top) < 30)) continue;
       taken.push([x, top]);
       ctx.strokeStyle = "rgba(20,14,8,0.85)"; ctx.lineWidth = 3; ctx.fillStyle = "#fff4d6";
       const line = (text: string, font: string, at: number) => { ctx.font = font; ctx.strokeText(text, x, at); ctx.fillText(text, x, at); };
-      if (isCapital) { // a gilded nameplate marks the seat of power
-        ctx.font = "700 15px 'Palatino Linotype', 'Book Antiqua', Georgia, serif";
-        const wide = ctx.measureText("★ " + town.name).width + 18, high = near ? 32 : 18;
-        ctx.save();
-        ctx.fillStyle = "rgba(27,23,21,0.9)"; ctx.fillRect(x - wide / 2, top - 14, wide, high);
-        ctx.strokeStyle = "#b8953e"; ctx.lineWidth = 1.5; ctx.strokeRect(x - wide / 2, top - 14, wide, high);
-        ctx.restore();
-        ctx.fillStyle = "#f0d88c";
-      }
-      line((isCapital ? "★ " : "") + town.name, "700 15px 'Palatino Linotype', 'Book Antiqua', Georgia, serif", top);
+      line(town.name, "700 15px 'Palatino Linotype', 'Book Antiqua', Georgia, serif", top);
       ctx.fillStyle = "#fff4d6";
       line(populationLabel(town), "600 11px 'Barlow Condensed', sans-serif", near ? top + 12 : y + 18);
     }

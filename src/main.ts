@@ -3,6 +3,7 @@
 import "./styles.css";
 import { mountDiplomacy } from "./ui/diplomacy";
 import { SideWindow } from "./ui/window";
+import { drawCapitalLabels, initCapitalLabels } from "./render/capitalLabels";
 import { createWorld, findReachableTargetTile, playerAttack, tickWorld } from "./sim/world";
 import type { World } from "./sim/world";
 import { crowded } from "./sim/towns";
@@ -39,6 +40,7 @@ function startMatch(options: StartOptions): void {
   const canvas = document.createElement("canvas");
   canvas.id = "game-canvas";
   document.body.appendChild(canvas);
+  const mainCtx2d = canvas.getContext("2d");
 
   const camera: Camera = { x: 0, y: 0, scale: 3 };
   const renderer = new Renderer(world, canvas, options.region, options.seed);
@@ -95,6 +97,7 @@ function startMatch(options: StartOptions): void {
     renderer.hover = (world.admin.map[cell] ?? 0) - 1;
   });
 
+  initCapitalLabels();
   const side = new SideWindow();
   const panel = new AdminPanel(world, side);
   const armies = new ArmyPanel(world, side);
@@ -195,6 +198,7 @@ function startMatch(options: StartOptions): void {
     renderer.selected = panel.selectedProvince();
     renderer.selectedArmy = armies.army;
     renderer.render(camera);
+    if (mainCtx2d) drawCapitalLabels(mainCtx2d, world, camera, canvas.width, canvas.height);
     hud.update();
     panel.update();
     side.update();
