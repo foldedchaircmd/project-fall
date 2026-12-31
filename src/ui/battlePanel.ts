@@ -14,8 +14,8 @@ export interface BattlePanelOptions {
 const STORAGE_KEY = "frontline.battleAutoPause";
 
 function readAutoPause(): boolean {
-  try { return window.localStorage.getItem(STORAGE_KEY) !== "0"; }
-  catch { return true; }
+  try { return window.localStorage.getItem(STORAGE_KEY) === "1"; }
+  catch { return false; }
 }
 
 function isEditable(t: EventTarget | null): boolean {

@@ -170,6 +170,7 @@ export class TacticalOverlay {
       }
     }
 
+    this.hud.hidden = mine.length === 0; // only on screen while you are fighting
     this.statusEl.textContent = mine.length > 0
       ? `Engaged · ${mine.length} of yours · ${rivals.length} rival${rivals.length === 1 ? "" : "s"}`
       : "No engagement in progress";

@@ -9,8 +9,9 @@
 
 .tactical-hud {
   position: fixed;
-  top: 76px;
-  left: 18px;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 55;
   display: grid;
   gap: 8px;
@@ -128,6 +129,11 @@
     top: 64px;
     left: 10px;
     right: 10px;
+    transform: none;
     max-width: none;
   }
+}
+
+.tactical-hud[hidden] {
+  display: none;
 }

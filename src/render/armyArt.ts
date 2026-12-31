@@ -5,6 +5,7 @@ import type { UnitType } from "../sim/units";
 import type { World } from "../sim/world";
 import type { Camera } from "./renderer";
 import { isoX, isoY } from "./iso";
+import { markerZoom, ramp } from "./zoom";
 
 type Px = (x: number, y: number, w: number, h: number, color: string) => void;
 const SKIN = "#d9a877", DARK = "#2a2118", STEEL = "#c8ccd2", WOOD = "#8a5a2b", HORSE = "#6b4326";
@@ -42,36 +43,79 @@ function camp(r: Px, color: string, built: number): void {
   r(-24, -18, 6, 6, WOOD); r(-23, -21, 4, 3, color); r(18, -18, 6, 6, WOOD); r(19, -21, 4, 3, color);
 }
 
-export function drawArmies(ctx: CanvasRenderingContext2D, w: World, cam: Camera, width: number, height: number, selected: number | null): void {
-  const s = cam.scale, u = Math.max(2, Math.min(3.5, s / 5));
+export interface ArmyMark { x: number; y: number; r: number; armies: Army[] }
+const unitSize = (scale: number) => Math.min(3.5, Math.max(1.6, scale / 5));
+/** 0 = a small standard, 1 = the full column of troops. */
+const closeness = (scale: number) => ramp(scale, 6, 9);
+
+/**
+ * One marker per huddle of a nation's visible armies. Drawing and clicking share this, so they always agree.
+ * The selected army leads its huddle, then your own, then the largest.
+ */
+export function armyMarks(w: World, cam: Camera, width: number, height: number, selected: number | null): ArmyMark[] {
+  const s = cam.scale, zoom = markerZoom(s, w.grid, width, height), close = closeness(s) >= 0.5;
+  const r = close ? 12 * unitSize(s) : 13 * zoom.size, marks: ArmyMark[] = [];
+  const order = w.military.armies.filter((a) => visibleTo(w, 0, a))
+    .sort((p, q) => Number(q.id === selected) - Number(p.id === selected) || p.country - q.country || menOf(q.regiments) - menOf(p.regiments));
+  for (const army of order) {
+    const x = (isoX(army.x, army.y) - cam.x) * s, y = (isoY(army.x, army.y) - cam.y) * s - (close ? 0 : 8 * zoom.size);
+    if (x < -120 || y < -120 || x > width + 120 || y > height + 120) continue;
+    const near = marks.find((m) => m.armies[0].country === army.country && Math.hypot(m.x - x, m.y - y) < r * 1.5);
+    if (near) near.armies.push(army); else marks.push({ x, y, r, armies: [army] });
+  }
+  return marks;
+}
+
+export function drawArmies(ctx: CanvasRenderingContext2D, w: World, cam: Camera, width: number, height: number, selected: number | null, hovered: number[] = []): void {
+  const s = cam.scale, u = unitSize(s), zoom = markerZoom(s, w.grid, width, height), detail = closeness(s);
   const X = (x: number, y: number) => (isoX(x, y) - cam.x) * s, Y = (x: number, y: number) => (isoY(x, y) - cam.y) * s;
   ctx.save();
-  for (const army of w.military.armies as Army[]) {
-    const x = X(army.x, army.y), y = Y(army.x, army.y);
-    if (x < -120 || y < -120 || x > width + 120 || y > height + 120 || !visibleTo(w, 0, army)) continue;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+  for (const mark of armyMarks(w, cam, width, height, selected)) {
+    const army = mark.armies[0], x = X(army.x, army.y), y = Y(army.x, army.y), k = zoom.size;
     const color = w.players[army.country].color;
     const r: Px = (px, py, pw, ph, fill) => { ctx.fillStyle = fill; ctx.fillRect(Math.round(x + px * u), Math.round(y + py * u), Math.ceil(pw * u), Math.ceil(ph * u)); };
-    if (army.id === selected) {
-      ctx.strokeStyle = "#ffe08a"; ctx.lineWidth = 2;
-      if (army.path.length) {
-        ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(x, y);
-        for (const t of army.path) ctx.lineTo(X((t % w.grid.width) + 0.5, Math.floor(t / w.grid.width) + 0.5), Y((t % w.grid.width) + 0.5, Math.floor(t / w.grid.width) + 0.5));
-        ctx.stroke(); ctx.setLineDash([]);
-      }
-      ctx.beginPath(); ctx.ellipse(x, y + 5 * u, 20 * u, 9 * u, 0, 0, Math.PI * 2); ctx.stroke();
-    }
-    ctx.globalAlpha = army.stance === "ambush" ? 0.55 : 1;
-    if (army.stance === "camp") camp(r, color, army.setup);
-    // Regiment representatives (up to six), then the general in front with the banner.
-    const types = [...new Set(army.regiments.map((g) => g.type))].slice(0, 6);
-    types.forEach((type, i) => soldier(r, -14 + (i % 3) * 10 - (i > 2 ? 4 : 0), i > 2 ? 4 : -4, type, color));
-    horse(r, -3, 6, "#e8e2d4");
-    r(-1, 2, 3, 4, color); r(-1, 0, 3, 2, SKIN); r(-1, -1, 3, 1, "#e0b33a"); r(3, -10, 1, 15, WOOD); r(4, -10, 7, 5, color); r(4, -10, 7, 1, "#e0b33a");
+    const chosen = army.id === selected, lit = mark.armies.some((a) => hovered.includes(a.id));
     ctx.globalAlpha = 1;
-    ctx.font = "700 13px 'Barlow Condensed', sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(20,14,8,0.85)";
-    const mark = army.engaged !== null ? " ⚔" : army.stance === "forced" ? " »" : army.stance === "ambush" ? " (ambush)" : fortified(army) ? " ⛺" : "";
-    const label = `${menOf(army.regiments)}${mark}`;
-    ctx.strokeText(label, x, y + 16 * u + 6); ctx.fillStyle = "#fff4d6"; ctx.fillText(label, x, y + 16 * u + 6);
+    if (chosen && army.country === 0 && army.path.length) {
+      ctx.strokeStyle = "#ffe08a"; ctx.lineWidth = 2; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(x, y);
+      for (const t of army.path) ctx.lineTo(X((t % w.grid.width) + 0.5, Math.floor(t / w.grid.width) + 0.5), Y((t % w.grid.width) + 0.5, Math.floor(t / w.grid.width) + 0.5));
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+    if (chosen || lit) {
+      ctx.strokeStyle = chosen ? "#ffe08a" : "#ffffff"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(x, detail >= 0.5 ? y + 5 * u : y, mark.r, mark.r * 0.45, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    const fade = army.stance === "ambush" ? 0.55 : 1;
+    if (detail < 1) { // far off: a small standard
+      ctx.globalAlpha = fade * (1 - detail) * (0.65 + 0.35 * zoom.symbol);
+      ctx.fillStyle = DARK; ctx.fillRect(x - k, y - 17 * k, 2 * k, 18 * k);
+      ctx.fillStyle = color; ctx.fillRect(x + k, y - 17 * k, 11 * k, 8 * k);
+      ctx.strokeStyle = army.country === 0 ? "#f0d88c" : DARK; ctx.lineWidth = 1.5; ctx.strokeRect(x + k, y - 17 * k, 11 * k, 8 * k);
+    }
+    if (detail > 0) {
+      ctx.globalAlpha = fade * detail;
+      if (army.stance === "camp") camp(r, color, army.setup);
+      // Regiment representatives (up to six), then the general in front with the banner.
+      const types = [...new Set(army.regiments.map((g) => g.type))].slice(0, 6);
+      types.forEach((type, i) => soldier(r, -14 + (i % 3) * 10 - (i > 2 ? 4 : 0), i > 2 ? 4 : -4, type, color));
+      horse(r, -3, 6, "#e8e2d4");
+      r(-1, 2, 3, 4, color); r(-1, 0, 3, 2, SKIN); r(-1, -1, 3, 1, "#e0b33a"); r(3, -10, 1, 15, WOOD); r(4, -10, 7, 5, color); r(4, -10, 7, 1, "#e0b33a");
+    }
+    ctx.globalAlpha = 1;
+    ctx.font = "700 13px 'Barlow Condensed', sans-serif"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(20,14,8,0.85)"; ctx.fillStyle = "#fff4d6";
+    const text = (label: string, tx: number, ty: number) => { ctx.strokeText(label, tx, ty); ctx.fillText(label, tx, ty); };
+    const fighting = mark.armies.some((a) => a.engaged !== null);
+    // Head count only up close; names are left to the tooltip.
+    if (detail >= 0.5) {
+      const state = fighting ? " ⚔" : army.stance === "forced" ? " »" : army.stance === "ambush" ? " (ambush)" : fortified(army) ? " ⛺" : "";
+      text(`${mark.armies.reduce((n, a) => n + menOf(a.regiments), 0)}${state}`, x, y + 16 * u + 6);
+    } else if (fighting) text("⚔", x - 7 * k, y - 14 * k);
+    if (mark.armies.length > 1) { // how many stand here
+      const bx = x + (detail >= 0.5 ? 12 * u : 13 * k), by = y - (detail >= 0.5 ? 10 * u : 18 * k);
+      ctx.beginPath(); ctx.arc(bx, by, 8, 0, Math.PI * 2); ctx.fillStyle = DARK; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = "#f0d88c"; ctx.stroke();
+      ctx.fillStyle = "#fff4d6"; ctx.fillText(String(mark.armies.length), bx, by + 1);
+    }
   }
   ctx.restore();
 }

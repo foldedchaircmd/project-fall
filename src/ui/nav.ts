@@ -1,5 +1,5 @@
 /** Which page the side window shows, and how Back steps out of it. No DOM, so it can be tested. */
-export type ViewKind = "town" | "recruit" | "army" | "armies" | "diplomacy" | "nation";
+export type ViewKind = "town" | "recruit" | "army" | "armies" | "stack" | "diplomacy" | "nation";
 export interface View { kind: ViewKind; id: number; scroll?: number }
 
 const same = (a: View | undefined, b: View) => a?.kind === b.kind && a.id === b.id;

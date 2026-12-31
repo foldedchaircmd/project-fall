@@ -6,7 +6,6 @@ import { SideWindow } from "./ui/window";
 import { BattlePanel } from "./ui/battlePanel";
 import { TacticalOverlay } from "./ui/tactical";
 import { KeybindHelp } from "./ui/keybindHelp";
-import { drawCapitalLabels, initCapitalLabels } from "./render/capitalLabels";
 import { createWorld, findReachableTargetTile, playerAttack, tickWorld } from "./sim/world";
 import type { World } from "./sim/world";
 import { crowded } from "./sim/towns";
@@ -44,7 +43,6 @@ function startMatch(options: StartOptions): void {
   const canvas = document.createElement("canvas");
   canvas.id = "game-canvas";
   document.body.appendChild(canvas);
-  const mainCtx2d = canvas.getContext("2d");
 
   const camera: Camera = { x: 0, y: 0, scale: 3 };
   const renderer = new Renderer(world, canvas, options.region, options.seed);
@@ -138,7 +136,6 @@ function startMatch(options: StartOptions): void {
     },
   });
   const keybindHelp = new KeybindHelp();
-  initCapitalLabels();
 
   const pauseBadge = document.createElement("div");
   pauseBadge.className = "pause-badge";
@@ -155,8 +152,16 @@ function startMatch(options: StartOptions): void {
   };
   window.addEventListener("keydown", onPauseKey);
 
+  // Hovering an army marker highlights and names it; dragging, zooming and leaving clear it.
+  const unhover = (): void => { renderer.hoverArmies = armies.hover(-1e6, -1e6, camera, canvas.width, canvas.height); };
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.buttons || e.pointerType === "touch") unhover();
+    else renderer.hoverArmies = armies.hover(e.clientX, e.clientY, camera, canvas.width, canvas.height);
+  });
+  for (const type of ["pointerleave", "pointerdown", "wheel"]) canvas.addEventListener(type, unhover);
+
   const controls = setupInput(canvas, camera, world.grid, {
-    onTileClick: (_x, _y, ownerId, tileIndex) => {
+    onTileClick: (_x, _y, ownerId, tileIndex, sx, sy) => {
       if (panel.placing) {
         const error = crowded(world, tileIndex) ? "Too close to another settlement." : foundSettlement(world, 0, tileIndex);
         const town = world.admin.settlements[world.admin.settlements.length - 1];
@@ -171,7 +176,7 @@ function startMatch(options: StartOptions): void {
         panel.update();
         return;
       }
-      if (armies.mapClick(tileIndex, camera.scale)) return;
+      if (armies.mapClick(tileIndex, sx, sy, camera, canvas.width, canvas.height)) return;
       const reach = camera.scale > 6 ? 6 : 16 / camera.scale;
       const gap = (t: number) => Math.hypot((t % world.grid.width) - (tileIndex % world.grid.width), Math.floor(t / world.grid.width) - Math.floor(tileIndex / world.grid.width));
       const town = world.admin.settlements.filter((s) => s.country === 0 && gap(s.tile) <= reach).sort((p, q) => gap(p.tile) - gap(q.tile))[0];
@@ -209,6 +214,7 @@ function startMatch(options: StartOptions): void {
     pauseBadge.remove();
     window.removeEventListener("keydown", onPauseKey);
     side.dispose();
+    armies.dispose();
     controls.dispose();
     canvas.remove();
     window.removeEventListener("resize", resize);
@@ -258,7 +264,6 @@ function startMatch(options: StartOptions): void {
     renderer.selected = panel.selectedProvince();
     renderer.selectedArmy = armies.army;
     renderer.render(camera);
-    if (mainCtx2d) drawCapitalLabels(mainCtx2d, world, camera, canvas.width, canvas.height);
     hud.update();
     panel.update();
     side.update();
