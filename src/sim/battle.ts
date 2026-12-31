@@ -48,17 +48,36 @@ function apply({ targets, killed, flank }: ReturnType<typeof blow>): void {
   }
 }
 
+/** Per-round outcome, exposed so the UI can show casualties and the break. */
+export interface RoundEvent {
+  casualtiesA: number;
+  casualtiesB: number;
+  /** Flank morale pressure applied this round (0 if no flanking). */
+  flank: number;
+  /** "a" means A won, "b" means B won, null means the fight continues. */
+  broken: "a" | "b" | null;
+  menA: number;
+  menB: number;
+}
+
 /** Fight one round. Returns the winner once a side has nothing left standing; "b" is the defender. */
-export function battleRound(a: Side, b: Side, terrain: Terrain): "a" | "b" | null {
+export function battleRound(a: Side, b: Side, terrain: Terrain, onRound?: (e: RoundEvent) => void): "a" | "b" | null {
+  const beforeA = men(a.regiments), beforeB = men(b.regiments);
   const onB = blow(a, b, terrain), onA = blow(b, a, terrain);
   apply(onB); apply(onA);
   const up = [standing(a).length, standing(b).length];
-  if (up[0] && up[1]) return null;
-  if (up[0] || up[1]) return up[0] ? "a" : "b";
-  return men(a.regiments) > men(b.regiments) ? "a" : "b";
+  const broken = up[0] && up[1] ? null : (up[0] ? "a" : up[1] ? "b" : (men(a.regiments) > men(b.regiments) ? "a" : "b"));
+  onRound?.({
+    casualtiesA: beforeA - men(a.regiments),
+    casualtiesB: beforeB - men(b.regiments),
+    flank: Math.max(onB.flank, onA.flank),
+    broken,
+    menA: men(a.regiments),
+    menB: men(b.regiments),
+  });
+  return broken;
 }
 
-/** The beaten side is cut down as it runs, harder by cavalry and on open ground. */
 export function pursue(winner: Side, loser: Side, terrain: Terrain): void {
   const horse = men(standing(winner).filter((r) => UNITS[r.type].mounted)) / Math.max(1, men(winner.regiments));
   const share = 0.04 + 0.16 * horse * charge(terrain);

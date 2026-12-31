@@ -11,6 +11,7 @@ import { createWorld, findReachableTargetTile, playerAttack, tickWorld } from ".
 import type { World } from "./sim/world";
 import { crowded } from "./sim/towns";
 import { foundSettlement } from "./sim/admin";
+import { orderMove, musterToArmy } from "./sim/military";
 import { AdminPanel } from "./ui/admin.ts";
 import { ArmyPanel } from "./ui/army.ts";
 import { Terrain } from "./sim/grid";
@@ -108,6 +109,24 @@ function startMatch(options: StartOptions): void {
       return true;
     },
     releasePause: () => { paused = false; },
+    withdraw: (armyId) => {
+      const army = world.military.armies.find((a) => a.id === armyId);
+      if (!army) return;
+      const gap = (tile: number) => Math.hypot((tile % world.grid.width) - army.x, Math.floor(tile / world.grid.width) - army.y);
+      const towns = world.admin.settlements.filter((s) => s.country === army.country).sort((p, q) => gap(p.tile) - gap(q.tile));
+      // Nearest town that can actually be reached over land.
+      towns.some((t) => orderMove(world, army, t.tile));
+    },
+    reinforce: (armyId) => {
+      const army = world.military.armies.find((a) => a.id === armyId);
+      const pool = world.players[0].troops;
+      if (!army || pool < 10) return false;
+      return musterToArmy(world, army, Math.floor(pool * 0.5));
+    },
+    roundLog: (armyId) => world.military.armies.find((a) => a.id === armyId)?.recentRounds?.slice(-10).map((r) => {
+      const tag = r.result === "victory" ? "[VICTORY] " : r.result === "defeat" ? "[DEFEAT] " : "";
+      return `${tag}−${Math.round(r.lossesSelf)} you · −${Math.round(r.lossesEnemy)} enemy · ${Math.round(r.menSelf)} remain`;
+    }),
   });
   const tactical = new TacticalOverlay(world, camera, canvas, {
     getBattleSelectedArmyId: () => (battle.isOpen() ? battle.getSelectedArmyId() : null),

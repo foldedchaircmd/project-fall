@@ -215,7 +215,7 @@ export class TacticalOverlay {
     for (const a of mine) {
       const pos = this.project(a);
       if (!pos) continue;
-      const formation = this.formations.get(a.id) ?? "line";
+      const formation = this.initFormation(a.id);
       const selected = a.id === selectedId;
       this.drawFormation(ctx, pos.x, pos.y + 13 * k, formation, selected, k);
       const g = this.groupOf(a.id);
@@ -354,10 +354,21 @@ export class TacticalOverlay {
 
   private cycleFormation(): void {
     for (const a of this.selectionTargets()) {
-      const cur = this.formations.get(a.id) ?? "line";
+      const cur = this.initFormation(a.id);
       const next = FORMATIONS[(FORMATIONS.indexOf(cur) + 1) % FORMATIONS.length];
       this.formations.set(a.id, next);
+      const army = this.world.military.armies.find((x) => x.id === a.id);
+      if (army) army.formation = next;
     }
+  }
+
+  /** Cached formation, seeded from the army's stored value. */
+  private initFormation(armyId: number): FormationKind {
+    const existing = this.formations.get(armyId);
+    if (existing) return existing;
+    const f = this.world.military.armies.find((a) => a.id === armyId)?.formation ?? "line";
+    this.formations.set(armyId, f);
+    return f;
   }
 
   private assignGroup(n: number): void {
