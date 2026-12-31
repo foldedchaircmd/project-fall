@@ -3,6 +3,9 @@
 import "./styles.css";
 import { mountDiplomacy } from "./ui/diplomacy";
 import { SideWindow } from "./ui/window";
+import { BattlePanel } from "./ui/battlePanel";
+import { TacticalOverlay } from "./ui/tactical";
+import { KeybindHelp } from "./ui/keybindHelp";
 import { drawCapitalLabels, initCapitalLabels } from "./render/capitalLabels";
 import { createWorld, findReachableTargetTile, playerAttack, tickWorld } from "./sim/world";
 import type { World } from "./sim/world";
@@ -49,8 +52,6 @@ function startMatch(options: StartOptions): void {
   function resize(): void {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
-    // Keep the same spot centred when the window or phone orientation changes.
-    // The diamond's projected width is grid.width + grid.height, so fit against that.
     camera.scale = sized ? camera.scale : Math.min(6, window.innerWidth / (Math.min(world.grid.width, 320 * Math.sqrt(world.grid.unit)) + world.grid.height));
     if (sized) { camera.x += (sized.w - canvas.width) / camera.scale / 2; camera.y += (sized.h - canvas.height) / camera.scale / 2; }
     sized = { w: canvas.width, h: canvas.height };
@@ -62,6 +63,7 @@ function startMatch(options: StartOptions): void {
   centerOnPlayer(world, camera, canvas);
 
   let attackRatio = 0.8;
+  let paused = false;
   let hud: Hud;
   hud = new Hud(world, {
     onRatioChange: (ratio) => { attackRatio = ratio; },
@@ -81,11 +83,9 @@ function startMatch(options: StartOptions): void {
   });
 
   if (new URLSearchParams(window.location.search).has("e2e")) {
-    // Read-only handle for the browser test (npm run test:browser); only exposed with ?e2e.
     (window as unknown as Record<string, unknown>).__frontline = { world, camera, canvas };
   }
 
-  // Glide in on a newly founded town so it can be watched; any touch cancels.
   let focus: { x: number; y: number } | null = null;
   const cancelFocus = (): void => { focus = null; };
   canvas.addEventListener("pointerdown", cancelFocus);
@@ -97,11 +97,44 @@ function startMatch(options: StartOptions): void {
     renderer.hover = (world.admin.map[cell] ?? 0) - 1;
   });
 
-  initCapitalLabels();
   const side = new SideWindow();
   const panel = new AdminPanel(world, side);
   const armies = new ArmyPanel(world, side);
   const diplomacy = mountDiplomacy(world, side);
+  const battle = new BattlePanel(world, {
+    requestPause: () => {
+      if (paused) return false;
+      paused = true;
+      return true;
+    },
+    releasePause: () => { paused = false; },
+  });
+  const tactical = new TacticalOverlay(world, camera, canvas, {
+    getBattleSelectedArmyId: () => (battle.isOpen() ? battle.getSelectedArmyId() : null),
+    getSelectedArmyId: () => {
+      const a = armies.army as unknown;
+      if (typeof a === "number") return a;
+      if (a && typeof (a as { id?: unknown }).id === "number") return (a as { id: number }).id;
+      return null;
+    },
+  });
+  const keybindHelp = new KeybindHelp();
+  initCapitalLabels();
+
+  const pauseBadge = document.createElement("div");
+  pauseBadge.className = "pause-badge";
+  pauseBadge.textContent = "Paused — press P to resume";
+  pauseBadge.hidden = true;
+  document.body.appendChild(pauseBadge);
+  const onPauseKey = (event: KeyboardEvent): void => {
+    if (event.key.toLowerCase() !== "p" || event.repeat) return;
+    const target = event.target as HTMLElement | null;
+    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+    event.preventDefault();
+    paused = !paused;
+    if (!paused) battle.dismiss();
+  };
+  window.addEventListener("keydown", onPauseKey);
 
   const controls = setupInput(canvas, camera, world.grid, {
     onTileClick: (_x, _y, ownerId, tileIndex) => {
@@ -119,9 +152,7 @@ function startMatch(options: StartOptions): void {
         panel.update();
         return;
       }
-      // Selecting an army, or ordering the selected one, takes the click first.
       if (armies.mapClick(tileIndex, camera.scale)) return;
-      // A click on or near one of your towns opens its card.
       const reach = camera.scale > 6 ? 6 : 16 / camera.scale;
       const gap = (t: number) => Math.hypot((t % world.grid.width) - (tileIndex % world.grid.width), Math.floor(t / world.grid.width) - Math.floor(tileIndex / world.grid.width));
       const town = world.admin.settlements.filter((s) => s.country === 0 && gap(s.tile) <= reach).sort((p, q) => gap(p.tile) - gap(q.tile))[0];
@@ -153,6 +184,11 @@ function startMatch(options: StartOptions): void {
     hud.dispose();
     panel.dispose();
     diplomacy.dispose();
+    battle.dispose();
+    tactical.dispose();
+    keybindHelp.dispose();
+    pauseBadge.remove();
+    window.removeEventListener("keydown", onPauseKey);
     side.dispose();
     controls.dispose();
     canvas.remove();
@@ -173,27 +209,32 @@ function startMatch(options: StartOptions): void {
     accumulator = Math.min(accumulator + delta, 500);
     controls.update(delta);
 
-    // Opening countdown, so everyone starts together.
     if (countdown > 0) {
       countdown -= delta;
       accumulator = 0;
       banner.textContent = countdown > 0 ? String(Math.ceil(countdown / 1000)) : "";
       if (countdown <= 0) banner.remove();
     }
-    while (accumulator >= TICK_MS) {
-      tickWorld(world);
-      accumulator -= TICK_MS;
+    if (paused) {
+      accumulator = 0;
+    } else {
+      while (accumulator >= TICK_MS) {
+        tickWorld(world);
+        accumulator -= TICK_MS;
+      }
     }
+    battle.update();
+    pauseBadge.hidden = !paused;
     if (focus) {
       const ease = Math.min(1, delta / 220), goal = 15;
       const cx = camera.x + canvas.width / camera.scale / 2, cy = camera.y + canvas.height / camera.scale / 2;
       camera.scale += (goal - camera.scale) * ease;
       camera.x = cx + (focus.x - cx) * ease - canvas.width / camera.scale / 2;
-      // On a phone the town card covers the lower half, so aim the town higher.
       const lift = canvas.width < 700 ? (canvas.height * 0.2) / camera.scale : 0;
       camera.y = cy + (focus.y + lift - cy) * ease - canvas.height / camera.scale / 2;
       if (Math.abs(goal - camera.scale) < 0.05) focus = null;
     }
+    tactical.update();
     clampCameraToView(camera, world.grid, canvas.width, canvas.height);
     renderer.selected = panel.selectedProvince();
     renderer.selectedArmy = armies.army;
