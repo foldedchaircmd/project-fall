@@ -450,3 +450,11 @@ Road bridges already exist: `bridges()` in `src/sim/military.ts` derives river c
 - River-overlap cause: not lazy rivers (`foundSettlement` calls `ensureRivers` first). Town layout offsets are drawn as projected (screen) units but `src/sim/towns.ts` checks them as tile offsets. Seed 11 at 700s: 20 of 156 buildings drawn on blocked tiles, 2 by the sim's own check.
 - Next fix needed: convert offsets with `fromIso` in the sim's `buildable` calls for buildings, streets, plots and slots, and in the garden `blocked` check in `townArt.ts`. Fields and works already use tile offsets.
 - Checks: typecheck OK, build OK, 102 tests passed. Headless render of one coastal town; not seen in a browser.
+
+## Session 6b — Town layout offsets vs map tiles (2027-01-01)
+- Cause: town layout offsets (buildings, house slots, streets, monument) are drawn as projected (screen) units but were checked as tile offsets.
+- Fix: `plotClear` in `src/sim/towns.ts` converts each footprint sample with `fromIso` before `buildable`. Used for house slots, paid buildings, monument, streets and gardens; layout-time dry checks convert too. Fields and huts were already tile offsets.
+- Measured at 700s (centre of each building on a blocked tile): seed 11 20/156 -> 1/157, seed 22 15/132 -> 0/116. None on water after.
+- Footprint (centre and four edge points): 50 -> 25 (seed 11), 50 -> 20 (seed 22). In each seed, the ones touching water or mountain (19, 20) are all town halls: fixed at the town centre, and founding does not check for sea.
+- Still mixed units, not fixed: field plots vs house slots at layout, and building vs field/other-town overlap in `open()`; also the `mine()` neighbour test for slots.
+- Checks: typecheck OK, build OK (before the last test was added), 103 tests passed. One new test in `tests/geography.test.ts` fails on the old code. Not seen in a browser.

@@ -1,3 +1,4 @@
+import { fromIso } from "../render/iso";
 import { openCrossings } from "./military";
 import { TUNING } from "./tuning";
 import { cultureProfile, landmarkLook, type Style } from "./culture";
@@ -75,11 +76,24 @@ export function buildable(w: World, country: number, x: number, y: number, hw = 
   return true;
 }
 
+/**
+ * buildable() for a spot in a town's layout. Layout offsets are projected units, as drawn, not tiles,
+ * so every sample of the footprint goes back through the projection to the tile under it.
+ */
+export function plotClear(w: World, s: Settlement, x: number, y: number, hw = 1, hh = 0.8): boolean {
+  const c = xy(w, s.tile), across = Math.ceil(hw / 0.5), down = Math.ceil(hh / 0.4);
+  for (let j = -down; j <= down; j++) for (let i = -across; i <= across; i++) {
+    const t = fromIso(x + (i * hw) / across, y + (j * hh) / down);
+    if (!buildable(w, s.country, c.x + 0.5 + t.x, c.y + 0.5 + t.y, 0, 0)) return false;
+  }
+  return true;
+}
+
 /** The stretches of a town street that may be drawn: none over river, mountain, sea or foreign soil. */
 export function onOwnGround(w: World, s: Settlement, line: [number, number][]): [number, number][][] {
-  const c = xy(w, s.tile), runs: [number, number][][] = [[]];
+  const runs: [number, number][][] = [[]];
   for (const p of along(line, 0.5)) {
-    if (buildable(w, s.country, c.x + p[0], c.y + p[1], ROAD, ROAD)) runs[runs.length - 1].push(p);
+    if (plotClear(w, s, p[0], p[1], ROAD, ROAD)) runs[runs.length - 1].push(p);
     else runs.push([]);
   }
   return runs.filter((r) => r.length > 1);
@@ -101,7 +115,9 @@ function layout(w: World, s: Settlement, capital: boolean): Town {
   const choices: readonly Layout[] = capital ? ["radial", "hybrid", "grid", "superblock", "organic", "linear"] : ["grid", "radial", "linear", "organic", "superblock", "hybrid"];
   const kind: Layout = across + down > 5 ? "linear" : choices[pick % choices.length];
   const lines = streets(kind, pick, down > across);
-  const slots = plotsBeside(lines).filter((q) => mine(q.x, q.y) && [-1, 1].every((ox) => [-1, 1].every((oy) => dry(w, c.x + q.x + ox, c.y + q.y + oy * 0.8))))
+  // Layout spots are projected units; find the tile under one before testing it.
+  const drySpot = (x: number, y: number) => { const t = fromIso(x, y); return dry(w, c.x + 0.5 + t.x, c.y + 0.5 + t.y); };
+  const slots = plotsBeside(lines).filter((q) => mine(q.x, q.y) && [-1, 1].every((ox) => [-1, 1].every((oy) => drySpot(q.x + ox, q.y + oy * 0.8))))
     .map((q) => ({ x: q.x, y: q.y, door: q.door, d: Math.hypot(q.x * 0.8, q.y) + jitter(q.x, q.y) })), plots: (Spot & { d: number })[] = [];
   for (let dy = -11; dy <= 9; dy += 2) for (let dx = -15; dx <= 12; dx += 3) {
     const r = Math.hypot((dx + 1.5) / 1.4, dy + 1);
@@ -111,16 +127,16 @@ function layout(w: World, s: Settlement, capital: boolean): Town {
     if ([[0, 0], [2.6, 0], [0, 1.6], [2.6, 1.6]].every(([ox, oy]) => dry(w, c.x + dx + ox, c.y + dy + oy))) plots.push({ x: dx, y: dy, d: r + jitter(dx, dy) * 3 });
   }
   // Clear of every house plot, so the monument never costs the town housing.
-  const great = greatSite(lines, (x, y) => mine(x, y) && slots.every((q) => Math.abs(q.x - x) >= (GREAT.w + PLOT.w) / 2 || Math.abs(q.y - y) >= (GREAT.h + PLOT.h) / 2) && [-2, 2].every((ox) => [-2, 2].every((oy) => dry(w, c.x + x + ox, c.y + y + oy * 0.8))));
+  const great = greatSite(lines, (x, y) => mine(x, y) && slots.every((q) => Math.abs(q.x - x) >= (GREAT.w + PLOT.w) / 2 || Math.abs(q.y - y) >= (GREAT.h + PLOT.h) / 2) && [-2, 2].every((ox) => [-2, 2].every((oy) => drySpot(x + ox, y + oy * 0.8))));
   const clear = (x: number, y: number, hw: number, hh: number) => !great || Math.abs(great.x - x) >= GREAT.w / 2 + hw || Math.abs(great.y - y) >= GREAT.h / 2 + hh;
   const byD = (a: { d: number }, b: { d: number }) => a.d - b.d;
   return { layout: kind, streets: lines, great, slots: slots.sort(byD), plots: plots.filter((q) => clear(q.x + 1.3, q.y + 0.8, 1.3, 0.8)).sort(byD), buildings: [], fields: [], works: [], tier: 0, next: w.tick + 5, nextField: w.tick + 20, target: 4, walled: false, revision: 0, districtSeed: hash(seed, s.id, 23) };
 }
 
 /** True if no building or field of any town already covers this spot (offsets from town s). */
-function open(w: World, s: Settlement, dx: number, dy: number): boolean {
+function open(w: World, s: Settlement, dx: number, dy: number, house = false): boolean {
   const c = xy(w, s.tile), x = c.x + dx, y = c.y + dy;
-  if (!buildable(w, s.country, x, y)) return false;
+  if (!(house ? plotClear(w, s, dx, dy) : buildable(w, s.country, x, y))) return false;
   return w.admin.settlements.every((o) => {
     const town = w.admin.towns[o.id];
     if (!town) return true;
@@ -260,7 +276,7 @@ export function tickTowns(w: World): void {
     town.family = profile.family;
     const seed = town.districtSeed ?? hash(a.seed, s.id, 23);
     // Only cultures with a defined landmark tradition receive one; mobile peoples do not get an arbitrary monument.
-    if (tier >= 3 && profile.landmark !== "none" && town.great && buildable(w, s.country, s.tile % w.grid.width + town.great.x, Math.floor(s.tile / w.grid.width) + town.great.y, 2, 1.6) && town.buildings.length > 5 && w.tick >= town.next && !town.buildings.some((b) => b.kind === "monument")) {
+    if (tier >= 3 && profile.landmark !== "none" && town.great && plotClear(w, s, town.great.x, town.great.y, 2, 1.6) && town.buildings.length > 5 && w.tick >= town.next && !town.buildings.some((b) => b.kind === "monument")) {
       town.buildings.push({ x: town.great.x, y: town.great.y, kind: "monument", at: w.tick, stage: tier, style, family: profile.family, look: landmarkLook(profile.landmark) });
       town.revision = (town.revision ?? 0) + 1;
       town.next = w.tick + 90;
@@ -281,8 +297,8 @@ export function tickTowns(w: World): void {
       const slot: Town["slots"][number] | undefined = kind === "hall"
         ? { x: 0, y: 0 }
         // Homes grow into blocks: a plot beside existing buildings beats a slightly nearer lonely one.
-        : clustered(town, town.slots.filter((q) => open(w, s, q.x, q.y) && (district(q, seed, town.layout) === preferred || (preferred === "residential" && district(q, seed, town.layout) === "civic"))))
-          ?? clustered(town, town.slots.filter((q) => open(w, s, q.x, q.y) && district(q, seed, town.layout) === "residential"));
+        : clustered(town, town.slots.filter((q) => open(w, s, q.x, q.y, true) && (district(q, seed, town.layout) === preferred || (preferred === "residential" && district(q, seed, town.layout) === "civic"))))
+          ?? clustered(town, town.slots.filter((q) => open(w, s, q.x, q.y, true) && district(q, seed, town.layout) === "residential"));
       if (!slot) { town.next = w.tick + 90; continue; }
       const same = town.buildings.filter((b) => b.kind === kind);
       const form = appearance(slot, slot.door, same, hash(a.seed, s.id, Math.round(slot.x * 31 + slot.y * 977)));

@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { fromIso } from "../src/render/iso";
 import { foundSettlement } from "../src/sim/admin";
 import { clearLine, Terrain } from "../src/sim/grid";
 import { findPath } from "../src/sim/military";
@@ -65,6 +66,22 @@ test("a town grows only on its own dry, level side of a border, river and ridge"
   run(w, 3000);
   const town = w.admin.towns[0];
   expect(town.buildings.length).toBeGreaterThan(5);
-  for (const b of town.buildings) expect(buildable(w, 0, 100 + b.x, 60 + b.y), `${b.kind} at ${b.x},${b.y}`).toBe(true);
+  // Buildings are stored in projected units: check the tile each one is drawn on.
+  for (const b of town.buildings) { const p = fromIso(b.x, b.y); expect(buildable(w, 0, 100.5 + p.x, 60.5 + p.y, 0, 0), `${b.kind} at ${b.x},${b.y}`).toBe(true); }
   for (const f of town.fields) expect(buildable(w, 0, 100 + f.x + 1.3, 60 + f.y + 0.8, 1.3, 0.8)).toBe(true);
+});
+
+test("no house is drawn over a nearby river or border", () => {
+  const w = flat();
+  expect(foundSettlement(w, 0, at(100))).toBeNull();
+  for (let y = 0; y < H; y++) for (let x = 104; x < W; x++) w.grid.owner.set(at(x, y), 1);
+  wall((t) => w.admin.wet!.add(t), 96);
+  w.admin.settlements[0].population = 60;
+  run(w, 3000);
+  const houses = w.admin.towns[0].buildings.filter((b) => b.kind !== "hall");
+  expect(houses.length).toBeGreaterThan(0);
+  for (const b of houses) for (const [x, y] of [[0, 0], [-1, 0], [1, 0], [0, -0.8], [0, 0.8]]) {
+    const p = fromIso(b.x + x, b.y + y);
+    expect(buildable(w, 0, 100.5 + p.x, 60.5 + p.y, 0, 0), `${b.kind} at ${b.x},${b.y}`).toBe(true);
+  }
 });

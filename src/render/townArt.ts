@@ -1,4 +1,4 @@
-import { buildable, onOwnGround } from "../sim/towns";
+import { buildable, onOwnGround, plotClear } from "../sim/towns";
 import { paintBuilding, type Art } from "./buildingArt";
 import { drawWalls } from "./wallArt";
 import type { Style } from "../sim/culture";
@@ -134,7 +134,8 @@ function townLayer(w: World, town: Town, id: number, blocked: (u: number, v: num
   g.shadowColor = "transparent";
   for (const q of town.slots) {
     const t = w.admin.settlements[id].tile;
-    if (blocked((t % w.grid.width) + 0.5 + q.x, Math.floor(t / w.grid.width) + 0.5 + q.y)) continue; // no garden in a river bed
+    const p = fromIso(q.x, q.y);
+    if (blocked((t % w.grid.width) + 0.5 + p.x, Math.floor(t / w.grid.width) + 0.5 + p.y) || !plotClear(w, w.admin.settlements[id], q.x, q.y)) continue; // no garden in a river bed
     const close = (b: { x: number; y: number }, k: number) => Math.abs(b.x - q.x) < PLOT.w * k && Math.abs(b.y - q.y) < PLOT.h * k;
     if (town.buildings.some((b) => close(b, 0.9)) || done.filter((b) => close(b, 1.7)).length < 2) continue;
     for (const [ox, oy] of [[-0.45, -0.2], [0.35, -0.35], [0, 0.3]]) {
