@@ -282,6 +282,63 @@ function bridges(w: World) {
   return { banks, deck };
 }
 
+const pathCell = (w: World) => Math.max(w.admin.cell, Math.ceil(w.grid.width / M.pathColumns));
+
+/**
+ * Map generation: opens mountain passes and river fords, as few tiles as it can, so that each landmass can be
+ * marched across. Works on the same cells and straight legs as findPath, so whatever it opens is walkable.
+ */
+export function openCrossings(w: World): void {
+  const g = w.grid, W = g.width, size = pathCell(w), cols = Math.ceil(W / size), rows = Math.ceil(g.height / size), wet = w.admin.wet!;
+  const land = (t: number) => ground(w, t) !== Terrain.Ocean;
+  const walk = (t: number) => land(t) && g.terrain.get(t) !== Terrain.Mountain && !wet.has(t);
+  // Opening a tile can move a cell's waypoint, so repeat until nothing is left to open.
+  for (let pass = 0, opened = true; opened && pass < 6; pass++) {
+    opened = false;
+    const points = Array.from({ length: cols * rows }, (_, c) => {
+      const p = cellPoint(W, g.height, size, c % cols, Math.floor(c / cols), walk);
+      return p >= 0 ? p : cellPoint(W, g.height, size, c % cols, Math.floor(c / cols), land);
+    });
+    const near = (c: number) => {
+      const out: number[] = [], x = c % cols, y = Math.floor(c / cols);
+      for (let ny = Math.max(0, y - 1); ny <= Math.min(rows - 1, y + 1); ny++) for (let nx = Math.max(0, x - 1); nx <= Math.min(cols - 1, x + 1); nx++)
+        if (points[ny * cols + nx] >= 0 && ny * cols + nx !== c) out.push(ny * cols + nx);
+      return out;
+    };
+    /** Blocked tiles on the straight leg between two cells; Infinity over sea. */
+    const toll = (a: number, b: number) => { let n = 0; return clearLine(W, points[a], points[b], (t) => { if (!walk(t)) n++; return land(t); }) ? n : Infinity; };
+    const parent = Array.from(points, (_, c) => c);
+    const find = (c: number): number => (parent[c] === c ? c : (parent[c] = find(parent[c])));
+    const dist = new Array<number>(points.length).fill(Infinity), from = new Int32Array(points.length).fill(-1), root = new Int32Array(points.length);
+    const buckets: number[][] = [[]];
+    points.forEach((p, c) => { if (p >= 0 && walk(p)) { dist[c] = 0; root[c] = c; buckets[0].push(c); } });
+    for (const c of buckets[0]) for (const n of near(c)) if (dist[n] === 0 && toll(c, n) === 0) parent[find(n)] = find(c);
+    // Cheapest way out from every open area, then join areas where those searches meet.
+    for (let d = 0; d < buckets.length; d++) for (const c of buckets[d] ?? []) {
+      if (dist[c] !== d) continue;
+      for (const n of near(c)) {
+        const next = d + toll(c, n);
+        if (next < dist[n]) { dist[n] = next; from[n] = c; root[n] = root[c]; (buckets[next] ??= []).push(n); }
+      }
+    }
+    const joins: [number, number, number][] = [];
+    for (let c = 0; c < points.length; c++) if (dist[c] < Infinity) for (const n of near(c))
+      if (n > c && dist[n] < Infinity && root[n] !== root[c]) { const cost = dist[c] + toll(c, n) + dist[n]; if (cost < Infinity) joins.push([cost, c, n]); }
+    const carve = (a: number, b: number) => clearLine(W, points[a], points[b], (t) => {
+      if (walk(t)) return true;
+      if (g.terrain.get(t) === Terrain.Mountain) g.terrain.set(t, Terrain.Land);
+      wet.delete(t);
+      return (opened = true);
+    });
+    for (const [, c, n] of joins.sort((p, q) => p[0] - q[0])) {
+      if (find(root[c]) === find(root[n])) continue;
+      parent[find(root[c])] = find(root[n]);
+      carve(c, n);
+      for (const end of [c, n]) for (let at = end; from[at] >= 0; at = from[at]) carve(from[at], at);
+    }
+  }
+}
+
 /**
  * A* over a coarse grid (at most pathColumns wide, so large maps stay cheap). Every tile of every leg is checked:
  * mountains block, and rivers can only be crossed where a road has bridged them.
@@ -289,7 +346,7 @@ function bridges(w: World) {
  */
 export function findPath(w: World, country: number, from: number, to: number): number[] | null {
   ensureRivers(w);
-  const g = w.grid, size = Math.max(w.admin.cell, Math.ceil(g.width / M.pathColumns)), cols = Math.ceil(g.width / size), rows = Math.ceil(g.height / size);
+  const g = w.grid, size = pathCell(w), cols = Math.ceil(g.width / size), rows = Math.ceil(g.height / size);
   const cellOfTile = (t: number) => Math.floor(Math.floor(t / g.width) / size) * cols + Math.floor((t % g.width) / size);
   const apart = (a: number, b: number) => Math.hypot((a % g.width) - (b % g.width), Math.floor(a / g.width) - Math.floor(b / g.width)) / size;
   const walk = (t: number) => ground(w, t) !== Terrain.Ocean && g.terrain.get(t) !== Terrain.Mountain && !w.admin.wet!.has(t);

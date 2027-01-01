@@ -1,3 +1,4 @@
+import { openCrossings } from "./military";
 import { TUNING } from "./tuning";
 import { cultureProfile, landmarkLook, type Style } from "./culture";
 import { caravanCapacity, tickBuildingConstruction } from "./settlementBuildings";
@@ -208,6 +209,7 @@ function rivers(w: World): void {
     for (let j = 1; j < course.length; j++) clearLine(W, course[j - 1], course[j], (t) => { if (g.terrain.get(t) !== Terrain.Ocean) gaps.push(t); return true; });
   }
   for (const t of gaps) a.wet.add(t);
+  openCrossings(w);
 }
 
 /** The open plot that best continues the built-up area: near the centre and touching neighbours. */

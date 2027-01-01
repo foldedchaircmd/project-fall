@@ -402,3 +402,12 @@ Unfinished / limits
 - Experiment (reverted): with both barriers passable, seed 3 ends at tick 18831 by domination.
 - Not done: no fallback through barriers, because `tests/geography.test.ts` requires no route across a full wall or unbridged river.
 - Next (player to decide): map generation adds mountain passes and river fords (recommended; keeps pathfinding rules), or relax the rules when no other route exists.
+
+## Session 4 — mountain passes and river fords
+- Fixed: capital pairs reachable at 480x270, seeds 1-12: 8/116 before, 116/116 now. Europe 960x540, seeds 1-3: 26/26.
+- `openCrossings` (`src/sim/military.ts`), run at the end of `rivers()` in `towns.ts`: opens tiles (mountain to land, river tile no longer wet) on the cells and legs `findPath` uses. Carve approach for both; one-tile wide, fewest joins, not a set number per range or river.
+- Seed 3 tiles opened (mountain, river): procedural 480: 0, 26; europe 960: 153, 26; procedural 1600: 7, 22. Takes about 0.3-1.1 s at map creation.
+- New `tests/connectivity.test.ts` (at least 90% of same-landmass capital pairs). Tiny-map test unskipped; ends at tick 24881.
+- Geography tests unchanged and passing. Checks: typecheck OK, build OK, 102 passed, 0 skipped.
+- Unverified in a browser: marching to an enemy, how passes look, load time. Fords are invisible (the river line is still drawn over them).
+- Next: draw fords and passes so the player can see them; consider more than the minimum number of crossings.
