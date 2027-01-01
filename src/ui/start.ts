@@ -102,7 +102,7 @@ function graticule(id: MapId, width: number, height: number): string {
 const optionList = (entries: [string, string][], selected: string) =>
   entries.map(([value, label]) => `<option value="${value}"${value === selected ? " selected" : ""}>${label}</option>`).join("");
 
-export function showStartScreen(onStart: (opts: StartOptions) => void): void {
+export function showStartScreen(onStart: (opts: StartOptions, map: HTMLCanvasElement) => void): void {
   const overlay = document.createElement("div");
   overlay.id = "start-screen";
   overlay.className = "warroom";
@@ -288,7 +288,7 @@ export function showStartScreen(onStart: (opts: StartOptions) => void): void {
     overlay.remove();
     const f = options.width / map.width;
     const startTile = Math.floor((Math.floor(chosen / map.width) + 0.5) * f) * options.width + Math.floor(((chosen % map.width) + 0.5) * f);
-    onStart({ ...options, difficulty: el<HTMLSelectElement>("#in-level").value as "standard", minors: Number(el<HTMLSelectElement>("#in-minors").value), playerName, opponents, startTile });
+    onStart({ ...options, difficulty: el<HTMLSelectElement>("#in-level").value as "standard", minors: Number(el<HTMLSelectElement>("#in-minors").value), playerName, opponents, startTile }, canvas);
   });
 
   rebuild();

@@ -480,3 +480,14 @@ Road bridges already exist: `bridges()` in `src/sim/military.ts` derives river c
 - Checks: typecheck OK, build OK, 113 tests passed (6 new in tests/grace.test.ts).
 - Player verification pending: message on losing last town; land goes neutral after 30s; founding cancels it; AI gets the same.
 - Next: Session 9 — loading bar / asset preload
+
+## Session 9 — Loading screen (2027-01-01)
+- Measured in Node, Europe 3000x3000: createWorld 0.6 s, ensureRivers 12 s (17 s at 4000x4000), renderer + terrain warm + first frame 1.6 s. Panels not measured. Canvas timings used @napi-rs/canvas, not a browser.
+- Cause of the startup freeze: gold rush founds no AI town at creation, so rivers/fords/passes were built on the first tick after the countdown. startMatch now calls `ensureRivers` behind the loading screen.
+- `src/ui/loading.ts` + `loading.css`: stages Raising the land, Charting rivers and mountain passes, Painting the map, Ready. Crimson/gold after the user's Rome: Total War reference (own laurel; backdrop is the start screen's map). `?e2e` logs stage times.
+- `startMatch` is async; the opening view is painted behind the cover (cap 3 s) before the countdown starts.
+- No unit structures or towns exist at start, so no sprite warm-up.
+- Browser scripts unchanged: all wait for `world.tick`, which advances only after loading.
+- Checks: typecheck OK, build OK, 113 tests passed. Not seen in a browser.
+- Follow-up candidate: make `ensureRivers` faster (the bar holds on that stage).
+- Next: Session 10 — animated sprites

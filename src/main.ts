@@ -8,7 +8,9 @@ import { TacticalOverlay } from "./ui/tactical";
 import { KeybindHelp } from "./ui/keybindHelp";
 import { createWorld, findReachableTargetTile, hasTowns, playerAttack, tickWorld } from "./sim/world";
 import type { World } from "./sim/world";
-import { crowded } from "./sim/towns";
+import { crowded, ensureRivers } from "./sim/towns";
+import { REGIONS, SIZES } from "./geo/regions";
+import { LoadingScreen, nextPaint } from "./ui/loading";
 import { foundSettlement } from "./sim/admin";
 import { orderMove } from "./sim/military";
 import { Occupation } from "./ui/occupation";
@@ -25,10 +27,13 @@ import type { StartOptions } from "./ui/start.ts";
 
 const TICK_MS = 100;
 
-function startMatch(options: StartOptions): void {
-  let countdown = 3000;
-  const banner = document.body.appendChild(document.createElement("div"));
-  banner.style.cssText = "position:fixed;inset:0;display:grid;place-items:center;font:bold 96px serif;color:#fff;text-shadow:0 3px 12px #000;pointer-events:none;z-index:50";
+const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
+
+async function startMatch(options: StartOptions, map?: HTMLCanvasElement): Promise<void> {
+  const theatre = options.region === "procedural" ? "Fictional ground" : REGIONS[options.region].name;
+  const size = Object.entries(SIZES).find(([, [width]]) => width === options.width)?.[0] ?? "custom";
+  const loading = new LoadingScreen(options.playerName, [`${theatre}, ${size.replace("-", " ")} map`, `Difficulty: ${capital(options.difficulty ?? "standard")}`], map);
+  await loading.setStage("Raising the land", 0.03);
   const world: World = createWorld({
     seed: options.seed,
     playerName: options.playerName,
@@ -41,6 +46,10 @@ function startMatch(options: StartOptions): void {
     width: options.width,
     height: options.height,
   });
+  // Left to the first tick, this froze the match just as it began.
+  await loading.setStage("Charting rivers and mountain passes", 0.1);
+  ensureRivers(world);
+  await loading.setStage("Painting the map", 0.85);
   const canvas = document.createElement("canvas");
   canvas.id = "game-canvas";
   document.body.appendChild(canvas);
@@ -218,6 +227,15 @@ function startMatch(options: StartOptions): void {
     running = false;
     showStartScreen(startMatch);
   });
+
+  // Paint the opening view behind the cover; terrain is drawn a few milliseconds per frame.
+  const painting = performance.now();
+  do { renderer.render(camera); await nextPaint(); } while (renderer.painting && performance.now() - painting < 3000);
+  loading.finish();
+
+  let countdown = 3000;
+  const banner = document.body.appendChild(document.createElement("div"));
+  banner.style.cssText = "position:fixed;inset:0;display:grid;place-items:center;font:bold 96px serif;color:#fff;text-shadow:0 3px 12px #000;pointer-events:none;z-index:50";
 
   let running = true;
   let last = performance.now();

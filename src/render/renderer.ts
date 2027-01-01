@@ -57,6 +57,9 @@ export class Renderer {
     setTimeout(() => this.art.warm(), 0);
   }
 
+  /** True while parts of the view are still waiting for detailed terrain. */
+  get painting(): boolean { return this.art.painting; }
+
   setSelectedTile(tile: number | null): void {
     this.selectedTile = tile;
   }

@@ -1,0 +1,24 @@
+/* The campaign loading screen: crimson field, gold lettering, a red bar filling a gilt track. */
+#loading-screen {
+  position: fixed; inset: 0; z-index: 60; isolation: isolate; overflow: hidden;
+  display: grid; grid-template-rows: auto 1fr auto; justify-items: center; gap: 2vh; padding: 5vh 20px 6vh; box-sizing: border-box;
+  background: #7c1a12; color: #efd58c; text-align: center; font: 17px/1.5 "Libre Caslon Text", serif;
+  text-shadow: 0 2px 4px #000; transition: opacity .2s;
+}
+#loading-screen.done { opacity: 0; pointer-events: none; }
+/* Multiplying a grey map into the crimson turns its coasts and ranges into shades of red. */
+#loading-screen .theatre { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) contrast(1.2); mix-blend-mode: multiply; z-index: -2; }
+#loading-screen::after { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(ellipse at 50% 45%, transparent 10%, rgb(20 2 2 / .85) 90%); }
+#loading-screen h1 { margin: 0; font: 400 clamp(34px, 7vw, 82px)/1.05 "Libre Caslon Text", serif; letter-spacing: .08em; text-transform: uppercase; color: #e9bd4f; text-shadow: 0 1px 0 #7a5312, 0 4px 14px #000; }
+#loading-screen .arms { align-self: center; }
+#loading-screen svg { display: block; width: clamp(120px, 24vh, 220px); margin: 0 auto 12px; fill: #dba93b; filter: drop-shadow(0 4px 6px #000); }
+#loading-screen svg .stem { fill: none; stroke: #dba93b; stroke-width: 2; }
+#loading-screen h2 { margin: 0 0 4px; font: 400 clamp(22px, 3.5vw, 32px) "Libre Caslon Text", serif; overflow-wrap: anywhere; }
+#loading-screen .load { width: min(640px, 100%); text-align: left; }
+#loading-screen p { margin: 0 0 6px; font: 700 20px "Barlow Condensed", sans-serif; letter-spacing: .04em; }
+#loading-screen .bar { position: relative; height: 16px; overflow: hidden; background: #d9b45a; border: 2px solid #3a1006; outline: 1px solid #b98d32; }
+#loading-screen .bar i { position: absolute; inset: 0; background: linear-gradient(#e0321c, #8e0f08); transform-origin: left; transform: scaleX(0); transition: transform .3s; }
+/* A moving glint: transform animations keep running while a long step holds the main thread. */
+#loading-screen .bar::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 35%, rgb(255 246 210 / .55) 50%, transparent 65%); animation: glint 1.6s linear infinite; }
+@keyframes glint { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { #loading-screen .bar::after { animation: none; display: none; } }

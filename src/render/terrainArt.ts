@@ -367,6 +367,8 @@ export class TerrainArt {
     return { canvas, k };
   }
 
+  get painting(): boolean { return this.pending.size > 0; }
+
   /** Paint the strategic map ahead of time (call once the screen is idle). */
   warm(): void { this.atlas ??= this.paintAtlas(); }
 
