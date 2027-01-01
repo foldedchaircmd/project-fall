@@ -27,7 +27,13 @@ export interface Player {
   besieged?: number;
   /** Set briefly after heavy losses: attackers can take nothing. */
   shield?: boolean;
+  /** Set once the nation has had a town. */
+  hadCity?: boolean;
+  /** Tick by which a nation that lost its last town must found another, or lose its land. */
+  graceUntil?: number;
 }
+export const GRACE_TICKS = 300;
+export const GRACE_CITY_COST = 750;
 
 export interface WorldConfig {
   /** Troops awarded when the match starts. */

@@ -1,5 +1,6 @@
 /** Taking towns: the garrison fights, a siege runs its course, then the victor decides the town's fate. */
 import { moveCivilians, organise } from "./admin";
+import { GRACE_TICKS } from "./player";
 import { battleRound, pursue, type Side } from "./battle";
 import type { Terrain } from "./grid";
 import { gold } from "./ledger";
@@ -125,9 +126,13 @@ export function resolveCapture(w: World, army: Army, townId: number, outcome: Ou
   const now = a.provinces[s.province];
   if (outcome !== "raze" && now && now.development < development) now.development = development;
   updateRegions(w);
+  const loser = w.players[victim];
+  const grace = loser.hadCity && w.grid.owner.counts[victim] > 0 && !a.settlements.some((t) => t.country === victim && !t.razed);
+  if (grace) loser.graceUntil = w.tick + GRACE_TICKS;
   if (victim === 0 || victor === 0) {
     const did = { loot: "looted", sack: "sacked and took", occupy: "took", raze: "razed" }[outcome];
     a.notices.push(`${w.players[victor].name} ${did} ${name}`);
+    if (grace && victim === 0) a.notices.push("Your last city has fallen. Found a new town within 30s or your territory opens to settlers.");
   }
 }
 

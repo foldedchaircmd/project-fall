@@ -1,5 +1,6 @@
 import { farmUnits, ensureRivers } from "./towns";
 import { gold } from "./ledger";
+import { GRACE_CITY_COST } from "./player";
 import { TUNING } from "./tuning";
 /** Administrative layer: settlements, provinces, regions. Reads ownership, never writes it. */
 import { claimLand, regionOfTile, townsIn, updateRegions } from "./regions";
@@ -74,7 +75,7 @@ export function reconcile(a: Admin): void {
 }
 
 export const cityCost = (w: World, country: number) =>
-  w.admin.countries[country].capital === null ? (w.admin.capitalPrice ?? 0) : Math.round(750 * ((w.admin.countries[country].paidTownFoundingCount ?? 0) + 1) ** 2 * (w.admin.sites?.some((s) => s.kind === "marble" && s.owner === country) ? 0.75 : 1));
+  w.admin.countries[country].capital === null ? (w.players[country].graceUntil !== undefined ? GRACE_CITY_COST : w.admin.capitalPrice ?? 0) : Math.round(750 * ((w.admin.countries[country].paidTownFoundingCount ?? 0) + 1) ** 2 * (w.admin.sites?.some((s) => s.kind === "marble" && s.owner === country) ? 0.75 : 1));
 
 /** Why a town cannot stand here, or null. Shared by founding and the AI's site search. */
 export function siteError(w: World, country: number, tile: number): string | null {
@@ -117,6 +118,8 @@ export function foundSettlement(w: World, country: number, tile: number, free = 
   const region = regionOfTile(w, tile), foreign = townsIn(w, region).some((o) => o.country !== country);
   claimLand(w, tile, country, region, (o) => o < 0, 6 * a.cell, foreign ? 8 * a.cell : Infinity);
   a.settlements.push(settlement);
+  w.players[country].hadCity = true;
+  w.players[country].graceUntil = undefined;
   if (!joins) {
     addProvince(a, settlement, settlement.population);
   }

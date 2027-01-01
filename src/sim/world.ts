@@ -324,7 +324,7 @@ export function tickWorld(world: World): void {
   const { grid, players, config } = world;
 
   // No war, no fighting: a truce sends attackers home.
-  for (const a of world.attacks) if (a.targetId >= 0 && !a.finished && (!warBetween(world, a.attackerId, a.targetId) || hasTowns(world, a.targetId))) {
+  for (const a of world.attacks) if (a.targetId >= 0 && !a.finished && (!warBetween(world, a.attackerId, a.targetId) || sheltered(world, a.targetId))) {
     players[a.attackerId].troops += a.troops; a.troops = 0; a.finished = true;
   }
 
@@ -352,6 +352,7 @@ export function tickWorld(world: World): void {
 
   // 4. Bookkeeping: keep committed troops equal to the remaining active pools.
   syncCommittedTroops(world);
+  expireGrace(world);
   recountTiles(grid, players);
   checkEliminations(world);
   checkVictory(world);
@@ -414,13 +415,28 @@ function checkVictory(world: World): void {
 /** A nation with towns is conquered by armies; settlers only overrun those without. */
 export const hasTowns = (world: World, id: number) => world.admin.settlements.some((s) => s.country === id && !s.razed);
 
+/** Settlers also stay out while a fallen nation still has time to found a new town. */
+const sheltered = (world: World, id: number) => world.players[id].graceUntil !== undefined || hasTowns(world, id);
+
+/** Time is up: a nation that still has no town loses its land, and so is eliminated. */
+function expireGrace(world: World): void {
+  const { owner } = world.grid;
+  for (const p of world.players) {
+    if (p.graceUntil === undefined || world.tick < p.graceUntil) continue;
+    p.graceUntil = undefined;
+    if (!p.alive || hasTowns(world, p.id)) continue; // an army may have won one back
+    for (let t = 0; t < owner.length; t++) if (owner.get(t) === p.id) owner.set(t, -1);
+    if (p.id === 0) world.admin.notices.push("Your territory is now open to settlers.");
+  }
+}
+
 /** Human API: launch an attack into neutral land (-1) or a player id. */
 export function playerAttack(world: World, ratio: number, targetId: number, targetTile: number): boolean {
   if (world.phase !== "running") return false;
   const human = world.players[0];
   if (!human.alive || !canSelectAttackTarget(world, targetTile)) return false;
   if (world.grid.owner.get(targetTile) !== targetId) return false;
-  if (targetId >= 0 && (!warBetween(world, 0, targetId) || hasTowns(world, targetId))) return false; // war first; towns fall only to armies
+  if (targetId >= 0 && (!warBetween(world, 0, targetId) || sheltered(world, targetId))) return false; // war first; towns fall only to armies
 
   // Keep one human neutral expansion order active. A new click redirects the
   // broad front instead of stacking several independent attacks into tendrils.

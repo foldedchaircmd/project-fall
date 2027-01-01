@@ -73,7 +73,7 @@ export function tickAI(
 
   const army = (p: Player) => p.troops + p.committed;
   const raid = attacks.find((a) => a.targetId === ai.id && !a.finished);
-  const settled = (id: number) => !!w && w.admin.settlements.some((s) => s.country === id && !s.razed);
+  const settled = (id: number) => !!w && (players[id].graceUntil !== undefined || w.admin.settlements.some((s) => s.country === id && !s.razed));
   if (raid && adjacent.has(raid.attackerId) && !settled(raid.attackerId)) return army(ai) > army(players[raid.attackerId]) * 0.5 ? launchAttack(ai, 0.3, raid.attackerId) : null;
   if (state.resting) return null;
   if (neutralReachable && rng() > 0.15) {

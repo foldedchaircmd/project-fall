@@ -458,3 +458,25 @@ Road bridges already exist: `bridges()` in `src/sim/military.ts` derives river c
 - Footprint (centre and four edge points): 50 -> 25 (seed 11), 50 -> 20 (seed 22). In each seed, the ones touching water or mountain (19, 20) are all town halls: fixed at the town centre, and founding does not check for sea.
 - Still mixed units, not fixed: field plots vs house slots at layout, and building vs field/other-town overlap in `open()`; also the `mine()` neighbour test for slots.
 - Checks: typecheck OK, build OK (before the last test was added), 103 tests passed. One new test in `tests/geography.test.ts` fails on the old code. Not seen in a browser.
+
+## Session 7 — Town-built bridges with tiers (2027-01-01, commit 1f346ec)
+- Road-bridge crossing mechanism: `bridges()` in military.ts builds bank-to-bank maps (`banks`, `deck`) on each findPath call. No Set or tile flag. Town bridges add one `join(bankA, bankB)` there.
+- Detection (`streetCrossing`, towns.ts): a town street goes dry / river / dry on own ground, span <= 5 tiles, deck < 12 tiles from centre; nearest wins. Rechecked every 50 ticks while the town is tier >= 1 and has none. Uses streets only, not buildings.
+- State: `town.bridge = { tier, tile, banks, finishes? }`; tier 0 = not built yet, finishes set = under construction.
+- Tiers: Log 100g/5t/60s (town tier 1), Wood 200g/15t/90s (tier 2), Stone 400g/30t/120s (tier 3). Crossable during upgrades. Same rule for AI and player.
+- Razing a town removes its bridge (conquest.ts already deletes the town record). Capture keeps it.
+- Street re-routing: not needed, the bridge sits on a street line.
+- New tests: tests/bridge.test.ts (4)
+- Player verification pending: three sprites; streets meeting the deck; marching across at each tier; AI bridges.
+- Next: Session 8 — grace period after last city captured
+
+## Session 8 — Grace period after last town captured (2027-01-01)
+- Trigger: `resolveCapture` (conquest.ts) leaves a nation with no town but some land: `player.graceUntil = tick + 300`. Covers sack, occupy and raze. Loot keeps the town.
+- Founding clears it. Costs a flat 750 (`cityCost`); without this the lost capital made refounding free (180 in gold rush).
+- During grace, settlers (player and AI) cannot attack the nation's land. Armies are unaffected.
+- Expiry (`expireGrace`, world.ts): owned tiles become -1 and the nation is eliminated. A town won back by army cancels it.
+- No land after the capture (seen only very early in a match): no grace, eliminated at once.
+- No countdown reminders. Fields: `player.graceUntil`, `player.hadCity`.
+- Checks: typecheck OK, build OK, 113 tests passed (6 new in tests/grace.test.ts).
+- Player verification pending: message on losing last town; land goes neutral after 30s; founding cancels it; AI gets the same.
+- Next: Session 9 — loading bar / asset preload
