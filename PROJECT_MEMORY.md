@@ -491,3 +491,21 @@ Road bridges already exist: `bridges()` in `src/sim/military.ts` derives river c
 - Checks: typecheck OK, build OK, 113 tests passed. Not seen in a browser.
 - Follow-up candidate: make `ensureRivers` faster (the bar holds on that stage).
 - Next: Session 10 — animated sprites
+
+## Session 10 — Animated sprites (2027-01-01)
+- Horses: `horse()` in armyArt.ts + `paintTeam()` in propArt.ts take optional `step` (0/1) for 2-frame walk cycle. Undefined = static.
+- Flags: `drawFlag(ctx, x, y, cols, rows, cell, seed, cloth)` in new `src/render/flag.ts`. Procedural sine wave, column 0 anchored, fly end swings. `performance.now()` time, phase staggered by seed.
+- Army banners: live-drawn via drawFlag — far-zoom pennant, general's banner, camp flags (setup>=1).
+- Building flags: `paintBuilding` now returns `Flag[]` (pole stays in cache, cloth drawn live in drawTowns). Flag positions stored in a WeakMap keyed by sprite canvas. `scripts/stages-shot.mjs` ignores the return, so its sheet shows bare poles.
+- Road carts: horse/ox teams step via `(w.tick + r.from + i) & 1` (staggered per road + index).
+- Checks: typecheck OK, build OK, tests 113 passed, 0 skipped. Not seen in a browser.
+- Commit SHA: 4233c1d
+- Player verification pending:
+  - Horse sprites visibly walk (army cavalry, caravans, generals)
+  - Flags wave gently (army banners, camp flags, barracks and great-hall monument banners)
+  - Multiple flags on screen are out of sync
+  - Pixel art stays crisp
+  - No frame-rate drop
+  - Leg speed: frames swap every tick (100 ms); if it looks jittery, step on `w.tick >> 1`
+  - Live building flags draw above the cached town layer, so a building in front cannot hide them
+- Next: Session 11 — radial menus + notifications (pending user spec)
