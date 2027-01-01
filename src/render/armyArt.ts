@@ -6,17 +6,23 @@ import type { World } from "../sim/world";
 import type { Camera } from "./renderer";
 import { isoX, isoY } from "./iso";
 import { markerZoom, ramp } from "./zoom";
+import { drawFlag } from "./flag";
 
 type Px = (x: number, y: number, w: number, h: number, color: string) => void;
 const SKIN = "#d9a877", DARK = "#2a2118", STEEL = "#c8ccd2", WOOD = "#8a5a2b", HORSE = "#6b4326";
 
-function horse(r: Px, x: number, y: number, coat: string): void {
-  r(x, y, 7, 3, coat); r(x + 6, y - 2, 2, 3, coat); r(x, y + 3, 1, 2, DARK); r(x + 2, y + 3, 1, 2, DARK); r(x + 4, y + 3, 1, 2, DARK); r(x + 6, y + 3, 1, 2, DARK); r(x - 1, y, 1, 2, DARK);
+/** step is the walk frame; leave it out for a horse standing still. */
+function horse(r: Px, x: number, y: number, coat: string, step?: number): void {
+  r(x, y, 7, 3, coat); r(x + 6, y - 2, 2, 3, coat); r(x - 1, y, 1, 2, DARK);
+  for (let leg = 0; leg < 4; leg++) {
+    const swing = step === undefined ? 0 : (leg + step) & 1 ? 1 : -1;
+    r(x + leg * 2, y + 3, 1, 1, DARK); r(x + leg * 2 + swing, y + 4, 1, 1, DARK);
+  }
 }
 
-function soldier(r: Px, x: number, y: number, type: UnitType, color: string): void {
+function soldier(r: Px, x: number, y: number, type: UnitType, color: string, step?: number): void {
   if (type === "lightCav" || type === "heavyCav") {
-    horse(r, x - 2, y + 2, type === "heavyCav" ? "#8d9096" : HORSE);
+    horse(r, x - 2, y + 2, type === "heavyCav" ? "#8d9096" : HORSE, step);
     r(x + 1, y, 2, 2, color); r(x + 1, y - 1, 2, 1, type === "heavyCav" ? STEEL : SKIN);
     r(x + 4, y - 3, 1, 6, type === "heavyCav" ? STEEL : WOOD);
     return;
@@ -33,7 +39,7 @@ export const spriteUnit = (scale: number) => Math.min(3.5, Math.max(1.6, scale /
 /** Below the first, armies are not drawn; below the second, only a pennant. */
 export const ARMY_HIDDEN_SCALE = 0.6, ARMY_PENNANT_SCALE = 7.5;
 
-function camp(r: Px, color: string, built: number): void {
+function camp(r: Px, built: number): void {
   const posts = Math.floor(built * 40);
   for (let i = 0; i < posts; i++) {
     const side = i % 4, k = Math.floor(i / 4);
@@ -44,7 +50,7 @@ function camp(r: Px, color: string, built: number): void {
   }
   if (built < 1) return;
   for (const x of [-16, 9]) { r(x + 3, -11, 1, 1, "#e9ddba"); r(x + 2, -10, 3, 1, "#e9ddba"); r(x + 1, -9, 5, 1, "#e9ddba"); r(x, -8, 7, 2, "#e9ddba"); r(x + 3, -8, 1, 2, DARK); }
-  r(-24, -18, 6, 6, WOOD); r(-23, -21, 4, 3, color); r(18, -18, 6, 6, WOOD); r(19, -21, 4, 3, color);
+  r(-24, -18, 6, 6, WOOD); r(18, -18, 6, 6, WOOD);
 }
 
 export interface ArmyMark { x: number; y: number; r: number; armies: Army[] }
@@ -94,21 +100,24 @@ export function drawArmies(ctx: CanvasRenderingContext2D, w: World, cam: Camera,
     if (detail < 1) { // far off: a small standard
       ctx.globalAlpha = fade * (1 - detail) * (0.65 + 0.35 * zoom.symbol);
       ctx.fillStyle = DARK; ctx.fillRect(x - k, y - 17 * k, 2 * k, 18 * k);
-      ctx.fillStyle = color; ctx.fillRect(x + k, y - 17 * k, 11 * k, 8 * k);
-      ctx.strokeStyle = army.country === 0 ? "#f0d88c" : DARK; ctx.lineWidth = 1.5; ctx.strokeRect(x + k, y - 17 * k, 11 * k, 8 * k);
+      drawFlag(ctx, x + k, y - 17 * k, 11, 8, k, army.id, { color, edge: army.country === 0 ? "#f0d88c" : DARK });
     }
     if (detail > 0) {
       ctx.globalAlpha = fade * detail;
       if (army.stance === "camp") {
         // Trampled earth, round so it sits on the map instead of reading as a UI box.
         ctx.fillStyle = "rgba(150,120,70,0.3)"; ctx.beginPath(); ctx.ellipse(x, y, 22 * u, 13 * u, 0, 0, Math.PI * 2); ctx.fill();
-        camp(r, color, army.setup);
+        camp(r, army.setup);
+        if (army.setup >= 1) [-23, 19].forEach((px, i) => drawFlag(ctx, x + px * u, y - 21 * u, 4, 3, u, army.id + i * 3, { color }));
       }
       // Regiment representatives (up to six), then the general in front with the banner.
       const types = [...new Set(army.regiments.map((g) => g.type))].slice(0, 6);
-      types.forEach((type, i) => soldier(r, -14 + (i % 3) * 10 - (i > 2 ? 4 : 0), i > 2 ? 4 : -4, type, color));
-      horse(r, -3, 6, "#e8e2d4");
-      r(-1, 2, 3, 4, color); r(-1, 0, 3, 2, SKIN); r(-1, -1, 3, 1, "#e0b33a"); r(3, -10, 1, 15, WOOD); r(4, -10, 7, 5, color); r(4, -10, 7, 1, "#e0b33a");
+      // Hooves step with the game clock while marching, out of time with each other.
+      const step = army.path.length && army.engaged === null ? (n: number) => (w.tick + army.id + n) & 1 : () => undefined;
+      types.forEach((type, i) => soldier(r, -14 + (i % 3) * 10 - (i > 2 ? 4 : 0), i > 2 ? 4 : -4, type, color, step(i)));
+      horse(r, -3, 6, "#e8e2d4", step(0));
+      r(-1, 2, 3, 4, color); r(-1, 0, 3, 2, SKIN); r(-1, -1, 3, 1, "#e0b33a"); r(3, -10, 1, 15, WOOD);
+      drawFlag(ctx, x + 4 * u, y - 10 * u, 7, 5, u, army.id, { color, trim: "#e0b33a" });
     }
     ctx.globalAlpha = 1;
     ctx.font = "700 13px 'Barlow Condensed', sans-serif"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(20,14,8,0.85)"; ctx.fillStyle = "#fff4d6";

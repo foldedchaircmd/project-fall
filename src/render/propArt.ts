@@ -80,36 +80,40 @@ const TEAM: Record<Team, string[]> = {
 const INK: Record<string, string> = { k: "#33241a", B: "#5a3b22", b: "#9a7148", h: "#bd9566", c: "#eadfc0", C: "#bfae88", r: "#c4705a", R: "#c0402c", t: "#a57a43", y: "#d9b870", s: "#9a968e" };
 export const TEAM_SIZE = [24, 13] as const;
 
-export function paintTeam(g: G, kind: Team): void {
+/** step is the walk frame: the hooves at each side (rows 2 and 8) reach opposite ways. Left out, they stand square. */
+export function paintTeam(g: G, kind: Team, step?: number): void {
+  const reach = step === undefined ? 0 : step ? -1 : 1;
   const half = TEAM[kind];
   [...half, ...half.slice(0, 5).reverse()].forEach((row, y) => [...row].forEach((ch, x) => {
     if (!INK[ch]) return;
     g.fillStyle = kind === "horse" && ch === "b" ? "#7a4a30" : INK[ch];
-    g.fillRect(x + 1, y + 1, 1, 1);
+    const swing = ch === "k" && (y === 2 || y === 8) ? (y === 2 ? reach : -reach) : 0;
+    g.fillRect(x + 1 + swing, y + 1, 1, 1);
   }));
 }
 
-const teams = new Map<Team, HTMLCanvasElement[]>();
+const teams = new Map<string, HTMLCanvasElement[]>();
 /** The sprite and its dark silhouette, which gives it height. */
-function team(kind: Team): HTMLCanvasElement[] {
-  let pair = teams.get(kind);
+function team(kind: Team, step?: number): HTMLCanvasElement[] {
+  const key = `${kind}${step ?? ""}`;
+  let pair = teams.get(key);
   if (pair) return pair;
   pair = [0, 1].map((shade) => {
     const c = document.createElement("canvas");
     [c.width, c.height] = TEAM_SIZE;
     const g = c.getContext("2d")!;
-    paintTeam(g, kind);
+    paintTeam(g, kind, step);
     outline(g, c.width, c.height);
     if (shade) { g.globalCompositeOperation = "source-in"; g.fillStyle = "#2a1a10a0"; g.fillRect(0, 0, c.width, c.height); }
     return c;
   });
-  teams.set(kind, pair);
+  teams.set(key, pair);
   return pair;
 }
 
 /** Draw a team centred on (x, y), turned to its heading. The shadow always falls down-screen. */
-export function drawTeam(ctx: G, kind: Team, x: number, y: number, s: number, angle: number): void {
-  const [w, h] = TEAM_SIZE, k = s / 18, [sprite, shade] = team(kind);
+export function drawTeam(ctx: G, kind: Team, x: number, y: number, s: number, angle: number, step?: number): void {
+  const [w, h] = TEAM_SIZE, k = s / 18, [sprite, shade] = team(kind, step);
   for (const [img, drop] of [[shade, 2], [sprite, 0]] as const) {
     ctx.save();
     ctx.translate(x, y + drop * k); ctx.rotate(angle);

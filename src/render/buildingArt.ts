@@ -17,7 +17,11 @@ const ROOFS: Record<Style, Mat[]> = { classical: [THATCH, TILE, TILE, TILE, RED]
 /** House footprints: cottage, narrow tall house, long house, house with side wing. */
 const HOUSES: [number, number][] = [[34, 28], [25, 27], [40, 23], [37, 26]];
 
-export function paintBuilding(g: G, kind: Art, stage: number, W: number, H: number, look = 0, turn = false, style: Style = "classical", _family: string = style): void {
+/** Where a flag's cloth hangs, in sprite pixels. It is drawn live, so it is not part of the painting. */
+export interface Flag { x: number; y: number; color: string }
+
+export function paintBuilding(g: G, kind: Art, stage: number, W: number, H: number, look = 0, turn = false, style: Style = "classical", _family: string = style): Flag[] {
+  const flags: Flag[] = [];
   const size: Record<Art, [number, number]> = { house: [34, 28], market: [35, 31], workshop: [34, 29], barn: [36, 27], hall: [52, 44], hut: [18, 15], mine: [18, 15], granary: [34, 28], barracks: [36, 28], academy: [34, 30], monument: [56, 52] };
   const [A, B] = kind === "house" ? HOUSES[look] : size[kind], ox = W / 2 - ((turn ? B - A : A - B)) / 2, oy = H - 3 - (A + B) / 2;
   const screen = (u: number, v: number, z = 0): [number, number] => [Math.round(ox + u - v), Math.round(oy + (u + v) / 2 - z)];
@@ -69,7 +73,7 @@ export function paintBuilding(g: G, kind: Art, stage: number, W: number, H: numb
       box(u0 - 1, v0 - 1, u1 + 1, v1 + 1, z, z + 3, wall); flat(t[1], u0 + 1, v0 + 1, u1 - 1, v1 - 1, z + 3);
       for (let u = u0; u < u1; u += 5) box(u, v1 - 1, u + 2, v1 + 1, z + 3, z + 5, wall);
       if (rise > 9) box(u0 + 3, v0 + 3, u0 + 12, v0 + 12, z + 3, z + 10, wall, t[0]);
-      return;
+      return flags;
     }
     if (style === "timber") rise = Math.round(rise * 1.45);
     const P = (s: number, c: number, h: number) => (alongV ? at(c, s, h) : at(s, c, h));
@@ -148,7 +152,7 @@ export function paintBuilding(g: G, kind: Art, stage: number, W: number, H: numb
     else awning(v1, 6, 18, 12, look % 2 ? "#3f6ea5" : "#b8452f");
     jar(u1 - 3, B);
   };
-  const flag = (u: number, v: number, z: number, c: string) => { line(DARK, at(u, v, z), at(u, v, z + 16), 1.5); const [x, y] = at(u, v, z + 16); rect(c, x, y, 8, 6); };
+  const flag = (u: number, v: number, z: number, c: string) => { line(DARK, at(u, v, z), at(u, v, z + 16), 1.5); const [x, y] = at(u, v, z + 16); flags.push({ x, y, color: c }); };
 
   if (kind === "granary") { // raised store with vents and sacks
     for (let u = 4; u <= 28; u += 8) box(u, 20, u + 3, 23, 0, 5, STONE);
@@ -296,4 +300,5 @@ export function paintBuilding(g: G, kind: Art, stage: number, W: number, H: numb
       box(19, B - 4, 31, B, 0, 2, STONE, "#e3d8b8");
     }
   }
+  return flags;
 }

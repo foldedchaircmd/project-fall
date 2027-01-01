@@ -1,5 +1,6 @@
 import { buildable, onOwnGround, plotClear } from "../sim/towns";
-import { paintBuilding, type Art } from "./buildingArt";
+import { paintBuilding, type Art, type Flag } from "./buildingArt";
+import { drawFlag } from "./flag";
 import { drawWalls } from "./wallArt";
 import type { Style } from "../sim/culture";
 import { PLOT, ROAD, along } from "../sim/layout";
@@ -20,6 +21,7 @@ const SIZE = Object.fromEntries(Object.entries(ART_PX).map(([k, [w, h]]) => [k, 
 const FOOT: Record<Kind, number> = { house: 1, market: 1, workshop: 1, barn: 1, granary: 1, barracks: 1, academy: 1, guildHall: 1.8, monument: 1.9, hall: 1.8, hut: 0.6, mine: 0.6 };
 const PX = 32; // cached pixels per tile
 const sprites = new Map<string, HTMLCanvasElement>();
+const cloth = new WeakMap<HTMLCanvasElement, Flag[]>();
 function sprite(kind: Kind, stage = 0, look = 0, turn = false, style: Style = "classical", family: string = style): HTMLCanvasElement {
   const key = `${kind}${stage}:${look}${turn}${style}:${family}`;
   let c = sprites.get(key);
@@ -28,7 +30,7 @@ function sprite(kind: Kind, stage = 0, look = 0, turn = false, style: Style = "c
   const g = c.getContext("2d")!;
   [c.width, c.height] = ART_PX[kind];
   const artKind = kind === "guildHall" ? "hall" : kind;
-  paintBuilding(g, artKind as Art, stage, c.width, c.height, look, turn, style, family);
+  cloth.set(c, paintBuilding(g, artKind as Art, stage, c.width, c.height, look, turn, style, family));
   sprites.set(key, c);
   return c;
 }
@@ -400,6 +402,13 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
         ctx.stroke();
       }
     }
+    // Flags stir above the cached layer, so nothing has to be repainted.
+    town.buildings.forEach((b, i) => {
+      if ((b.kind !== "barracks" && b.kind !== "monument") || w.tick - b.at < SCAFFOLD) return;
+      const flags = cloth.get(sprite(b.kind, b.stage, b.look, b.turn, b.style, b.family)) ?? [];
+      const [bw, bh] = SIZE[b.kind].map((n) => n * s), px = bw / ART_PX[b.kind][0];
+      flags.forEach((f, j) => drawFlag(ctx, lx + b.x * s - bw / 2 + f.x * px, ly + (b.y + FOOT[b.kind]) * s - bh + f.y * px, 8, 6, px, id + i + j, { color: f.color, sway: 2 }));
+    });
     if (s > 4) drawPeople(ctx, w, town, at, (_u, _v) => lx, (_u, _v) => ly, s);
   }
 
@@ -464,7 +473,7 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
       // Turned to follow the projected road direction.
       const way = phase > n ? -1 : 1;
       const du = (p[k + 1][0] - p[k][0]) * way, dv = (p[k + 1][1] - p[k][1]) * way;
-      drawTeam(ctx, i % 2 ? "horse" : "ox", x, y, s, Math.atan2(isoY(du, dv), isoX(du, dv)));
+      drawTeam(ctx, i % 2 ? "horse" : "ox", x, y, s, Math.atan2(isoY(du, dv), isoX(du, dv)), (w.tick + r.from + i) & 1);
     }
   }
   ctx.restore();
