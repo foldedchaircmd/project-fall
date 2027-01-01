@@ -24,7 +24,7 @@ export interface Province {
 export interface Country { /** Homeland whose building style this country uses. */ culture?: string; ledger?: Record<string, number>; /** Towns ever bought (not the capital, villages or captures); sets the next price. */ paidTownFoundingCount?: number; capital: number | null; treasury: number; income: number; upkeep: number; unorganised: number; eco: National }
 export interface Admin {
   sites?: import("./sites").Site[]; capitalPrice?: number; peak?: number[]; held?: number[];
-  rivers?: number[][]; wet?: Set<number>; regionCells?: Int32Array; regionOwner?: Record<number, number>;
+  rivers?: number[][]; wet?: Set<number>; passes?: Set<number>; fords?: Set<number>; regionCells?: Int32Array; regionOwner?: Record<number, number>;
   /** Side of one administrative cell in tiles, and cell columns. */
   cell: number; cols: number;
   /** Province id + 1 per cell, 0 = unorganised. */

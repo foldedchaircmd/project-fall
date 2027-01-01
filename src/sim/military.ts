@@ -290,6 +290,7 @@ const pathCell = (w: World) => Math.max(w.admin.cell, Math.ceil(w.grid.width / M
  */
 export function openCrossings(w: World): void {
   const g = w.grid, W = g.width, size = pathCell(w), cols = Math.ceil(W / size), rows = Math.ceil(g.height / size), wet = w.admin.wet!;
+  const passes = (w.admin.passes = new Set<number>()), fords = (w.admin.fords = new Set<number>()); // for the map to mark
   const land = (t: number) => ground(w, t) !== Terrain.Ocean;
   const walk = (t: number) => land(t) && g.terrain.get(t) !== Terrain.Mountain && !wet.has(t);
   // Opening a tile can move a cell's waypoint, so repeat until nothing is left to open.
@@ -326,8 +327,8 @@ export function openCrossings(w: World): void {
       if (n > c && dist[n] < Infinity && root[n] !== root[c]) { const cost = dist[c] + toll(c, n) + dist[n]; if (cost < Infinity) joins.push([cost, c, n]); }
     const carve = (a: number, b: number) => clearLine(W, points[a], points[b], (t) => {
       if (walk(t)) return true;
-      if (g.terrain.get(t) === Terrain.Mountain) g.terrain.set(t, Terrain.Land);
-      wet.delete(t);
+      if (g.terrain.get(t) === Terrain.Mountain) { g.terrain.set(t, Terrain.Land); passes.add(t); }
+      if (wet.delete(t)) fords.add(t);
       return (opened = true);
     });
     for (const [, c, n] of joins.sort((p, q) => p[0] - q[0])) {

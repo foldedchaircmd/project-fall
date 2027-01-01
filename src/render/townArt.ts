@@ -211,6 +211,30 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     }
   }
 
+  // Crossings, as 2:1 tile diamonds over the river strokes and mountain art. Roads and towns still draw on top.
+  const diamond = (x: number, y: number, half: number, color: string) => {
+    ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(X(x - half, y - half), Y(x - half, y - half));
+    for (const [du, dv] of [[half, -half], [half, half], [-half, half]]) ctx.lineTo(X(x + du, y + dv), Y(x + du, y + dv));
+    ctx.fill();
+  };
+  if (s > 1) {
+    // Mountain pass: a worn dirt trail.
+    for (const t of a.passes ?? []) {
+      const c = center(t);
+      if (!onGround(c.x, c.y, 2 * s)) continue;
+      diamond(c.x, c.y, 0.65, "#a58a5c"); diamond(c.x - 0.1, c.y - 0.1, 0.4, "#c3ac7e");
+    }
+    // Ford: a pale bank wide enough to break the river, with stepping stones lit from the upper left.
+    for (const t of a.fords ?? []) {
+      const c = center(t);
+      if (!onGround(c.x, c.y, 2 * s)) continue;
+      diamond(c.x, c.y, 0.85, "#d8cba8");
+      if (s > 4) for (const [du, dv] of [[-0.35, 0.1], [0.05, -0.05], [0.4, -0.25]]) {
+        diamond(c.x + du + 0.05, c.y + dv + 0.05, 0.14, "#6f6757"); diamond(c.x + du, c.y + dv, 0.11, "#a89e88");
+      }
+    }
+  }
+
   // Fields lie under everything else.
   if (detail) for (const [id, town] of a.towns.entries()) {
     const at = a.settlements[id], c = center(at.tile);

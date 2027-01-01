@@ -411,3 +411,11 @@ Unfinished / limits
 - Geography tests unchanged and passing. Checks: typecheck OK, build OK, 102 passed, 0 skipped.
 - Unverified in a browser: marching to an enemy, how passes look, load time. Fords are invisible (the river line is still drawn over them).
 - Next: draw fords and passes so the player can see them; consider more than the minimum number of crossings.
+
+## Session 5 — fords and passes drawn (isometric)
+- Crossing tiles are now recorded by `openCrossings`: `admin.passes`, `admin.fords`.
+- Drawn in `drawTowns` (`src/render/townArt.ts`) as 2:1 tile diamonds: fords pale bank with stepping stones over the river; passes a dirt trail over the mountain art. Roads and towns draw on top.
+- Style rule from the player: sprites and markers are isometric top-down, matching `buildingArt.ts`.
+- Checks: typecheck OK, build OK, 102 passed, 0 skipped. No test changes.
+- Not seen in a browser: ford covers the river cleanly, pass markers read as trails, isolated pass tiles do not look like stray patches, far-zoom appearance.
+- Next (player decides after looking): tune crossing count, or move to another feature.
