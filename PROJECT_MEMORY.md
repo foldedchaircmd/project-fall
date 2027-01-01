@@ -393,3 +393,12 @@ Unfinished / limits
 - Checks: typecheck OK, build OK, tests 100 passed, 1 skipped (geography 4 passed).
 - Player verification pending: army size across zoom, hover/stack list, HUD drag/close/reopen in battle, towns off rivers.
 - Next: Session 3. Review `conquest.ts` first, since city capture may already exist, then unskip the tiny-map test.
+
+## Session 3 — sieges verified, tiny-map test still blocked
+- Siege code: `src/sim/conquest.ts` (`tickSieges`, `decide`, `resolveCapture`; loot, sack, occupy, raze), UI `src/ui/occupation.ts`. `tests/conquest.test.ts` covers occupy and raze via `resolveCapture`; the `tickSieges` trigger, loot and sack have no direct test.
+- City capture was not the blocker, nor was opening peace (4800 of 30,000 ticks).
+- Blocker: `findPath` treats mountains and unbridged rivers as impassable, and seed 3 capitals are cut off by each one independently. Armies never leave home.
+- Same check on seeds 1-12 at 480x270 with 6 nations (4-neighbour tile flood, no bridges): 108 of 116 same-landmass capital pairs unreachable. This affects the player too.
+- Experiment (reverted): with both barriers passable, seed 3 ends at tick 18831 by domination.
+- Not done: no fallback through barriers, because `tests/geography.test.ts` requires no route across a full wall or unbridged river.
+- Next (player to decide): map generation adds mountain passes and river fords (recommended; keeps pathfinding rules), or relax the rules when no other route exists.

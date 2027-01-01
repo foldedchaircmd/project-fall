@@ -336,7 +336,7 @@ describe("world lifecycle", () => {
   });
 
 
-  // Blocked until city capture lands (Session 3): equal AIs stalemate.
+  // Blocked: on seed 3, mountains and unbridged rivers each cut the capitals off, so no army can march (see PROJECT_MEMORY.md).
   it.skip("match reaches a conclusion eventually (tiny map)", () => {
     const world = createWorld({ seed: 3, playerName: "You", opponents: 2, width: 120, height: 80 });
     for (let i = 0; i < 30_000 && world.phase === "running"; i++) tickWorld(world);
