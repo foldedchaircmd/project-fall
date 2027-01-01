@@ -416,6 +416,39 @@ export function drawTowns(ctx: CanvasRenderingContext2D, w: World, cam: Camera, 
     }
   }
 
+  // Town bridges: a deck from bank to bank, heavier with each tier, lit from the upper left.
+  if (s > 2) for (const town of a.towns) {
+    if (!town?.bridge?.tier) continue;
+    const { tier, tile, banks } = town.bridge, mid = center(tile);
+    if (!onGround(mid.x, mid.y, 6 * s)) continue;
+    const [from, to] = banks.map((t) => { const c = center(t); return S(c.x, c.y); });
+    const wide = s * [1, 1.2, 1.3][tier - 1], len = Math.hypot(to[0] - from[0], to[1] - from[1]);
+    // Unit normal of the deck, turned to face the lower side of the screen.
+    let nx = (from[1] - to[1]) / len, ny = (to[0] - from[0]) / len;
+    if (ny < 0) { nx = -nx; ny = -ny; }
+    const strip = (off: number, thick: number, color: string) => {
+      ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, thick); ctx.beginPath();
+      ctx.moveTo(from[0] + nx * off, from[1] + ny * off); ctx.lineTo(to[0] + nx * off, to[1] + ny * off); ctx.stroke();
+    };
+    const [edge, deck] = [["#4d3a24", "#c79c63"], ["#33261a", "#8a6038"], ["#4f4a40", "#a89e88"]][tier - 1];
+    ctx.lineCap = "butt";
+    strip(0, wide, edge);
+    strip(-wide * 0.05, wide * 0.65, deck);
+    if (tier === 2) {
+      ctx.fillStyle = "#c79c63";
+      for (const f of [0.1, 0.5, 0.9]) for (const side of [-0.45, 0.45])
+        ctx.fillRect(from[0] + (to[0] - from[0]) * f + nx * wide * side - s * 0.08, from[1] + (to[1] - from[1]) * f + ny * wide * side - s * 0.25, s * 0.16, s * 0.3);
+    } else if (tier === 3) {
+      // Arch shadow in the downstream face, then a parapet along each side.
+      ctx.fillStyle = "#2c4d63"; ctx.beginPath();
+      ctx.ellipse((from[0] + to[0]) / 2 + nx * wide * 0.5, (from[1] + to[1]) / 2 + ny * wide * 0.5, len * 0.18, s * 0.22, Math.atan((to[1] - from[1]) / (to[0] - from[0])), Math.PI, Math.PI * 2);
+      ctx.fill();
+      strip(-wide * 0.45, s * 0.2, "#d8cba8");
+      strip(wide * 0.45, s * 0.2, "#6f6757");
+    }
+    ctx.lineCap = "round";
+  }
+
   // Carts shuttle along finished, open roads; bigger towns send more.
   if (detail) for (const r of a.roads) {
     if (!r?.finished || !r.open) continue;

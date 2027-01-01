@@ -263,13 +263,14 @@ export function mayEnter(w: World, country: number, tile: number, leaving = -1):
   return !!x && (x.by !== country || w.tick >= x.from);
 }
 
-/** Crossings made by built stretches of road: each bank maps to the banks its bridges reach. */
+/** Crossings made by town bridges and built stretches of road: each bank maps to the banks its bridges reach. */
 function bridges(w: World) {
   const banks = new Map<number, number[]>(), deck = new Map<number, number[]>(), wet = w.admin.wet!, { width } = w.grid;
   const join = (a: number, b: number) => {
     banks.set(a, [...(banks.get(a) ?? []), b]); banks.set(b, [...(banks.get(b) ?? []), a]);
     clearLine(width, a, b, (t) => { if (wet.has(t)) deck.set(t, [a, b]); return true; });
   };
+  for (const t of w.admin.towns) if (t?.bridge?.tier) join(...t.bridge.banks); // stays open during an upgrade
   for (const r of w.admin.roads) if (r) for (let i = 0; i < (r.finished ? r.path.length - 1 : Math.floor(r.done)); i++) {
     if (clearLine(width, r.path[i], r.path[i + 1], (t) => !wet.has(t))) continue;
     let bank = r.path[i], over = false;

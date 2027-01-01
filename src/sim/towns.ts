@@ -1,4 +1,5 @@
 import { fromIso } from "../render/iso";
+import { gold } from "./ledger";
 import { openCrossings } from "./military";
 import { TUNING } from "./tuning";
 import { cultureProfile, landmarkLook, type Style } from "./culture";
@@ -12,7 +13,11 @@ import type { World } from "./world";
 export type Kind = "hall" | "house" | "market" | "workshop" | "barn" | "hut" | "mine" | "granary" | "barracks" | "academy" | "guildHall" | "monument";
 export interface Spot { x: number; y: number }
 export interface Built extends Spot { kind: Kind; at: number; stage?: number; look?: number; turn?: boolean; door?: [number, number]; style?: Style; family?: string; /** Fields only: tick of the last growth stage, and flooded beds. */ grew?: number; paddy?: boolean }
-export interface Town { clip?: string; great?: Spot; /** Next rebuild; kept apart so upgrades never slow new building. */ renew?: number; construction?: import("./settlementBuildings").BuildingConstruction; walled?: boolean; revision?: number; culture?: string; family?: string; districtSeed?: number; layout: Layout; streets: Line[]; slots: (Spot & { door?: [number, number] })[]; plots: Spot[]; buildings: Built[]; fields: Built[]; works: Built[]; tier: number; next: number; nextField: number; target: number }
+/** A town's own river crossing. tier is the finished deck (0 while the first is unbuilt); finishes is set while the next one is going up. */
+export interface Bridge { tier: number; tile: number; banks: [number, number]; finishes?: number }
+/** Log, wood, stone. Bridge tier n also needs a town of tier n. */
+export const BRIDGE_TIERS = [{ gold: 100, timber: 5, ticks: 600 }, { gold: 200, timber: 15, ticks: 900 }, { gold: 400, timber: 30, ticks: 1200 }];
+export interface Town { bridge?: Bridge; clip?: string; great?: Spot; /** Next rebuild; kept apart so upgrades never slow new building. */ renew?: number; construction?: import("./settlementBuildings").BuildingConstruction; walled?: boolean; revision?: number; culture?: string; family?: string; districtSeed?: number; layout: Layout; streets: Line[]; slots: (Spot & { door?: [number, number] })[]; plots: Spot[]; buildings: Built[]; fields: Built[]; works: Built[]; tier: number; next: number; nextField: number; target: number }
 export interface Road { from: number; to: number; path: number[]; done: number; finished: boolean; open: boolean; wear: number; level: number }
 
 /** 0 faint track, 1 dirt, 2 packed, 3 paved (which also needs development). */
@@ -253,6 +258,48 @@ export const crowded = (w: World, tile: number) => w.admin.settlements.some((s) 
 
 const note = (w: World, country: number, text: string) => { if (country === 0) w.admin.notices.push(text); };
 
+/** Where one of the town's own streets meets a river with its own dry ground on both banks; the nearest to the centre. */
+function streetCrossing(w: World, s: Settlement, town: Town): Bridge | undefined {
+  const c = xy(w, s.tile), width = w.grid.width, wet = w.admin.wet!;
+  let best: Bridge | undefined, nearest = 12; // tiles from the centre
+  for (const line of town.streets) {
+    let bank = -1;
+    for (const p of along(line, 0.5)) {
+      const q = fromIso(p[0], p[1]), t = tileAt(w, Math.floor(c.x + 0.5 + q.x), Math.floor(c.y + 0.5 + q.y));
+      if (wet.has(t)) continue;
+      if (!solid(w, t) || w.grid.owner.get(t) !== s.country) { bank = -1; continue; }
+      if (bank >= 0) {
+        const deck: number[] = [];
+        const spans = clearLine(width, bank, t, (u) => { if (wet.has(u)) deck.push(u); return wet.has(u) || solid(w, u); });
+        const tile = deck[deck.length >> 1], a = xy(w, bank), b = xy(w, t);
+        const far = deck.length ? Math.hypot(xy(w, tile).x - c.x, xy(w, tile).y - c.y) : Infinity;
+        if (spans && far < nearest && Math.hypot(a.x - b.x, a.y - b.y) <= 5) { nearest = far; best = { tier: 0, tile, banks: [bank, t] }; }
+      }
+      bank = t;
+    }
+  }
+  return best;
+}
+
+/** The town starts its bridge, then improves it as it grows, whenever the country can pay. */
+export function tickBridge(w: World, s: Settlement, town: Town): void {
+  // Looking for a crossing walks every street, so only do it every few seconds.
+  if (!town.bridge && (town.tier < 1 || (w.tick + s.id) % 50 || !(town.bridge = streetCrossing(w, s, town)))) return;
+  const b = town.bridge!;
+  if (b.finishes !== undefined) {
+    if (w.tick < b.finishes) return;
+    delete b.finishes;
+    b.tier++;
+    note(w, s.country, b.tier === 1 ? `Bridge completed in ${s.name}` : `Bridge improved to ${b.tier === 2 ? "Wood" : "Stone"} in ${s.name}`);
+    return;
+  }
+  const next = BRIDGE_TIERS[b.tier], c = w.admin.countries[s.country];
+  if (!next || town.tier <= b.tier || c.treasury < next.gold || c.eco.stock.timber < next.timber) return;
+  gold(c, "bridge", -next.gold);
+  c.eco.stock.timber -= next.timber;
+  b.finishes = w.tick + next.ticks;
+}
+
 /** Ten times a second: one more building, field or stretch of road when due. */
 export function tickTowns(w: World): void {
   const a = w.admin;
@@ -269,6 +316,7 @@ export function tickTowns(w: World): void {
     const pros = s.prosperity ?? 0, dev = p.development;
     const tier = people >= (capital ? 40 : 60) && pros >= 85 && dev >= 4 ? 4 : people >= 25 && pros >= 80 && dev >= 3 ? 3 : people >= 12 && pros >= 50 && dev >= 2 ? 2 : people >= 4 && pros >= 20 ? 1 : 0;
     town.tier = tier;
+    tickBridge(w, s, town);
     const culture = a.countries[s.country].culture ?? w.players[s.country]?.name ?? "unknown";
     const profile = cultureProfile(culture);
     const style = profile.style;
