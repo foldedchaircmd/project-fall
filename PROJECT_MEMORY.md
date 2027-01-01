@@ -419,3 +419,34 @@ Unfinished / limits
 - Checks: typecheck OK, build OK, 102 passed, 0 skipped. No test changes.
 - Not seen in a browser: ford covers the river cleanly, pass markers read as trails, isolated pass tiles do not look like stray patches, far-zoom appearance.
 - Next (player decides after looking): tune crossing count, or move to another feature.
+
+## Session 9b — Population floor pacing (2027-01-01, commit 44a9129)
+
+### Change
+`TUNING.growthFloor` 4 -> 2 (`src/sim/tuning.ts`). The floor is the least population base a growing town counts as, so lowering it slows towns under 40,000 people.
+
+### Measurement
+Method: AI towns only, seed 11, standard, 480x270 procedural, 8 opponents, 18 minors, 20 min simulated. Median time from when each town appears, over towns that reached the size (count in brackets). Do not compare with figures measured another way, such as the 9a figures (10k 83s, city 18 min).
+
+| Reach | Floor 4 | Growth rate halved (floor 4) | Floor 2 |
+|---|---|---|---|
+| 10k | 45s (31) | 90s (29) | 90s (31) |
+| 40k | 287s (29) | 632s (24) | 472s (27) |
+| 120k | 667s (26) | none | 886s (20) |
+| 250k | 915s (16) | none | 1087s (9) |
+
+Fewer towns reach 250k within the window at floor 2, so the median understates the delay. Match length was not measured.
+
+### Checks (floor 2)
+Typecheck OK, build OK, 102 tests passed. Not checked in a browser.
+
+### For Session 7 (bridges)
+Road bridges already exist: `bridges()` in `src/sim/military.ts` derives river crossings from built road stretches in `admin.roads`. Town bridges should feed that mechanism instead of removing tiles from `admin.wet`.
+
+## Session 6 — Clip town ground to borders / rivers / coast (2027-01-01)
+- Fixed: `townLayer` erases all flat ground (dirt, streets, square, paths) on tiles that fail `buildable()` (new `offGround` in `src/render/townArt.ts`). The cache key now includes those tiles, so border changes redraw.
+- Plaza: clipped per tile (option A). The fountain is skipped if it would touch a blocked tile.
+- Inter-city roads: not changed; they are drawn in world coordinates.
+- River-overlap cause: not lazy rivers (`foundSettlement` calls `ensureRivers` first). Town layout offsets are drawn as projected (screen) units but `src/sim/towns.ts` checks them as tile offsets. Seed 11 at 700s: 20 of 156 buildings drawn on blocked tiles, 2 by the sim's own check.
+- Next fix needed: convert offsets with `fromIso` in the sim's `buildable` calls for buildings, streets, plots and slots, and in the garden `blocked` check in `townArt.ts`. Fields and works already use tile offsets.
+- Checks: typecheck OK, build OK, 102 tests passed. Headless render of one coastal town; not seen in a browser.

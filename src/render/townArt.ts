@@ -1,4 +1,4 @@
-import { onOwnGround } from "../sim/towns";
+import { buildable, onOwnGround } from "../sim/towns";
 import { paintBuilding, type Art } from "./buildingArt";
 import { drawWalls } from "./wallArt";
 import type { Style } from "../sim/culture";
@@ -10,7 +10,7 @@ import { drawProp, drawTeam, dirtTile } from "./propArt";
 import { cartCount, MATURE, SCAFFOLD, type Town, type Kind, type Road } from "../sim/towns";
 import type { World } from "../sim/world";
 import type { Camera } from "./renderer";
-import { groundTransform, isoX, isoY } from "./iso";
+import { fromIso, groundTransform, isoX, isoY } from "./iso";
 
 /** Sprite canvas in art pixels; on the map 28 of them span a tile, so roofs may rise above the plot. */
 const ART_PX: Record<Kind, [number, number]> = { house: [70, 98], market: [70, 82], workshop: [70, 90], barn: [70, 82], hall: [106, 126], guildHall: [106, 126], granary: [70, 86], barracks: [70, 86], academy: [70, 86], monument: [124, 120], hut: [38, 36], mine: [38, 36] };
@@ -39,14 +39,16 @@ type Layer = { key: string; canvas: HTMLCanvasElement; x: number; y: number; w: 
 function townLayer(w: World, town: Town, id: number, blocked: (u: number, v: number) => boolean): Layer {
   const done = town.buildings.filter((b) => w.tick - b.at >= SCAFFOLD).sort((p, q) => p.y - q.y);
   const key = JSON.stringify([id, town.tier, town.walled, town.culture ?? null, town.family ?? null, town.revision ?? 0, done.map((b) => [b.x, b.y, b.kind, b.stage ?? 0, b.look ?? 0, b.turn ?? false, b.style ?? "classical", b.family ?? null, b.door ?? null])]);
-  let layer = layers.get(town);
-  if (layer?.key === key) return layer;
-  const canvas = layer?.canvas ?? document.createElement("canvas");
   // Only as large as the town has grown.
   const x0 = Math.min(-7.5, ...town.buildings.map((b) => b.x - 4)), y0 = Math.min(-5.5, ...town.buildings.map((b) => b.y - 4));
   const wide = Math.max(7.5, ...town.buildings.map((b) => b.x + 4)) - x0, high = Math.max(5.5, ...town.buildings.map((b) => b.y + 3.5)) - y0;
+  const blockedGround = offGround(w, w.admin.settlements[id], x0, y0, x0 + wide, y0 + high);
+  let layer = layers.get(town);
+  const fullKey = key + blockedGround.join(";");
+  if (layer?.key === fullKey) return layer;
+  const canvas = layer?.canvas ?? document.createElement("canvas");
   canvas.width = Math.ceil(wide * PX); canvas.height = Math.ceil(high * PX); // also clears it
-  layer = { key, canvas, x: x0, y: y0, w: canvas.width / PX, h: canvas.height / PX };
+  layer = { key: fullKey, canvas, x: x0, y: y0, w: canvas.width / PX, h: canvas.height / PX };
   layers.set(town, layer);
   const g = canvas.getContext("2d")!;
   g.imageSmoothingEnabled = false;
@@ -84,10 +86,19 @@ function townLayer(w: World, town: Town, id: number, blocked: (u: number, v: num
   // A footpath from each street to its plot.
   g.lineWidth = 0.22 * PX;
   for (const b of done) if (b.door) { g.beginPath(); g.moveTo(X(b.door[0]), Y(b.door[1])); g.lineTo(X(b.x), Y(b.y + 0.6)); g.stroke(); }
+  // Cut every flat mark (dirt, streets, square, paths) off river, sea, mountain and foreign tiles.
+  g.globalCompositeOperation = "destination-out"; g.fillStyle = "#000";
+  for (const [u, v] of blockedGround) {
+    g.beginPath();
+    for (const [du, dv] of [[0, 0], [1, 0], [1, 1], [0, 1]]) g.lineTo(X(isoX(u + du, v + dv)), Y(isoY(u + du, v + dv)));
+    g.fill();
+  }
+  g.globalCompositeOperation = "source-over";
   const walls = (front: boolean) => { if (town.walled) drawWalls(g, w, id, town, done, X, Y, PX, front); };
   walls(false);
   // Towns without a hall gather round a stone fountain.
-  if (done.length > 2 && !done.some((b) => b.kind === "hall")) {
+  const dry = [[0, 0], [-1.5, 0], [1.5, 0], [0, -0.75], [0, 0.75]].every(([x, y]) => { const t = fromIso(x, y); return !blockedGround.some(([u, v]) => u === Math.floor(t.x + 0.5) - 0.5 && v === Math.floor(t.y + 0.5) - 0.5); });
+  if (dry && done.length > 2 && !done.some((b) => b.kind === "hall")) {
     const oval = (c: string, y: number, rx: number, ry: number) => { g.fillStyle = c; g.beginPath(); g.ellipse(X(0), Y(0) + y, rx, ry, 0, 0, 7); g.fill(); };
     oval("#3a2a1c55", 6, 26, 13); oval("#8d8676", 2, 22, 12); oval("#d8d0bc", -2, 22, 12); oval("#4f86b0", -2, 16, 8);
     g.fillStyle = "#8d8676"; g.fillRect(X(0) - 3, Y(0) - 20, 6, 20); oval("#d8d0bc", -20, 8, 4); oval("#b8953e", -25, 3, 3);
@@ -141,6 +152,17 @@ function townLayer(w: World, town: Town, id: number, blocked: (u: number, v: num
   g.shadowColor = "transparent";
   walls(true);
   return layer;
+}
+
+/** Tiles under the town layer that its ground may not cover, as offsets from the town's centre point. The layer is in projected units. */
+export function offGround(w: World, home: { tile: number; country: number }, left: number, top: number, right: number, bottom: number): [number, number][] {
+  const corners = [fromIso(left, top), fromIso(right, top), fromIso(left, bottom), fromIso(right, bottom)];
+  const us = corners.map((c) => c.x), vs = corners.map((c) => c.y);
+  const cx = (home.tile % w.grid.width) + 0.5, cy = Math.floor(home.tile / w.grid.width) + 0.5, out: [number, number][] = [];
+  for (let v = Math.floor(Math.min(...vs) + cy); v <= Math.max(...vs) + cy; v++) for (let u = Math.floor(Math.min(...us) + cx); u <= Math.max(...us) + cx; u++) {
+    if (!buildable(w, home.country, u, v, 0, 0)) out.push([u - cx, v - cy]);
+  }
+  return out;
 }
 
 /** One trodden footprint under the whole town: plots, lanes and streets merged, with pixel edges. */
