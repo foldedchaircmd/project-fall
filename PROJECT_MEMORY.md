@@ -361,3 +361,35 @@ Unfinished / limits
 - Checked in headless Chromium at 1280x720 and 390x800. Not yet verified by the player.
 
 - Session 2 step 0: skipped `match reaches a conclusion eventually (tiny map)` in tests/sim.test.ts; unskip once city capture exists (Session 3). 94 passed, 1 skipped.
+
+
+## Population classes, regions, conquest, economy (2026-12-31)
+- Stalled towns: growth was purely proportional to a population of ~0.5. Now `TUNING.growthFloor`, faster growth, prosperity rises when stable, `incomePerPop` 0.3, `crownRents` 1.5, barracks 900 gold with no iron.
+- `troops` is now the settler pool (UI: Settlers). It cannot take land from nations that have towns.
+- Recruits come from per-town noble/citizen/commoner pools (`classPool`); casualties refill only at friendly towns for gold.
+- `src/sim/regions.ts`: fixed regions; founding claims unclaimed region land; a region transfers when one nation holds all its towns.
+- `src/sim/conquest.ts`: garrison battle, short siege, loot / sack / occupy / raze. `src/ui/occupation.ts`: the choice (pauses the match).
+- AI marches on towns; no AI war declarations for the first 8 minutes (pact betrayals can still happen).
+- Not done: naval transport, town art for ruins beyond a map cross, separate unrest/revolt system. Not browser-verified (player's job). The tiny-map conclusion test failed before this work too.
+- Next: player's browser feedback on sieges, pacing and balance.
+
+## Session 2 — sprite dark rect, zoom scaling, tactical HUD rework (2026-12-31)
+- Dark rectangle: the camp ground slab in armyArt.ts (camping armies only). Now a round earth patch; palisade and tents kept. Town sprites had no such rect.
+- Zoom: sprite unit was clamped 2..3.5. Now 2 * min(2.5, scale/10). Scale < 0.6 hides armies; < 1.5 shows a pennant.
+- HUD: moved to src/ui/tacticalHud.ts; drag (frontline.tacticalHud.pos), close (frontline.tacticalHud.open), top-right pill reopens. Default left 372px clears the side window.
+- Groups: ArmyPanel has no group slots on this branch, so the tactical slots stay, with a tooltip.
+- claude/geographic-restrictions has 5 unmerged commits, incl. fcd9953 (zoom-aware army markers, hover/stack list, HUD only in battle). Merged below.
+- Baseline and after: typecheck OK, build OK, 94 passed / 1 skipped.
+- Unverified in a browser: camp look, army size per zoom, HUD drag/close/overlap.
+- Player: smaller sprites at mid-zoom wanted ("I like seeing more armies").
+- Unverified by player: dark rect on towns (only the camp-army cause was confirmed), control group UI duplication if any.
+
+## Merge: geographic-restrictions into frontline (2026-12-31)
+- Merged `claude/geographic-restrictions` (5 commits) into `frontline/initial-playable-engine-20261227`.
+- Brought in: geography rules and `tests/geography.test.ts`; zoom-aware marks (`zoom.ts`, `settlementMarks.ts`, hover/stack list); also population classes, regions and town sieges with occupy/raze (8f2cbea, `conquest.ts`) and opening peace (063d373).
+- `armyArt.ts`: kept the geography marker system (smaller when zoomed out). Added hidden below 0.6 and kept Session 2's round camp patch. Replaces Session 2 scaling: small standard when far, column from scale 6-9, sprite unit 1.6-3.5; `ARMY_PENNANT_SCALE` is now 7.5 and only places tactical bars.
+- `tactical.css`: kept Session 2's position (a centred transform would break dragging).
+- HUD: window and reopen pill show only while fighting; a closed window stays closed (`setFighting`).
+- Checks: typecheck OK, build OK, tests 100 passed, 1 skipped (geography 4 passed).
+- Player verification pending: army size across zoom, hover/stack list, HUD drag/close/reopen in battle, towns off rivers.
+- Next: Session 3. Review `conquest.ts` first, since city capture may already exist, then unskip the tiny-map test.

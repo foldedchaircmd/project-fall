@@ -15,6 +15,9 @@ export class TacticalHud {
   private grab: { dx: number; dy: number } | null = null;
   private pos: { x: number; y: number } | null = null;
 
+  private open = true;
+  private fighting = false;
+
   constructor() {
     this.root.className = "tactical-hud";
     this.root.innerHTML = `
@@ -71,10 +74,23 @@ export class TacticalHud {
   }
 
   private setOpen(open: boolean): void {
-    this.root.hidden = !open;
-    this.pill.hidden = open;
+    this.open = open;
+    this.sync();
     write(LS_OPEN, open ? "1" : "0");
     if (open) this.onResize();
+  }
+
+  /** The window and its reopen pill are only on screen during a fight; closing it still sticks. */
+  setFighting(fighting: boolean): void {
+    if (fighting === this.fighting) return;
+    this.fighting = fighting;
+    this.sync();
+    if (fighting) this.onResize();
+  }
+
+  private sync(): void {
+    this.root.hidden = !(this.open && this.fighting);
+    this.pill.hidden = this.open || !this.fighting;
   }
 
   /** Keeps the header reachable whatever the screen size. */

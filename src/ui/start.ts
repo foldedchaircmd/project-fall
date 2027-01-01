@@ -26,6 +26,7 @@ export interface StartOptions {
 
 /** Patch notes, newest first. */
 const ANNALS: [string, string, string[]][] = [
+  ["31 December 2026", "Cities and conquest", ["Recruits come from each town's nobles, citizens and commoners, and losses are only replaced at your towns.", "Enemy towns must be taken by an army: loot, occupy or raze them.", "A region changes hands only when all its towns have fallen.", "Small and lonely towns now grow, and pay more."]],
   ["30 December 2026", "The war table", ["A new main menu.", "Your troops are now raised from your people, and the dead stay dead.", "Armies that meet now fight battles, with flanks, reserves and pursuit.", "The gold readout counts crown rents and army wages."]],
   ["29 December 2026", "Towns and peoples", ["Settlements grow through five stages, from camp to metropolis.", "Classical, eastern and timber building styles.", "Walls for larger towns and a monument for each city."]],
 ];

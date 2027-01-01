@@ -1,6 +1,8 @@
 import { populationLabel } from "../sim/admin";
 import { fieldedMen, menOf } from "../sim/military";
 import { MILITARY } from "../sim/units";
+import { TUNING } from "../sim/tuning";
+import { besiegerText, regionText } from "./occupation";
 import { hireMercenaries, MERC_PRICE, MERC_TROOPS } from "../sim/gold";
 /** Dock buttons, town page, national priority and short notices for the human player. */
 import "./admin.css";
@@ -79,7 +81,7 @@ export class AdminPanel {
     const w = this.world, a = w.admin, state = a.countries[0], eco = state.eco;
     for (const text of a.notices.splice(0)) this.notice(text);
     const set = (id: string, text: string) => { const el = document.getElementById(id); if (el && el.textContent !== text) el.textContent = text; };
-    const rents = state.capital === null ? 2 : 0.5;
+    const rents = state.capital === null ? 2 : TUNING.crownRents;
     const wages = w.military.armies.reduce((n, x) => n + (x.country === 0 ? menOf(x.regiments) * MILITARY.pay : 0), 0);
     const net = state.income + rents - state.upkeep - wages;
     set("stat-gold", `${Math.floor(state.treasury)} ${net >= 0 ? "+" : ""}${net.toFixed(1)}/s`);
@@ -89,14 +91,14 @@ export class AdminPanel {
     const tip = (id: string, text: string) => { const box = document.getElementById(id)?.closest<HTMLElement>(".stat"); if (box && box.title !== text) box.title = text; };
     tip("stat-gold", `Per second\nTax +${state.income.toFixed(1)}\n${state.capital === null ? "Settling stipend" : "Crown rents"} +${rents}\nUpkeep -${state.upkeep.toFixed(1)}\nArmy wages -${wages.toFixed(1)}\n\nSo far\n` + Object.entries(state.ledger ?? {}).map(([k, v]) => `${k}: ${v >= 0 ? "+" : ""}${Math.round(v)}`).join("\n"));
     tip("stat-people", `Civilians: ${civilians.toLocaleString("en-US")}\nSoldiers: ${soldiers.toLocaleString("en-US")}\nUp to ${MILITARY.serveShare * 100}% can be under arms`);
-    tip("stat-troops", `Ready: ${Math.floor(you.troops)}\nAttacking: ${Math.floor(you.committed)}\nIn regiments and training: ${fielded}\nNew troops are drawn from civilians`);
+    tip("stat-troops", `Ready: ${Math.floor(you.troops)}\nAttacking: ${Math.floor(you.committed)}\nIn regiments and training: ${fielded}\nSettlers and recruits are drawn from civilians`);
     set("stat-food", eco.stock.food <= 0 ? "None left!" : eco.flow.food < 0 ? (eco.stock.food < 20 ? "Running low" : "Dropping") : "Plenty");
     if (this.side.busy) return; // do not replace controls mid-click or mid-drag
 
     const founded = state.capital !== null;
     const wars = warsOf(w, 0).length, offers = w.offers.length;
     const armies = w.military.armies.filter((x) => x.country === 0).length;
-    this.paint(this.actions(), `<button data-act="merc" ${this.world.admin.countries[0].treasury < MERC_PRICE ? "disabled" : ""}>Mercenaries: ${MERC_TROOPS} troops (${MERC_PRICE} gold)</button><button data-act="found" class="main">${this.placing ? "Cancel" : founded ? `Found town (${cityCost(w, 0)} gold)` : `Found capital (${Math.floor(this.world.admin.countries[0].treasury)}/${cityCost(this.world, 0)} gold)`}</button>`
+    this.paint(this.actions(), `<button data-act="merc" ${this.world.admin.countries[0].treasury < MERC_PRICE ? "disabled" : ""}>Sponsor colonists: ${MERC_TROOPS} settlers (${MERC_PRICE} gold)</button><button data-act="found" class="main">${this.placing ? "Cancel" : founded ? `Found town (${cityCost(w, 0)} gold)` : `Found capital (${Math.floor(this.world.admin.countries[0].treasury)}/${cityCost(this.world, 0)} gold)`}</button>`
       + `<button data-act="priority" aria-expanded="${this.priority}">Priority</button>`
       + button("root", 0, `Diplomacy${wars ? ` ⚔${wars}` : ""}${offers ? ` (${offers} ${offers === 1 ? "offer" : "offers"})` : ""}`, `data-view="diplomacy"`)
       + (armies ? button("root", 0, `⚑ Armies (${armies})`, `data-view="armies"`) : "")
@@ -107,8 +109,10 @@ export class AdminPanel {
   private townPage(id: number): Page | null {
     const w = this.world, a = w.admin, state = a.countries[0];
     const s = a.settlements[id];
-    const p = s && s.country === 0 ? a.provinces[s.province] : undefined;
-    if (!s || !p) return null;
+    if (!s || s.razed || s.country < 0) return null;
+    if (s.country !== 0) return this.foreignTown(id);
+    const p = a.provinces[s.province];
+    if (!p) return null;
     const town = a.towns[s.id];
     const share = a.settlements.filter((o) => o.province === p.id && o.country === 0).length || 1;
     const last = town?.buildings[town.buildings.length - 1];
@@ -133,7 +137,8 @@ export class AdminPanel {
     const open = this.more === s.id;
     return {
       title: `${state.capital === s.id ? "★ " : ""}${s.name}`,
-      body: `<p class="muted">${state.capital === s.id ? "Capital " : ""}${TIERS[town?.tier ?? 0]}</p>
+      body: `<p class="muted">${state.capital === s.id ? "Capital " : ""}${TIERS[town?.tier ?? 0]}${(s.unrestUntil ?? 0) > w.tick ? ` · unrest ${Math.ceil((s.unrestUntil! - w.tick) / 10)}s` : ""}</p>
+      <p>${regionText(w, s.tile)}${besiegerText(w, s.id)}</p>
       <dl class="facts"><div><dt>Civilians</dt><dd>${populationLabel(s)}</dd></div><div><dt>Prosperity</dt><dd>${Math.round(s.prosperity ?? 0)}%</dd></div><div><dt>Gold / s</dt><dd>${((p.income * (1 - p.autonomy)) / share).toFixed(1)}</dd></div></dl>
       <div class="jobs">${work.map(([k, , color]) => `<i style="background:${color};width:${(jobs![k] / total) * 100}%"></i>`).join("")}</div>
       <p class="legend">${work.map(([, label, color]) => `<span><i class="swatch-s" style="background:${color}"></i>${label}</span>`).join("")}</p>
@@ -143,6 +148,18 @@ export class AdminPanel {
         ${into ? button("merge", p.id, `Join ${into.name}`) : ""}</div>` : ""}
       <p class="build-current">${currentBuild}</p><h4>Construct buildings</h4><div>${buildings}</div>`,
       actions: button("more", s.id, "More", `aria-expanded="${open}"`) + button("invest", p.id, "Invest 25 gold", `class="main" ${state.treasury < 25 ? "disabled" : ""}`),
+    };
+  }
+
+  /** What can be seen of another nation's town. */
+  private foreignTown(id: number): Page {
+    const w = this.world, s = w.admin.settlements[id], town = w.admin.towns[id], garrison = w.military.garrisons[id] ?? [];
+    return {
+      title: s.name,
+      body: `<p class="muted">${w.players[s.country].name} · ${TIERS[town?.tier ?? 0]}${town?.walled ? " · walled" : ""}</p>
+        <dl class="facts"><div><dt>Civilians</dt><dd>${populationLabel(s)}</dd></div><div><dt>Garrison</dt><dd>${menOf(garrison).toLocaleString("en-US")}</dd></div></dl>
+        <p>${regionText(w, s.tile)}${besiegerText(w, id)}</p>
+        <p class="muted">Declare war, then march an army here to take it.</p>`,
     };
   }
 

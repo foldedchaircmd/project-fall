@@ -123,15 +123,5 @@ export function drawLabels(ctx: CanvasRenderingContext2D, w: World, cam: Cam): v
     }
     ctx.restore();
   }
-  ctx.globalAlpha = far;
-  if (far > 0) for (const town of w.admin.settlements) {
-    if (town.country < 0) continue;
-    if (w.admin.countries[town.country].capital === town.id) continue; // handled by capitalLabels.ts
-    const tx = (town.tile % w.grid.width) + 0.5, ty = Math.floor(town.tile / w.grid.width) + 0.5;
-    const x = X(tx, ty), y = Y(tx, ty);
-    ctx.beginPath();
-    ctx.arc(x, y, 3.5, 0, 7);
-    ctx.fillStyle = "#fff6d8"; ctx.strokeStyle = "#1d150c"; ctx.lineWidth = 1.2; ctx.closePath(); ctx.fill(); ctx.stroke();
-  }
   ctx.restore();
 }

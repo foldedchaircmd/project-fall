@@ -1,5 +1,7 @@
+import { ensureRivers } from "./towns";
 import { gold } from "./ledger";
 import { moveCivilians } from "./admin";
+import { tickSieges } from "./conquest";
 import { battleRound, pursue } from "./battle";
 import type { Side, RoundEvent } from "./battle";
 import { buildingCount, recruitmentSlots, recruitmentSpeed } from "./settlementBuildings";
@@ -9,11 +11,11 @@ import { buildingCount, recruitmentSlots, recruitmentSpeed } from "./settlementB
  * Civilians are drafted into the nation's one ready pool (player.troops). Attacks and regiments both
  * draw on that pool; cancelling or disbanding returns the survivors to it; the dead stay dead.
  */
-import { Terrain } from "./grid";
+import { Terrain, cellPoint, clearLine } from "./grid";
 import { allied } from "./pacts";
 import { warBetween, warsOf } from "./war";
-import { MILITARY as M, UNITS, TRADITIONS } from "./units";
-import type { UnitType } from "./units";
+import { MILITARY as M, UNITS, TRADITIONS, CLASSES } from "./units";
+import type { PopClass, UnitType } from "./units";
 import type { World } from "./world";
 
 export type Stance = "march" | "forced" | "camp" | "ambush";
@@ -41,6 +43,8 @@ export interface Army {
   engaged: number | null; ambushed: boolean;
   /** Tick until which a retreating army cannot be re-engaged. */
   safeUntil: number;
+  /** Town being assaulted, and seconds held. */
+  siege?: { town: number; held: number };
   /** Men present when the current battle began. */
   entered?: number;
   /** Formation chosen by the player; read by future formation math. */
@@ -48,9 +52,9 @@ export interface Army {
   /** Recent battle rounds from this army's perspective (last 30). */
   recentRounds?: ArmyRound[];
 }
-export interface Military { armies: Army[]; garrisons: Record<number, Regiment[]>; queue: Recruit[]; next: number }
+export interface Military { armies: Army[]; garrisons: Record<number, Regiment[]>; queue: Recruit[]; next: number; /** Fallen towns awaiting the player's decision. */ pending: { army: number; town: number }[] }
 
-export const createMilitary = (): Military => ({ armies: [], garrisons: {}, queue: [], next: 1 });
+export const createMilitary = (): Military => ({ armies: [], garrisons: {}, queue: [], next: 1, pending: [] });
 
 const tileOf = (w: World, a: Army) => Math.floor(a.y) * w.grid.width + Math.floor(a.x);
 export const townPoint = (w: World, town: number) => {
@@ -68,8 +72,35 @@ export const strength = (a: Army) => a.regiments.reduce((n, r) => n + r.men * UN
   * readiness(a) * (1 + a.general.skill * 0.05) * (fortified(a) ? M.campDefence : 1);
 
 const population = (w: World, town: number): { population: number; development: number } | undefined => w.admin.provinces[w.admin.settlements[town].province];
-/** Survivors rejoin the ready pool. */
-const release = (w: World, country: number, men: number) => { w.players[country].troops += men; };
+export const classCap = (w: World, town: number, c: PopClass) => w.admin.settlements[town].population * M.peoplePerPop * CLASSES[c].share * M.classService;
+/** Military-age men of each class a town can still give. */
+export function classPool(w: World, town: number): Record<PopClass, number> {
+  return (w.admin.settlements[town].classes ??= { noble: classCap(w, town, "noble") * 0.6, citizen: classCap(w, town, "citizen") * 0.6, commoner: classCap(w, town, "commoner") * 0.6 });
+}
+/** Survivors go home to their own town if it is still theirs. */
+function release(w: World, town: number, type: UnitType, men: number): void {
+  const s = w.admin.settlements[town];
+  if (s.razed) return;
+  classPool(w, town)[UNITS[type].cls] += men;
+  moveCivilians(w.admin, town, men / M.peoplePerPop);
+}
+
+/** Replace casualties from the town's own classes, for gold. Returns men added. */
+export function refill(w: World, town: number, list: Regiment[], limit = M.refillPerSecond): number {
+  const s = w.admin.settlements[town];
+  if (!s || s.razed || (s.unrestUntil ?? 0) > w.tick) return 0;
+  const pool = classPool(w, town), state = w.admin.countries[s.country];
+  let added = 0;
+  for (const r of list) {
+    const u = UNITS[r.type], take = Math.floor(Math.min(limit, r.maxMen - r.men, pool[u.cls]));
+    const cost = (take / u.men) * u.gold * M.refillCost;
+    if (r.country !== s.country || take <= 0 || state.treasury < cost) continue;
+    gold(state, "replacements", -cost);
+    pool[u.cls] -= take; r.men += take; added += take;
+    moveCivilians(w.admin, town, -take / M.peoplePerPop);
+  }
+  return added;
+}
 
 /** Once a second: newly raised troops leave civilian life, and people limit how many there can be. */
 export function muster(w: World): void {
@@ -80,6 +111,10 @@ export function muster(w: World): void {
     const share = civilians ? Math.min(1, (p.drafted ?? 0) / k / civilians) : 0;
     for (const s of towns) if (share) moveCivilians(w.admin, s.id, -Math.min(s.population * share, Math.max(0, s.population - 0.1)));
     p.drafted = 0;
+    for (const s of towns) if ((s.unrestUntil ?? 0) <= w.tick) {
+      const pool = classPool(w, s.id);
+      for (const c of Object.keys(CLASSES) as PopClass[]) pool[c] = Math.min(classCap(w, s.id, c), pool[c] + classCap(w, s.id, c) / M.classRecovery);
+    }
     if (!towns.length) { p.manpower = undefined; continue; }
     const fielded = fieldedMen(w, p.id), people = (civilians * (1 - share)) * k + fielded + p.troops + p.committed;
     p.manpower = Math.max(0, people * M.serveShare - fielded);
@@ -115,7 +150,9 @@ export function recruitBlock(w: World, town: number, type: UnitType): string | n
   if (rank < u.tier) return u.tier >= 2 ? "Needs a town or capital" : "Needs a village";
   if (p.development < u.development) return `Needs development ${u.development}`;
   if (u.horses && !tradition(w, s.country).horsemen && p.development < 2 && !w.admin.sites?.some((x) => x.kind === "horses" && x.owner === s.country)) return "Needs horses (site or development 2)";
-  if (w.players[s.country].troops < u.men) return "Not enough ready troops";
+  if ((s.unrestUntil ?? 0) > w.tick) return "The town is in unrest";
+  const have = Math.floor(classPool(w, town)[u.cls]);
+  if (have < u.men) return `Needs ${u.men} ${CLASSES[u.cls].name.toLowerCase()} (${have} available)`;
   const occupiedSlots = (w.military.garrisons[town]?.length ?? 0) + w.military.queue.filter((q) => q.town === town).length;
   if (occupiedSlots >= recruitmentSlots(w, town)) return buildingCount(w, town, "barracks") ? "Garrison capacity is full." : "A settlement can maintain one regiment; construct a barracks for a larger garrison.";
   if (w.military.queue.filter((q) => q.town === town).length >= M.queueLimit) return "Queue is full";
@@ -129,7 +166,8 @@ export function recruit(w: World, town: number, type: UnitType): boolean {
   if (recruitBlock(w, town, type)) return false;
   const u = UNITS[type], country = w.admin.settlements[town].country, state = w.admin.countries[country];
   gold(state, "recruitment", -u.gold); state.eco.stock.timber -= u.timber; state.eco.stock.iron -= u.iron;
-  w.players[country].troops -= u.men;
+  classPool(w, town)[u.cls] -= u.men;
+  moveCivilians(w.admin, town, -u.men / M.peoplePerPop);
   w.military.queue.push({ id: w.military.next++, type, town, country, done: 0, need: Math.max(10, Math.ceil(u.seconds / recruitmentSpeed(w, town))) });
   return true;
 }
@@ -139,14 +177,14 @@ export function cancelRecruit(w: World, id: number): void {
   if (!q) return;
   const u = UNITS[q.type], state = w.admin.countries[q.country];
   gold(state, "recruitment", u.gold); state.eco.stock.timber += u.timber; state.eco.stock.iron += u.iron;
-  release(w, q.country, u.men);
+  release(w, q.town, q.type, u.men);
   w.military.queue = w.military.queue.filter((x) => x !== q);
 }
 
 export function disband(w: World, town: number, regiment: number): void {
   const list = w.military.garrisons[town] ?? [], r = list.find((x) => x.id === regiment);
   if (!r) return;
-  release(w, r.country, r.men);
+  release(w, w.admin.settlements[r.home].country === r.country ? r.home : town, r.type, r.men);
   w.military.garrisons[town] = list.filter((x) => x !== r);
 }
 
@@ -218,25 +256,57 @@ export const hostile = (w: World, a: number, b: number) => { const x = warBetwee
  * `leaving` is the nation whose land the army already stands on, so peace never traps it inside.
  */
 export function mayEnter(w: World, country: number, tile: number, leaving = -1): boolean {
-  if (ground(w, tile) === Terrain.Ocean) return false;
+  if (ground(w, tile) === Terrain.Ocean || w.grid.terrain.get(tile) === Terrain.Mountain) return false;
   const o = w.grid.owner.get(tile);
   if (o < 0 || o === country || o === leaving || allied(w, country, o)) return true;
   const x = warBetween(w, country, o);
   return !!x && (x.by !== country || w.tick >= x.from);
 }
 
-/** A* over a coarse grid (at most pathColumns wide, so large maps stay cheap). Returns tile waypoints, or null when no lawful land route exists. */
+/** Crossings made by built stretches of road: each bank maps to the banks its bridges reach. */
+function bridges(w: World) {
+  const banks = new Map<number, number[]>(), deck = new Map<number, number[]>(), wet = w.admin.wet!, { width } = w.grid;
+  const join = (a: number, b: number) => {
+    banks.set(a, [...(banks.get(a) ?? []), b]); banks.set(b, [...(banks.get(b) ?? []), a]);
+    clearLine(width, a, b, (t) => { if (wet.has(t)) deck.set(t, [a, b]); return true; });
+  };
+  for (const r of w.admin.roads) if (r) for (let i = 0; i < (r.finished ? r.path.length - 1 : Math.floor(r.done)); i++) {
+    if (clearLine(width, r.path[i], r.path[i + 1], (t) => !wet.has(t))) continue;
+    let bank = r.path[i], over = false;
+    clearLine(width, r.path[i], r.path[i + 1], (t) => {
+      if (wet.has(t)) over = true;
+      else { if (over) join(bank, t); bank = t; over = false; }
+      return true;
+    });
+  }
+  return { banks, deck };
+}
+
+/**
+ * A* over a coarse grid (at most pathColumns wide, so large maps stay cheap). Every tile of every leg is checked:
+ * mountains block, and rivers can only be crossed where a road has bridged them.
+ * Returns tile waypoints, or null when no lawful land route exists.
+ */
 export function findPath(w: World, country: number, from: number, to: number): number[] | null {
+  ensureRivers(w);
   const g = w.grid, size = Math.max(w.admin.cell, Math.ceil(g.width / M.pathColumns)), cols = Math.ceil(g.width / size), rows = Math.ceil(g.height / size);
   const cellOfTile = (t: number) => Math.floor(Math.floor(t / g.width) / size) * cols + Math.floor((t % g.width) / size);
-  const tileOfCell = (c: number) => Math.min(g.height - 1, Math.floor(c / cols) * size + (size >> 1)) * g.width + Math.min(g.width - 1, (c % cols) * size + (size >> 1));
-  const start = cellOfTile(from), goal = cellOfTile(to);
+  const apart = (a: number, b: number) => Math.hypot((a % g.width) - (b % g.width), Math.floor(a / g.width) - Math.floor(b / g.width)) / size;
+  const walk = (t: number) => ground(w, t) !== Terrain.Ocean && g.terrain.get(t) !== Terrain.Mountain && !w.admin.wet!.has(t);
   if (!mayEnter(w, country, to) || landmass(w, from) !== landmass(w, to)) return null;
-  const under = w.grid.owner.get(from), leaving = under === w.grid.owner.get(to) ? -1 : under;
+  const under = g.owner.get(from), leaving = under === g.owner.get(to) ? -1 : under;
   const roads = new Set<number>();
   for (const r of w.admin.roads) if (r?.open) for (const t of r.path.slice(0, r.finished ? r.path.length : r.done)) roads.add(cellOfTile(t));
-  const cost = new Map<number, number>([[start, 0]]), came = new Map<number, number>();
-  const heap: [number, number][] = [[0, start]];
+  const { banks, deck } = bridges(w), banksIn = new Map<number, number[]>();
+  for (const t of banks.keys()) banksIn.set(cellOfTile(t), [...(banksIn.get(cellOfTile(t)) ?? []), t]);
+  const points = new Map<number, number>();
+  const point = (c: number) => {
+    let p = points.get(c);
+    if (p === undefined) points.set(c, (p = cellPoint(g.width, g.height, size, c % cols, Math.floor(c / cols), walk)));
+    return p;
+  };
+  const cost = new Map<number, number>([[from, 0]]), came = new Map<number, number>();
+  const heap: [number, number][] = [[0, from]];
   const pop = () => {
     const top = heap[0], last = heap.pop()!;
     if (heap.length) {
@@ -260,25 +330,27 @@ export function findPath(w: World, country: number, from: number, to: number): n
     }
   };
   for (let steps = 0; heap.length && steps < M.pathBudget; steps++) {
-    const c = pop()[1];
-    if (c === goal) {
+    const at = pop()[1];
+    if (at === to) {
       const path = [to];
-      for (let at = came.get(c); at !== undefined && at !== start; at = came.get(at)) path.push(tileOfCell(at));
+      for (let t = came.get(to); t !== undefined && t !== from; t = came.get(t)) path.push(t);
       return path.reverse();
     }
-    const x = c % cols, y = Math.floor(c / cols);
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-      const nx = x + dx, ny = y + dy, n = ny * cols + nx;
-      if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue;
-      const t = n === goal ? to : tileOfCell(n);
-      // Also test halfway, so a coarse step cannot hop a channel.
-      const here = c === start ? from : tileOfCell(c);
-      const half = ((Math.floor(here / g.width) + Math.floor(t / g.width)) >> 1) * g.width + (((here % g.width) + (t % g.width)) >> 1);
-      if (!mayEnter(w, country, t, leaving) || ground(w, half) === Terrain.Ocean) continue;
-      const next = cost.get(c)! + Math.hypot(dx, dy) * (roads.has(n) ? M.roadCost : M.terrainCost[ground(w, t)]);
-      if (next >= (cost.get(n) ?? Infinity)) continue;
-      cost.set(n, next); came.set(n, c);
-      push([next + Math.hypot(nx - (goal % cols), ny - Math.floor(goal / cols)) * M.pathGreed, n]);
+    const c = cellOfTile(at), x = c % cols, y = Math.floor(c / cols);
+    const visit = (t: number, bridged: boolean) => {
+      if (t < 0 || t === at) return;
+      const next = cost.get(at)! + apart(at, t) * (roads.has(cellOfTile(t)) ? M.roadCost : M.terrainCost[ground(w, t)]);
+      if (next >= (cost.get(t) ?? Infinity) || !mayEnter(w, country, t, leaving) || (!bridged && !clearLine(g.width, at, t, walk))) return;
+      cost.set(t, next); came.set(t, at);
+      push([next + apart(t, to) * M.pathGreed, t]);
+    };
+    for (const t of banks.get(at) ?? []) visit(t, true);
+    // An army halted on a bridge can walk off either end.
+    if (at === from) for (const t of deck.get(from) ?? []) visit(t, true);
+    for (let ny = Math.max(0, y - 1); ny <= Math.min(rows - 1, y + 1); ny++) for (let nx = Math.max(0, x - 1); nx <= Math.min(cols - 1, x + 1); nx++) {
+      const n = ny * cols + nx;
+      visit(n === cellOfTile(to) ? to : point(n), false);
+      for (const t of banksIn.get(n) ?? []) visit(t, false);
     }
   }
   return null;
@@ -287,22 +359,6 @@ export function findPath(w: World, country: number, from: number, to: number): n
 const side = (x: Army): Side => ({ regiments: x.regiments, skill: x.general.skill, readiness: readiness(x), defence: fortified(x) ? M.campDefence : 1 });
 
 /** Order a march. An engaged army that moves is retreating, and is cut at as it goes. */
-/** Draft men from the ready pool into an army's depleted regiments. Returns the men drafted. */
-export function musterToArmy(w: World, army: Army, men: number): number {
-  const slack = army.regiments.map((r) => Math.max(0, r.maxMen - r.men));
-  const totalSlack = slack.reduce((a, b) => a + b, 0);
-  const take = Math.min(Math.floor(men), Math.floor(w.players[army.country].troops), totalSlack);
-  if (take <= 0) return 0;
-  let given = 0;
-  army.regiments.forEach((r, i) => {
-    const share = Math.floor((take * slack[i]) / totalSlack);
-    r.men += share; given += share;
-  });
-  for (const r of army.regiments) if (given < take && r.men < r.maxMen) { r.men++; given++; }
-  w.players[army.country].troops -= given;
-  return given;
-}
-
 export function orderMove(w: World, army: Army, tile: number): boolean {
   const path = findPath(w, army.country, tileOf(w, army), tile);
   if (!path) return false;
@@ -425,7 +481,13 @@ function upkeep(w: World): void {
     (m.garrisons[q.town] ??= []).push({ id: q.id, type: q.type, name: `${a.settlements[q.town].name} ${unitName(w, q.country, q.type)}`, men: u.men, maxMen: u.men, experience: 0, equipment: 1 + ((population(w, q.town)?.development ?? 0) * 0.04), morale: u.morale, home: q.town, country: q.country });
     m.queue = m.queue.filter((x) => x !== q);
   }
+  for (const [key, list] of Object.entries(m.garrisons)) if (!m.armies.some((x) => x.siege?.town === +key)) {
+    for (const r of list) r.morale = Math.min(UNITS[r.type].morale, r.morale + 0.5);
+    refill(w, +key, list);
+  }
   for (const army of m.armies) {
+    const home = army.engaged === null && !army.siege ? townAt(w, army) : undefined;
+    if (home) refill(w, home.id, army.regiments);
     const state = a.countries[army.country], owner = w.grid.owner.get(tileOf(w, army));
     const supplied = owner === army.country || (owner >= 0 && allied(w, army.country, owner));
     const men = menOf(army.regiments);
@@ -503,12 +565,20 @@ function think(w: World, country: number): void {
   if (fielded < (atWar ? M.aiWarSize : M.aiPeaceSize) && state.treasury > (atWar ? 40 : 120)) {
     const wanted = roster(w, country), offset = fielded % wanted.length;
     // Keep a reserve for attacks and defence.
-    const type = [...wanted.slice(offset), ...wanted.slice(0, offset)].find((t) => w.players[country].troops >= UNITS[t].men * 2 && !recruitBlock(w, home.id, t));
+    const type = [...wanted.slice(offset), ...wanted.slice(0, offset)].find((t) => !recruitBlock(w, home.id, t));
     if (type) recruit(w, home.id, type);
   }
-  if (!mine.length && (m.garrisons[home.id]?.length ?? 0) >= Math.min(recruitmentSlots(w, home.id), atWar ? 2 : 3)) raiseArmy(w, home.id);
+  if (!mine.length && (m.garrisons[home.id]?.length ?? 0) >= Math.min(recruitmentSlots(w, home.id), atWar ? 2 : 3)) {
+    // A barracks town keeps one regiment back as its garrison.
+    const keep = buildingCount(w, home.id, "barracks") ? m.garrisons[home.id].splice(0, 1) : [];
+    raiseArmy(w, home.id);
+    if (keep.length) (m.garrisons[home.id] ??= []).push(...keep);
+  }
   for (const army of mine) {
-    reinforce(w, army);
+    if (army.siege) continue; // hold the assault
+    const spare = m.garrisons[home.id] ?? [];
+    if (!buildingCount(w, home.id, "barracks")) reinforce(w, army);
+    else if (spare.length > 1 && townAt(w, army)?.id === home.id) army.regiments.push(...spare.splice(1));
     const foes = m.armies.filter((o) => warBetween(w, country, o.country) && visibleTo(w, country, o)).sort((p, q) => cellsBetween(w, army, p) - cellsBetween(w, army, q));
     const foe = foes[0], at = (p: { x: number; y: number }) => Math.floor(p.y) * w.grid.width + Math.floor(p.x);
     const homeward = () => cellsBetween(w, army, townPoint(w, home.id)) > M.townReach && orderMove(w, army, home.tile);
@@ -522,6 +592,11 @@ function think(w: World, country: number): void {
     } else if (army.fatigue > 70 || army.supplies < 30) {
       if (army.stance === "forced") setStance(w, army, "march");
       homeward();
+    } else if (atWar && menOf(army.regiments) >= 300 && !(foe && cellsBetween(w, army, foe) < 20)
+      && a.settlements.filter((s) => !s.razed && s.country >= 0 && hostile(w, country, s.country) && (s.sackedUntil ?? 0) <= w.tick)
+        .sort((p, q) => cellsBetween(w, army, townPoint(w, p.id)) - cellsBetween(w, army, townPoint(w, q.id)))
+        .slice(0, 3).some((s) => orderMove(w, army, s.tile))) {
+      if (army.stance !== "march") setStance(w, army, "march");
     } else if (foe && strength(army) > strength(foe) * 1.1) {
       const urgent = cellsBetween(w, foe, townPoint(w, home.id)) < 25 && cellsBetween(w, army, foe) > 12;
       if (orderMove(w, army, at(foe))) setStance(w, army, urgent ? "forced" : "march");
@@ -542,6 +617,7 @@ export function tickMilitary(w: World): void {
   if (w.tick % 10) return;
   upkeep(w);
   battles(w);
+  tickSieges(w);
   prune(w);
   for (const p of w.players) if (p.isAI && p.alive && (w.tick / 10) % 5 === p.id % 5) think(w, p.id);
 }

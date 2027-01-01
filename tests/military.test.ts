@@ -17,14 +17,14 @@ const civilians = (w: World, town: number) => w.admin.provinces[w.admin.settleme
 const run = (w: World, ticks: number) => { for (let i = 0; i < ticks; i++) { w.tick++; mil.tickMilitary(w); } };
 
 describe("recruitment", () => {
-  it("takes troops from the ready pool and returns them on cancel", () => {
+  it("takes men from the town's commoners and returns them on cancel", () => {
     const { w, town } = setup();
-    const before = w.players[0].troops;
+    const before = mil.classPool(w, town).commoner;
     expect(mil.recruit(w, town, "levy")).toBe(true);
-    expect(w.players[0].troops).toBe(before - 400);
+    expect(mil.classPool(w, town).commoner).toBe(before - 400);
     expect(mil.serving(w, w.admin.settlements[town].province)).toBe(400);
     mil.cancelRecruit(w, w.military.queue[0].id);
-    expect(w.players[0].troops).toBe(before);
+    expect(mil.classPool(w, town).commoner).toBeCloseTo(before);
     expect(w.military.queue).toHaveLength(0);
   });
 

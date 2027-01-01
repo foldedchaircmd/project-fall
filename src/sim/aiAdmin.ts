@@ -1,6 +1,6 @@
 import { crowded as tooClose } from "./towns";
 /** Rival administration. Uses the same actions, prices and treasury rules as the player. */
-import { cityCost, foundSettlement, invest } from "./admin";
+import { cityCost, foundSettlement, invest, siteError } from "./admin";
 import { Terrain } from "./grid";
 import { BUILDING_CATALOGUE, canStartConstruction, startConstruction } from "./settlementBuildings";
 import type { BuildingId } from "./settlementBuildings";
@@ -21,7 +21,7 @@ export function findSite(w: World, country: number): number | null {
       : b;
     if (grid.owner.get(t) !== country || grid.terrain.get(t) === Terrain.Ocean || grid.terrain.get(t) === Terrain.Mountain) continue;
     const gap = Math.min(30, ...towns.map((s) => Math.hypot((s % width) - (t % width), Math.floor(s / width) - Math.floor(t / width)) / admin.cell));
-    if (gap < 6) continue;
+    if (gap < 6 || siteError(w, country, t)) continue;
     const cell = Math.floor(Math.floor(t / width) / admin.cell) * admin.cols + Math.floor((t % width) / admin.cell);
     const score = gap + (admin.map[cell] ? 0 : 100);
     if (score > bestScore) { bestScore = score; best = t; }

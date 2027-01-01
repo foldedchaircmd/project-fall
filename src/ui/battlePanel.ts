@@ -14,8 +14,8 @@ export interface BattlePanelOptions {
 const STORAGE_KEY = "frontline.battleAutoPause";
 
 function readAutoPause(): boolean {
-  try { return window.localStorage.getItem(STORAGE_KEY) !== "0"; }
-  catch { return true; }
+  try { return window.localStorage.getItem(STORAGE_KEY) === "1"; }
+  catch { return false; }
 }
 
 function isEditable(t: EventTarget | null): boolean {
@@ -86,6 +86,7 @@ export class BattlePanel {
     this.autoInput = auto;
     this.resumeButton = resume;
     this.reinforceButton = reinforce;
+    reinforce.hidden = !options.reinforce; // replacements only happen at a friendly town
     this.reinforceLabel = reinforceLabel;
     this.autoInput.checked = this.autoPause;
     this.autoInput.addEventListener("change", this.onAutoChange);

@@ -158,6 +158,7 @@ export class TacticalOverlay {
       }
     }
 
+    this.hud.setFighting(mine.length > 0);
     this.statusEl.textContent = mine.length > 0
       ? `Engaged · ${mine.length} of yours · ${rivals.length} rival${rivals.length === 1 ? "" : "s"}`
       : "No engagement in progress";

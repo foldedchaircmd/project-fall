@@ -1,12 +1,12 @@
-import { populationLabel } from "../sim/admin";
 import { allied, truced } from "../sim/pacts";
 import { drawLabels, farness } from "./parchment";
 /** Canvas renderer: textured geography, transparent ownership overlay and borders. */
 
 import type { MapId } from "../geo/regions";
 import { outlines, type Outline } from "./borders";
-import { settlementDetailAlpha, drawTowns } from "./townArt";
+import { drawTowns } from "./townArt";
 import { drawArmies } from "./armyArt";
+import { drawSettlementMarks } from "./settlementMarks";
 import { TerrainArt } from "./terrainArt";
 import { Districts } from "./districts";
 import { CHUNK } from "../sim/grid";
@@ -43,6 +43,7 @@ export class Renderer {
   private viewAt = 0;
   selected = -1;
   selectedArmy: number | null = null;
+  hoverArmies: number[] = [];
   private selectedTile: number | null = null;
 
   constructor(world: World, canvas: HTMLCanvasElement, region: MapId = "procedural", seed = 1) {
@@ -202,7 +203,7 @@ export class Renderer {
 
   /** Areas first, then the living map, then names on top. */
   private drawAdmin(camera: Camera): void {
-    const { admin, grid, players } = this.world;
+    const { admin, players } = this.world;
     const s = camera.scale, ctx = this.ctx, own = admin.provinces;
     if (this.adminVersion !== admin.version) {
       this.adminVersion = admin.version;
@@ -224,6 +225,12 @@ export class Renderer {
       ctx.strokeStyle = "rgb(43,36,29)";
       ctx.lineWidth = 0.9 / s;
       ctx.stroke(this.districts.lines(this.world));
+      ctx.globalAlpha = 0.8 * far;
+      ctx.strokeStyle = "rgb(150,40,30)";
+      ctx.lineWidth = 1.8 / s;
+      ctx.setLineDash([5 / s, 4 / s]);
+      ctx.stroke(this.districts.contested);
+      ctx.setLineDash([]);
     }
     for (const { key, path } of this.provinceLines) {
       const country = own[key - 1]?.country;
@@ -244,32 +251,7 @@ export class Renderer {
     drawTowns(ctx, this.world, camera, this.canvas.width, this.canvas.height, (u, v) => this.art.riverAt(u / k, v / k));
     drawLabels(ctx, this.world, camera); // nation names lie under town names
 
-    ctx.textAlign = "center";
-    ctx.lineJoin = "round";
-    const near = settlementDetailAlpha(s) > 0.5;
-    const taken: [number, number][] = [];
-    const isSeat = (t: { id: number; country: number }) => admin.countries[t.country]?.capital === t.id;
-    for (const town of [...admin.settlements].sort((p, q) => Number(q.country === 0) - Number(p.country === 0) || Number(isSeat(q)) - Number(isSeat(p)))) {
-      if (town.country < 0) continue;
-      const isCapital = admin.countries[town.country].capital === town.id;
-      if (isCapital) continue; // handled by capitalLabels.ts
-      const tx = (town.tile % grid.width) + 0.5, ty = Math.floor(town.tile / grid.width) + 0.5;
-      const [x, yRaw] = toScreen(camera, tx, ty);
-      const y = yRaw;
-      if (x < -100 || y < -100 || x > this.canvas.width + 100 || y > this.canvas.height + 200) continue;
-      if (!near) {
-        ctx.fillStyle = "#fff4d6"; ctx.strokeStyle = "#20170c"; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      }
-      const top = near ? y - 5.8 * s : y - 20;
-      if (taken.some(([tx, ty]) => Math.abs(tx - x) < 80 && Math.abs(ty - top) < 30)) continue;
-      taken.push([x, top]);
-      ctx.strokeStyle = "rgba(20,14,8,0.85)"; ctx.lineWidth = 3; ctx.fillStyle = "#fff4d6";
-      const line = (text: string, font: string, at: number) => { ctx.font = font; ctx.strokeText(text, x, at); ctx.fillText(text, x, at); };
-      line(town.name, "700 15px 'Palatino Linotype', 'Book Antiqua', Georgia, serif", top);
-      ctx.fillStyle = "#fff4d6";
-      line(populationLabel(town), "600 11px 'Barlow Condensed', sans-serif", near ? top + 12 : y + 18);
-    }
+    drawSettlementMarks(ctx, this.world, camera, this.canvas.width, this.canvas.height);
   }
 
   render(camera: Camera): void {
@@ -290,7 +272,7 @@ export class Renderer {
     this.drawOwnership(camera);
     this.drawCountryLines(camera);
     this.drawAdmin(camera);
-    drawArmies(ctx, world, camera, canvas.width, canvas.height, this.selectedArmy);
+    drawArmies(ctx, world, camera, canvas.width, canvas.height, this.selectedArmy, this.hoverArmies);
 
     if (this.selectedTile !== null && this.selectedTile >= 0 && this.selectedTile < world.grid.owner.length) {
       const [sx, sy] = toScreen(camera, this.selectedTile % world.grid.width, Math.floor(this.selectedTile / world.grid.width));

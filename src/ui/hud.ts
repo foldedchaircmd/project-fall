@@ -45,7 +45,7 @@ export class Hud {
         <div class="stat"><span class="label">Gold</span><span id="stat-gold">0</span></div>
         <div class="stat"><span class="label">People</span><span id="stat-people">0</span></div>
         <div class="stat"><span class="label">Food</span><span id="stat-food">-</span></div>
-        <div class="stat"><span class="label">Troops</span><span id="stat-troops">0</span></div>
+        <div class="stat"><span class="label">Settlers</span><span id="stat-troops">0</span></div>
         <div class="stat land"><span class="label">Land</span><span id="stat-land">0%</span></div>
         <div class="ratio-panel"><span class="label">Attack</span><input id="ratio-slider" type="range" min="5" max="100" value="80" /><span id="ratio-label">80%</span></div>
         <div id="dock-actions"></div>

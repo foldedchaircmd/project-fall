@@ -1,16 +1,16 @@
 import { TUNING } from "./tuning";
 import { cultureProfile, landmarkLook, type Style } from "./culture";
 import { caravanCapacity, tickBuildingConstruction } from "./settlementBuildings";
-import { GREAT, PLOT, appearance, district, greatSite, plots as plotsBeside, streets, type Layout, type Line } from "./layout";
+import { GREAT, PLOT, appearance, district, greatSite, plots as plotsBeside, streets, type Layout, type Line, along, ROAD } from "./layout";
 /** Visible growth: buildings, fields and roads follow the simulation. Deterministic from seed + town id. */
-import { Terrain } from "./grid";
+import { Terrain, cellPoint, clearLine } from "./grid";
 import type { Settlement } from "./admin";
 import type { World } from "./world";
 
 export type Kind = "hall" | "house" | "market" | "workshop" | "barn" | "hut" | "mine" | "granary" | "barracks" | "academy" | "guildHall" | "monument";
 export interface Spot { x: number; y: number }
 export interface Built extends Spot { kind: Kind; at: number; stage?: number; look?: number; turn?: boolean; door?: [number, number]; style?: Style; family?: string; /** Fields only: tick of the last growth stage, and flooded beds. */ grew?: number; paddy?: boolean }
-export interface Town { great?: Spot; /** Next rebuild; kept apart so upgrades never slow new building. */ renew?: number; construction?: import("./settlementBuildings").BuildingConstruction; walled?: boolean; revision?: number; culture?: string; family?: string; districtSeed?: number; layout: Layout; streets: Line[]; slots: (Spot & { door?: [number, number] })[]; plots: Spot[]; buildings: Built[]; fields: Built[]; works: Built[]; tier: number; next: number; nextField: number; target: number }
+export interface Town { clip?: string; great?: Spot; /** Next rebuild; kept apart so upgrades never slow new building. */ renew?: number; construction?: import("./settlementBuildings").BuildingConstruction; walled?: boolean; revision?: number; culture?: string; family?: string; districtSeed?: number; layout: Layout; streets: Line[]; slots: (Spot & { door?: [number, number] })[]; plots: Spot[]; buildings: Built[]; fields: Built[]; works: Built[]; tier: number; next: number; nextField: number; target: number }
 export interface Road { from: number; to: number; path: number[]; done: number; finished: boolean; open: boolean; wear: number; level: number }
 
 /** 0 faint track, 1 dirt, 2 packed, 3 paved (which also needs development). */
@@ -61,10 +61,28 @@ const xy = (w: World, t: number) => ({ x: t % w.grid.width, y: Math.floor(t / w.
 function tileAt(w: World, x: number, y: number): number {
   return x < 0 || y < 0 || x >= w.grid.width || y >= w.grid.height ? -1 : y * w.grid.width + x;
 }
-const dry = (w: World, x: number, y: number) => {
-  const t = tileAt(w, Math.floor(x), Math.floor(y));
-  return t >= 0 && w.grid.terrain.get(t) !== Terrain.Ocean && w.grid.terrain.get(t) !== Terrain.Mountain;
-};
+/** Dry, level ground: not sea, mountain or river. */
+const solid = (w: World, t: number) => t >= 0 && w.grid.terrain.get(t) !== Terrain.Ocean && w.grid.terrain.get(t) !== Terrain.Mountain && !w.admin.wet?.has(t);
+const dry = (w: World, x: number, y: number) => solid(w, tileAt(w, Math.floor(x), Math.floor(y)));
+
+/** True if every tile under a footprint is dry, level and inside the country's border. */
+export function buildable(w: World, country: number, x: number, y: number, hw = 1, hh = 0.8): boolean {
+  for (let ty = Math.floor(y - hh); ty <= Math.floor(y + hh); ty++) for (let tx = Math.floor(x - hw); tx <= Math.floor(x + hw); tx++) {
+    const t = tileAt(w, tx, ty);
+    if (!solid(w, t) || w.grid.owner.get(t) !== country) return false;
+  }
+  return true;
+}
+
+/** The stretches of a town street that may be drawn: none over river, mountain, sea or foreign soil. */
+export function onOwnGround(w: World, s: Settlement, line: [number, number][]): [number, number][][] {
+  const c = xy(w, s.tile), runs: [number, number][][] = [[]];
+  for (const p of along(line, 0.5)) {
+    if (buildable(w, s.country, c.x + p[0], c.y + p[1], ROAD, ROAD)) runs[runs.length - 1].push(p);
+    else runs.push([]);
+  }
+  return runs.filter((r) => r.length > 1);
+}
 
 function layout(w: World, s: Settlement, capital: boolean): Town {
   const c = xy(w, s.tile), seed = w.admin.seed;
@@ -101,7 +119,7 @@ function layout(w: World, s: Settlement, capital: boolean): Town {
 /** True if no building or field of any town already covers this spot (offsets from town s). */
 function open(w: World, s: Settlement, dx: number, dy: number): boolean {
   const c = xy(w, s.tile), x = c.x + dx, y = c.y + dy;
-  for (const ox of [-1, 1]) for (const oy of [-1, 1]) if (w.grid.terrain.get(tileAt(w, Math.floor(x + ox), Math.floor(y + oy))) === Terrain.Mountain) return false;
+  if (!buildable(w, s.country, x, y)) return false;
   return w.admin.settlements.every((o) => {
     const town = w.admin.towns[o.id];
     if (!town) return true;
@@ -119,7 +137,11 @@ function nearby(w: World, s: Settlement, terrain: number, count: number, kind: K
     const a = ((i + (s.id % 7)) / (r * 6)) * Math.PI * 2;
     const x = Math.round(Math.cos(a) * r), y = Math.round(Math.sin(a) * r);
     const t = tileAt(w, c.x + x, c.y + y);
-    if (t >= 0 && w.grid.terrain.get(t) === terrain && found.every((f) => Math.hypot(f.x - x, f.y - y) > 3)) {
+    // Huts stand in forest; mines at the foot of a mountain, not on it.
+    const wanted = t >= 0 && (terrain === Terrain.Mountain
+      ? [-1, 1, -w.grid.width, w.grid.width].some((d) => t + d >= 0 && t + d < w.grid.width * w.grid.height && w.grid.terrain.get(t + d) === Terrain.Mountain)
+      : w.grid.terrain.get(t) === terrain);
+    if (wanted && buildable(w, s.country, c.x + x, c.y + y, 0.5, 0.5) && found.every((f) => Math.hypot(f.x - x, f.y - y) > 3)) {
       const profile = cultureProfile(w.admin.countries[s.country]?.culture);
       found.push({ x, y, kind, at: w.tick, style: profile.style, family: profile.family });
     }
@@ -127,35 +149,39 @@ function nearby(w: World, s: Settlement, terrain: number, count: number, kind: K
   return found;
 }
 
-/** Path over admin cells inside the country, avoiding water and mountains. */
+/** Road route over admin cells inside the country. Every stretch stays off sea, mountain and foreign land; rivers are only bridged, never followed. */
 function findPath(w: World, from: number, to: number, country: number): number[] | null {
-  const { cell, cols, map } = w.admin, rows = map.length / cols;
+  const { cell, cols, map } = w.admin, rows = map.length / cols, { width, height, owner, terrain } = w.grid;
   const cellOf = (t: number) => Math.floor(xy(w, t).y / cell) * cols + Math.floor(xy(w, t).x / cell);
-  const center = (c: number) => Math.min(w.grid.height - 1, Math.floor(c / cols) * cell + (cell >> 1)) * w.grid.width + Math.min(w.grid.width - 1, (c % cols) * cell + (cell >> 1));
-  const start = cellOf(from), goal = cellOf(to), prev = new Map<number, number>([[start, start]]);
+  const own = (t: number) => owner.get(t) === country && terrain.get(t) !== Terrain.Ocean && terrain.get(t) !== Terrain.Mountain;
+  const link = (a: number, b: number) => { let wet = 0; return clearLine(width, a, b, (t) => own(t) && (!w.admin.wet?.has(t) || ++wet <= 3)); };
+  const start = cellOf(from), goal = cellOf(to), prev = new Map<number, number>([[start, start]]), at = new Map<number, number>([[start, from]]);
   const queue = [start];
   for (let head = 0; head < queue.length && head < 20000; head++) {
     const c = queue[head];
     if (c === goal) {
       const path = [to];
-      for (let n = prev.get(c)!; n !== start; n = prev.get(n)!) path.push(center(n));
-      path.push(from);
+      for (let n = prev.get(c)!; n !== start; n = prev.get(n)!) path.push(at.get(n)!);
+      if (goal !== start) path.push(from);
       return path.reverse();
     }
     const x = c % cols, y = Math.floor(c / cols);
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
       const nx = x + dx, ny = y + dy, n = ny * cols + nx;
       if (nx < 0 || ny < 0 || nx >= cols || ny >= rows || prev.has(n)) continue;
-      const t = center(n), p = xy(w, t);
-      if (n !== goal && (w.grid.owner.get(t) !== country || !dry(w, p.x, p.y))) continue;
-      prev.set(n, c);
+      const t = n === goal ? to : cellPoint(width, height, cell, nx, ny, (i) => own(i) && !w.admin.wet?.has(i));
+      if (t < 0 || !link(at.get(c)!, t)) continue;
+      prev.set(n, c); at.set(n, t);
       queue.push(n);
     }
   }
   return null;
 }
 
-/** Rivers run from far inland down to the sea. Drawn and built on, never a barrier. */
+/** Rivers are laid once, before anything is built beside them. */
+export const ensureRivers = (w: World) => { if (!w.admin.rivers) rivers(w); };
+
+/** Rivers run from far inland down to the sea. A barrier except where a road bridges them. */
 function rivers(w: World): void {
   const a = w.admin, g = w.grid, W = g.width, n = W * g.height;
   const down = new Int32Array(n).fill(-1), far = new Int32Array(n), queue: number[] = [];
@@ -165,6 +191,7 @@ function rivers(w: World): void {
     for (const d of [c % W ? c - 1 : -1, c % W < W - 1 ? c + 1 : -1, c - W, c + W]) if (d >= 0 && d < n && down[d] < 0) { down[d] = c; far[d] = far[c] + 1; queue.push(d); }
   }
   a.rivers = []; a.wet = new Set();
+  const gaps: number[] = [];
   for (let k = 0; k < 4000 && a.rivers.length < 14; k++) {
     let c = hash(a.seed, k, 7) % n;
     if (far[c] < 18 || a.wet.has(c)) continue;
@@ -176,7 +203,11 @@ function rivers(w: World): void {
       a.wet.add(c); a.wet.add(line[line.length - 1]);
     }
     a.rivers.push(line);
+    // The bends leave holes between points: close them (and the mouth) so the barrier matches the drawn river.
+    const course = [...line, c];
+    for (let j = 1; j < course.length; j++) clearLine(W, course[j - 1], course[j], (t) => { if (g.terrain.get(t) !== Terrain.Ocean) gaps.push(t); return true; });
   }
+  for (const t of gaps) a.wet.add(t);
 }
 
 /** The open plot that best continues the built-up area: near the centre and touching neighbours. */
@@ -200,14 +231,14 @@ function trade(w: World, s: Settlement): Kind {
 }
 
 /** True if a new town here would sit on top of another. */
-export const crowded = (w: World, tile: number) => w.admin.settlements.some((s) => Math.hypot(xy(w, s.tile).x - xy(w, tile).x, xy(w, s.tile).y - xy(w, tile).y) < 16);
+export const crowded = (w: World, tile: number) => w.admin.settlements.some((s) => !s.razed && Math.hypot(xy(w, s.tile).x - xy(w, tile).x, xy(w, s.tile).y - xy(w, tile).y) < 16);
 
 const note = (w: World, country: number, text: string) => { if (country === 0) w.admin.notices.push(text); };
 
 /** Ten times a second: one more building, field or stretch of road when due. */
 export function tickTowns(w: World): void {
   const a = w.admin;
-  if (!a.rivers) rivers(w);
+  ensureRivers(w);
   for (const s of a.settlements) {
     const p = a.provinces[s.province];
     if (s.country < 0 || !p) continue;
@@ -227,7 +258,7 @@ export function tickTowns(w: World): void {
     town.family = profile.family;
     const seed = town.districtSeed ?? hash(a.seed, s.id, 23);
     // Only cultures with a defined landmark tradition receive one; mobile peoples do not get an arbitrary monument.
-    if (tier >= 3 && profile.landmark !== "none" && town.great && town.buildings.length > 5 && w.tick >= town.next && !town.buildings.some((b) => b.kind === "monument")) {
+    if (tier >= 3 && profile.landmark !== "none" && town.great && buildable(w, s.country, s.tile % w.grid.width + town.great.x, Math.floor(s.tile / w.grid.width) + town.great.y, 2, 1.6) && town.buildings.length > 5 && w.tick >= town.next && !town.buildings.some((b) => b.kind === "monument")) {
       town.buildings.push({ x: town.great.x, y: town.great.y, kind: "monument", at: w.tick, stage: tier, style, family: profile.family, look: landmarkLook(profile.landmark) });
       town.revision = (town.revision ?? 0) + 1;
       town.next = w.tick + 90;
@@ -269,7 +300,7 @@ export function tickTowns(w: World): void {
         }
       return true;
     };
-    const inside = (f: Spot) => dry(f) && [[0, 0], [2.6, 0], [0, 1.6], [2.6, 1.6]].every(([ox, oy]) => w.grid.owner.get(tileAt(w, Math.floor(at.x + f.x + ox), Math.floor(at.y + f.y + oy))) === s.country);
+    const inside = (f: Spot) => dry(f) && buildable(w, s.country, at.x + f.x + 1.3, at.y + f.y + 0.8, 1.3, 0.8);
     town.fields = town.fields.filter(inside);
     shrinkFields(town.fields, fields);
     if (w.tick >= town.nextField && farmUnits(town.fields) < fields) {
@@ -281,6 +312,9 @@ export function tickTowns(w: World): void {
       town.nextField = w.tick + 60;
     }
     if (w.tick % 20 === 0) {
+      // Redraw the streets when a border moves across them.
+      const clip = town.streets.map((line) => onOwnGround(w, s, line).map((r) => r.length).join()).join(";");
+      if (town.clip !== clip) { town.clip = clip; town.revision = (town.revision ?? 0) + 1; }
       for (const [kind, on, terrain] of [["hut", trade(w, s) === "hut" || (jobs?.forestry ?? 0) > 0.05, Terrain.Forest], ["mine", trade(w, s) === "mine" || (jobs?.mines ?? 0) > 0.05, Terrain.Mountain]] as const) {
         const has = town.works.some((b) => b.kind === kind);
         if (on && !has) town.works.push(...nearby(w, s, terrain, 2, kind));
@@ -308,7 +342,7 @@ function tickRoads(w: World): void {
     }
     const end = a.settlements[road.to];
     if (w.tick % 10 === 0) {
-      road.open = s.country >= 0 && end.country === s.country && road.path.every((t) => w.grid.owner.get(t) === s.country);
+      road.open = s.country >= 0 && end.country === s.country && road.path.every((t, i) => w.grid.owner.get(t) === s.country && (!i || clearLine(w.grid.width, road!.path[i - 1], t, (u) => w.grid.owner.get(u) === s.country)));
       const dev = Math.min(a.provinces[s.province]?.development ?? 0, a.provinces[end.province]?.development ?? 0);
       // Only traffic wears a road, so a cut one stops changing.
       if (road.finished && road.open) road.wear += cartCount(w, road) * (1 + dev);

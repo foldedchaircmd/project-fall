@@ -6,7 +6,7 @@ import { type Grid, idx, inBounds } from "../sim/grid";
 
 export interface InputActions {
   /** Called on a click (not a drag): tile coords, owner id, and linear tile index. */
-  onTileClick(tileX: number, tileY: number, ownerId: number, tileIndex: number): void;
+  onTileClick(tileX: number, tileY: number, ownerId: number, tileIndex: number, screenX: number, screenY: number): void;
 }
 
 export interface InputController {
@@ -65,7 +65,7 @@ export function setupInput(
     const tileX = Math.floor(world.x), tileY = Math.floor(world.y);
     if (!inBounds(grid, tileX, tileY)) return;
     const tile = idx(grid, tileX, tileY);
-    actions.onTileClick(tileX, tileY, grid.owner.get(tile), tile);
+    actions.onTileClick(tileX, tileY, grid.owner.get(tile), tile, event.clientX - rect.left, event.clientY - rect.top);
   };
 
   const onPointerCancel = (): void => {

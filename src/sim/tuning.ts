@@ -4,7 +4,11 @@ export const TUNING = {
   reserveGrowthScale: 0.2, // 20% of OpenFront's diminishing-return growth curve per 0.1s tick
   aiRestThreshold: 0.08, // AI keeps making smaller expansion waves until its reserve is nearly spent
   aiResumeThreshold: 0.22, // resume before waiting for nearly half of a rapidly growing cap
-  populationGrowthPerSecond: 0.0015, // logistic annualised-style growth coefficient applied once per simulation second
+  populationGrowthPerSecond: 0.003,
+  growthFloor: 4, // units of 10,000: the least population base a growing town counts as
+  incomePerPop: 0.3,
+  crownRents: 1.5,
+  openingPeaceTicks: 4800, // AI declares no wars in the first eight minutes // logistic annualised-style growth coefficient applied once per simulation second
   rally: 0.3, // extra refill per attacker
   enemyCost: 2.4,
   minorCost: 0.8,

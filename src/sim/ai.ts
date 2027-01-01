@@ -73,7 +73,8 @@ export function tickAI(
 
   const army = (p: Player) => p.troops + p.committed;
   const raid = attacks.find((a) => a.targetId === ai.id && !a.finished);
-  if (raid && adjacent.has(raid.attackerId)) return army(ai) > army(players[raid.attackerId]) * 0.5 ? launchAttack(ai, 0.3, raid.attackerId) : null;
+  const settled = (id: number) => !!w && w.admin.settlements.some((s) => s.country === id && !s.razed);
+  if (raid && adjacent.has(raid.attackerId) && !settled(raid.attackerId)) return army(ai) > army(players[raid.attackerId]) * 0.5 ? launchAttack(ai, 0.3, raid.attackerId) : null;
   if (state.resting) return null;
   if (neutralReachable && rng() > 0.15) {
     const rush = launchAttack(ai, ai.minor ? 0.3 : 0.4 + state.aggression * 0.25, -1);
@@ -85,14 +86,16 @@ export function tickAI(
   const near = [...adjacent].filter((id) => id >= 0 && players[id].alive).map((id) => players[id]).sort((p, q) => thin(p) - thin(q));
   if (!w) return near[0] && army(ai) > army(near[0]) * 1.2 ? launchAttack(ai, 0.3, near[0].id) : null;
   const foe = near.find((p) => mayAttack(w, ai.id, p.id));
-  if (foe && full > 0.5) {
+  if (foe && full > 0.5 && !settled(foe.id)) {
     const x = warBetween(w, ai.id, foe.id)!;
     x.wave = w.tick + DIFFICULTY[w.difficulty].wave;
     return launchAttack(ai, DIFFICULTY[w.difficulty].send, foe.id);
   }
-  if (foe) return null;
+  if (foe && !settled(foe.id)) return null;
 
   // A new war needs a reason.
+  // Opening peace: towns need time to stand up and raise a garrison.
+  if (w.tick < TUNING.openingPeaceTicks) return null;
   if (warsOf(w, ai.id).length || full < 0.5 || rng() > DIFFICULTY[w.difficulty].eager) return null;
   const leader = players.reduce((m, p) => (p.tiles > m.tiles ? p : m));
   for (const p of near) {
