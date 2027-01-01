@@ -5,7 +5,7 @@ export const TUNING = {
   aiRestThreshold: 0.08, // AI keeps making smaller expansion waves until its reserve is nearly spent
   aiResumeThreshold: 0.22, // resume before waiting for nearly half of a rapidly growing cap
   populationGrowthPerSecond: 0.003,
-  growthFloor: 4, // units of 10,000: the least population base a growing town counts as
+  growthFloor: 2, // units of 10,000: the least population base a growing town counts as
   incomePerPop: 0.3,
   crownRents: 1.5,
   openingPeaceTicks: 4800, // AI declares no wars in the first eight minutes // logistic annualised-style growth coefficient applied once per simulation second
